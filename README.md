@@ -54,7 +54,7 @@ Railway builds the `Dockerfile` in this repo; no other config file is needed. Th
    Then open the domain and play a sample visit; `/api/health` shows today's usage against the caps.
 
 Things to know:
-- **There is no login.** Anyone with the URL can open the workspace, see the (fictional) demo records and reset them. Use it for demos only, never real patient data. The patient links (`/p/<visitId>`) must stay reachable for WhatsApp to work.
+- **There is no login.** Anyone with the URL can open the workspace, see the (fictional) demo records and reset them. Use it for demos only, never real patient data. The patient links (`/p/<visitId>`) must stay reachable for WhatsApp and the QR code to work. On any address other than localhost the workspace shows a banner saying so, and **Reset demo data** works at most once a minute (`RESET_COOLDOWN_SEC`, default 60).
 - **Volume size:** Railway's free and trial plans give 0.5 GB per volume (Hobby 5 GB). Records are small; cached voice clips are the main growth. Delete `/app/data/tts-cache` if it fills up.
 - **Redeploys:** a service with a volume has a few seconds of downtime on each deploy (Railway does not run two copies on one volume). The app shuts down cleanly on `SIGTERM`, and every write is saved as it happens.
 - **Microphone:** browsers allow the mic only on https, which Railway's domain provides.
@@ -132,6 +132,7 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - **Print** ("print karo"): the A4 print view.
   - **Download PDF** ("PDF download karo"): a real A4 PDF made on the server with pdfkit, named like `Ramesh-Patil-2026-11-29.pdf`.
   - **Send on WhatsApp** ("WhatsApp bhejo"): a short message in the patient's language with the doctor, date, each medicine and when to take it, the follow-up, and a link to the patient's own page `/p/<visitId>`. On that page they can read the prescription, play the voice note and download the PDF. Family members who get messages get their own links. Where the browser supports `navigator.share` with files (phones, Safari, Chrome), the PDF is attached directly; otherwise it opens the `wa.me` link.
+  - **QR code for the patient's phone:** the confirmed card shows a QR code to `/p/<visitId>` (the same link as WhatsApp: `PUBLIC_URL`, the Railway domain, or the address you opened the app at). It is also printed bottom-left on the A4 prescription and the PDF, with a caption in the patient's language. The patient page is built for phones: big text and thumb-sized play buttons.
   - "Agla patient" opens the next token once the visit is confirmed. If it isn't, the card opens first.
   - On confirmation the health card updates automatically: visit, vitals, course medicines with end dates, follow-up, tests.
 - **Patient explanation:** after approval, **🧑 Patient view** (also at `/p/<visitId>`) explains each medicine in the patient's language.

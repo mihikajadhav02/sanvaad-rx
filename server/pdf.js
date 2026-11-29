@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 import { printName } from './drugs.js';
 import { transliterate, DEVANAGARI } from './text.js';
 import { fmtDate } from './print.js';
+import { drawQrPdf } from './qr.js';
 
 // Built-in PDF fonts cover Latin-1 only: transliterate Devanagari and map the few symbols we use.
 const SAFE = new Set('–—‘’“”•…'.split(''));
@@ -31,7 +32,7 @@ export function pdfFilename(patient, date) {
 }
 
 /** Returns a Buffer with the A4 PDF. */
-export function prescriptionPdf({ session, patient, doctor, date }) {
+export function prescriptionPdf({ session, patient, doctor, date, link = null }) {
   const d = session.draft;
   const doc = new PDFDocument({ size: 'A4', margins: { top: 42, bottom: 42, left: 44, right: 44 }, info: { Title: `Prescription - ${patient.name}`, Author: doctor.name, Subject: 'Prescription (demo data, fictional)' } });
   const chunks = [];
@@ -134,8 +135,18 @@ export function prescriptionPdf({ session, patient, doctor, date }) {
     doc.font('Helvetica-Bold').text(t(fmtDate(d.followUp.date)));
   }
 
-  // Signature and footer near the bottom of the page
+  // Signature and footer near the bottom of the page (a new page if the content is long).
+  if (doc.y > doc.page.height - 190) doc.addPage();
   const sigY = Math.max(doc.y + 30, doc.page.height - 150);
+  if (link) {
+    // QR code to the patient's own page, bottom left.
+    const qs = 76;
+    const qy = sigY - 46;
+    drawQrPdf(doc, link, L, qy, qs);
+    doc.font('Helvetica-Bold').fontSize(9).fillColor('#000').text('Scan with your phone:', L + qs + 6, qy + 10, { width: 190 });
+    doc.font('Helvetica').fontSize(8.5).text('your medicines, read aloud in your language', L + qs + 6, doc.y, { width: 190 });
+    doc.fontSize(7).text(t(link), L + qs + 6, doc.y + 2, { width: 190 });
+  }
   doc.moveTo(L + W - 190, sigY).lineTo(L + W, sigY).lineWidth(0.8).stroke();
   doc.font('Helvetica-Bold').fontSize(10).text(t(doctor.name), L + W - 260, sigY + 4, { width: 260, align: 'right' });
   doc.font('Helvetica').fontSize(8.5).text(t(`${doctor.qualifications} · Reg. No. ${doctor.registrationNo}`), L + W - 260, doc.y, { width: 260, align: 'right' });

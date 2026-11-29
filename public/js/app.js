@@ -1468,6 +1468,14 @@ function renderConfirm() {
   $('#btn-confirm-yes').disabled = !card.canConfirm;
   $('#btn-confirm-yes').title = card.canConfirm ? '' : 'Resolve the red / yellow items first';
   $('#confirm-actions').hidden = !confirmed;
+  // QR code to the patient's own page: they scan it with their phone before leaving.
+  const qr = $('#confirm-qr');
+  qr.hidden = !confirmed;
+  if (confirmed && qr.dataset.visit !== state.visit.id) {
+    qr.dataset.visit = state.visit.id;
+    qr.innerHTML = `<img src="/api/visits/${encodeURIComponent(state.visit.id)}/qr.svg?px=168" width="168" height="168" alt="QR code to the patient's page">
+      <div><strong>Patient scans this</strong><div class="small muted">Their medicines, read aloud in their language, on their own phone.</div><div class="small qr-link" id="confirm-qr-link"></div></div>`;
+  }
   $('#confirm-title').textContent = confirmed ? 'Print, PDF or WhatsApp' : 'Confirm before printing or sending';
 }
 
@@ -1515,6 +1523,7 @@ async function loadFamilyLinks() {
   try {
     const sh = await api.share(state.visit.id);
     state.share = sh;
+    if ($('#confirm-qr-link')) $('#confirm-qr-link').innerHTML = `<a href="${esc(sh.link)}" target="_blank" rel="noopener">${esc(sh.link)}</a>`;
     $('#confirm-family').innerHTML = sh.links.length
       ? `WhatsApp: ${sh.links.map((l) => `<a class="wa-chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name.split(' ')[0])}${l.relation !== 'patient' ? ` (${esc(l.relation)})` : ''}</a>`).join(' ')}`
       : '<span class="muted">No phone number on record.</span>';

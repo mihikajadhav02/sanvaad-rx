@@ -64,8 +64,9 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   const card = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Theek hai' });
   assert.equal(card.visit.status, 'active');
   assert.equal(card.confirm.summary, '2 medicines. Confirm?');
-  // Printing before confirmation is refused.
+  // Printing before confirmation is refused, and so is the QR code.
   assert.equal((await fetch(`${base}/print/visit/${id}/rx`)).status, 403);
+  assert.equal((await fetch(`${base}/api/visits/${id}/qr.svg`)).status, 403);
   assert.equal((await fetch(`${base}/print/visit/${id}/rx.pdf`)).status, 403);
   // "Nahi" goes back to the draft; "haan" confirms (and approves).
   assert.equal((await post(`/visits/${id}/confirm`, { text: 'nahi' })).cancelled, true);
@@ -80,6 +81,16 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   assert.match(pdf.headers.get('content-disposition'), /attachment; filename="Ramesh-Patil-/);
   const bytes = Buffer.from(await pdf.arrayBuffer());
   assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  // QR code to the patient's own page: an SVG for the screen, and on the A4 print with a caption in the patient's language.
+  const qr = await fetch(`${base}/api/visits/${id}/qr.svg`);
+  assert.equal(qr.status, 200);
+  assert.equal(qr.headers.get('content-type'), 'image/svg+xml; charset=utf-8');
+  assert.equal(qr.headers.get('x-patient-link'), `${base}/p/${id}`);
+  assert.match(await qr.text(), /^<svg [^>]*viewBox="0 0 \d+ \d+"[\s\S]*<path d="M/);
+  const a4 = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
+  assert.match(a4, /<div class="qr"><svg /);
+  assert.ok(a4.includes(`${base}/p/${id}`));
+  assert.ok(a4.includes('मोबाईलने स्कॅन करा')); // Ramesh: Marathi
   // After confirmation, voice commands still work: "print karo" -> action, "bhejo" -> action.
   const pr = await post(`/visits/${id}/utterance`, { text: 'Print karo' });
   assert.equal(pr.action, 'print');

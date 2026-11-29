@@ -1,6 +1,7 @@
 // A4 print views (server-rendered HTML, black and white): prescription and documents.
 // GENERIC NAME IN CAPITALS + strength, brand in brackets if the doctor said one.
 import { printName } from './drugs.js';
+import { qrSvg, QR_CAPTION } from './qr.js';
 
 const esc = (v) =>
   String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -80,6 +81,12 @@ function page(title, body, { draft = false } = {}) {
   ul { margin: 0; padding-left: 5mm; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
   .sign { margin-top: auto; padding-top: 14mm; text-align: right; font-size: 10pt; }
+  .closing { margin-top: auto; display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; padding-top: 8mm; }
+  .closing .sign { margin-top: 0; padding-top: 0; }
+  .qr { display: flex; gap: 3mm; align-items: center; font-size: 9pt; max-width: 95mm; }
+  .qr svg { width: 26mm; height: 26mm; flex: none; }
+  .qr .cap { font-weight: 700; font-size: 10pt; }
+  .qr .url { font-size: 7.5pt; word-break: break-all; color: #222; }
   .sign-line { border-top: 1px solid #000; width: 60mm; margin: 0 0 1.5mm auto; }
   footer { border-top: 1px solid #000; margin-top: 5mm; padding-top: 2mm; font-size: 8.5pt; display: flex; justify-content: space-between; gap: 4mm; }
   .doc-title { text-align: center; font-size: 15pt; font-weight: 700; letter-spacing: 0.12em; margin: 9mm 0 6mm; text-decoration: underline; }
@@ -96,7 +103,7 @@ function page(title, body, { draft = false } = {}) {
 }
 
 /** Prescription for a visit session (draft or approved). */
-export function renderPrescription({ session, patient, doctor, date }) {
+export function renderPrescription({ session, patient, doctor, date, link = null, lang = 'en' }) {
   const d = session.draft;
   const allergies = (patient.allergies || []).map((a) => `${a.name}${a.reaction ? ` (${a.reaction.toLowerCase()})` : ''}`);
   const v = d.vitals || {};
@@ -129,7 +136,7 @@ export function renderPrescription({ session, patient, doctor, date }) {
         ${advice.length ? `<h2>Advice</h2><ul>${advice.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}</div>
       <div>${fu ? `<h2>Follow-up</h2><div><strong>${esc(fu)}</strong></div>` : ''}</div>
     </div>
-    ${signature(doctor)}
+    ${link ? `<div class="closing"><div class="qr">${qrSvg(link, { px: 98, title: 'Patient page QR code' })}<div><div class="cap" lang="${esc(lang)}">${esc(QR_CAPTION[lang] || QR_CAPTION.en)}</div>${lang !== 'en' ? `<div>${esc(QR_CAPTION.en)}</div>` : ''}<div class="url">${esc(link)}</div></div></div>${signature(doctor)}</div>` : signature(doctor)}
     <footer><span>Generic medicines with the same salt and strength may be used.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Prescription · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }

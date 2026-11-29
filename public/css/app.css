@@ -354,3 +354,6 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
 .form-grid .req { color: #b42318; }
 .banner-demo { background: #eef2ff; color: #3730a3; border-bottom-color: #c7d2fe; font-size: 0.85rem; padding: 0.3rem 1.2rem; }
+.confirm-qr { display: flex; gap: 0.9rem; align-items: center; margin-top: 0.8rem; padding: 0.7rem; border: 1px dashed var(--line); border-radius: 10px; background: #fff; }
+.confirm-qr img { width: 168px; height: 168px; flex: none; image-rendering: pixelated; }
+.confirm-qr .qr-link a { word-break: break-all; }

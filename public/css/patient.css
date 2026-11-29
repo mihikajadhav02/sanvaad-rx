@@ -91,3 +91,22 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-empty { background: #fff; border: 1px solid #e3e9e8; border-radius: 14px; padding: 1.2rem 1.1rem; line-height: 1.55; }
 .pv-empty p { margin: 0 0 0.7rem; }
 .pv-empty p:last-of-type { color: #4b5b5a; font-size: 0.95rem; }
+
+/* Phones (the patient scans the QR code): big text, thumb-sized buttons, nothing side by side that would squeeze. */
+@media (max-width: 560px) {
+  body { font-size: 20px; }
+  .pv-head { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  .pv-langs { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .pv-langs button { min-height: 52px; font-size: 1.05rem; }
+  .pv-play-row { flex-direction: column; align-items: stretch; }
+  .pv-play { width: 100%; min-height: 72px; font-size: 1.5rem; }
+  .pv-play-big { width: 100%; }
+  .med h3 { font-size: 1.4rem; }
+  .say { width: 60px; height: 60px; font-size: 1.6rem; }
+  .slot .ico { font-size: 2.4rem; }
+  .line, .food { font-size: 1.2rem; }
+  .pv-mic { width: 84px; height: 84px; font-size: 2rem; }
+  .pv-tb-nums button, .pv-btn, .pv-wa, .pv-btn-link { min-height: 56px; }
+  .pv-ask form, .pv-ask .row { flex-wrap: wrap; }
+  .pv-input { min-height: 56px; font-size: 1.1rem; }
+}

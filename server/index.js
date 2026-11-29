@@ -14,6 +14,7 @@ import { setCustomVocabulary } from './drugs.js';
 import { usageStatus, initUsage, limits } from './usage.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 import { prescriptionPdf, pdfFilename } from './pdf.js';
+import { patientLink, qrSvg } from './qr.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -142,6 +143,15 @@ export function createApp({ store = createStore() } = {}) {
     res.json({ ok: true, seededAt: store.db.seededAt });
   });
 
+  // QR code to the patient's own page, shown after the doctor confirms (scan with the patient's phone).
+  api.get('/visits/:visitId/qr.svg', (req, res) => {
+    const s = store.db.sessions[req.params.visitId];
+    if (!s) return res.status(404).json({ error: 'visit not found' });
+    if (!s.confirmedAt) return res.status(403).json({ error: 'Confirm the prescription first.' });
+    const link = patientLink(req, s.id);
+    res.set('Cache-Control', 'no-store').set('X-Patient-Link', link).type('image/svg+xml').send(qrSvg(link, { px: Number(req.query.px) > 0 ? Math.min(600, Number(req.query.px)) : 180, title: `Patient page: ${link}` }));
+  });
+
   api.use(visitsRouter(store));
 
   api.use((_req, res) => res.status(404).json({ error: 'not found' }));
@@ -163,7 +173,8 @@ export function createApp({ store = createStore() } = {}) {
     const patient = store.db.patients[session.patientId];
     // The clinic's local date (an ISO timestamp's first 10 characters are the UTC date).
     const date = todayISO(session.approvedAt ? new Date(session.approvedAt) : new Date());
-    return { session, patient, doctor: store.db.doctor, date };
+    const lang = ['mr', 'hi', 'en'].includes(patient.language) ? patient.language : 'en';
+    return { session, patient, doctor: store.db.doctor, date, lang, link: patientLink(req, session.id) };
   };
   app.get('/print/visit/:visitId/rx.pdf', async (req, res) => {
     const c = printCtx(req, res);

@@ -26,6 +26,7 @@ import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath } from './providers/openai-tts.js';
 import fs from 'node:fs';
 import { todayISO } from './store.js';
+import { patientLink } from './qr.js';
 import { applyVisitToRecord } from './record.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
@@ -770,7 +771,7 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
-    const link = `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/p/${s.id}`;
+    const link = patientLink(req, s.id); // same link as the QR code
     const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)) });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
