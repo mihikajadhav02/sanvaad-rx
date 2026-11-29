@@ -186,6 +186,7 @@ export function describeChanges(changes, commands = []) {
       default: return null;
     }
   });
-  for (const c of commands) parts.push(`Command: ${c.name.replace(/_/g, ' ')}`);
+  const CMD = { approve: 'Approve', print: 'Print', pdf: 'PDF download', share: 'WhatsApp', next_patient: 'Next patient', readback: 'Read back', explain: 'Explain to patient', teach_back: 'Teach-back', new_patient: 'New patient', patient_summary: 'Patient summary', day_summary: 'Aaj ka summary' };
+  for (const c of commands) parts.push(`Voice command: ${CMD[c.name] || c.name.replace(/_/g, ' ')}`);
   return parts.filter(Boolean).join(' · ');
 }

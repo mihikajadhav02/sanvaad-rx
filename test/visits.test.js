@@ -380,3 +380,26 @@ test('Group D: lab photo needs the key; confirmed values go into vitals with the
   assert.equal(saved.visit.draft.vitalsSource.hba1c, 'report photo (checked by doctor)');
   assert.ok(saved.visit.transcript.some((l) => /from report photo \(checked\): HbA1c 7\.8 %/.test(l.text)));
 });
+
+test('new patient form: validation, allergies drive safety, and error pages are plain HTML', async () => {
+  assert.equal((await post('/patients', { name: '  ' })).status, 400);
+  assert.equal((await post('/patients', { name: 'Test Age', age: 200 })).status, 400);
+  assert.equal((await post('/patients', { name: 'Test Sex', sex: 'X' })).status, 400);
+  const r = await post('/patients', { name: 'Sneha  Pawar', age: '31', sex: 'F', language: 'mr', phone: '+91 90000 00099', allergies: ['Penicillin', ' ', 'Sulfa'] });
+  assert.equal(r.status, 201);
+  assert.equal(r.patient.name, 'Sneha Pawar');
+  assert.equal(r.patient.age, 31);
+  assert.equal(r.patient.language, 'mr');
+  assert.deepEqual(r.patient.allergies, [{ name: 'Penicillin' }, { name: 'Sulfa' }]);
+  const open = await post(`/visits/open/${r.patient.id}`);
+  const u = await post(`/visits/${open.visit.id}/utterance`, { text: 'Amoxicillin 500 teen baar paanch din' });
+  assert.ok(u.visit.flags.some((f) => f.blocking && /Penicillin/.test(f.message)));
+
+  for (const [url, status] of [['/nope', 404], ['/print/visit/missing/rx', 404], [`/print/visit/${open.visit.id}/rx`, 403]]) {
+    const res = await fetch(`${base}${url}`);
+    assert.equal(res.status, status, url);
+    assert.match(res.headers.get('content-type'), /text\/html/);
+    assert.match(await res.text(), /Sanvaad Rx/);
+  }
+  assert.equal((await fetch(`${base}/api/nope`)).status, 404);
+});

@@ -140,12 +140,12 @@ export function createApp({ store = createStore() } = {}) {
   const printCtx = (req, res) => {
     const session = store.db.sessions[req.params.visitId];
     if (!session) {
-      res.status(404).type('text/plain').send('Visit not found. Open the patient again and retry.');
+      sendMessagePage(res, 404, 'Visit not found', 'This visit is not in the records (the demo data may have been reset). Open the patient again from the queue and retry.');
       return null;
     }
     // Nothing prints or downloads until the doctor has confirmed the final card.
     if (!session.confirmedAt) {
-      res.status(403).type('html').send('<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:2rem"><h2>Not confirmed yet</h2><p>Confirm the prescription first: say “theek hai” on the confirmation card, or tap Confirm.</p></body>');
+      sendMessagePage(res, 403, 'Not confirmed yet', 'Confirm the prescription first: say “theek hai” on the confirmation card, or tap Confirm.');
       return null;
     }
     const patient = store.db.patients[session.patientId];
@@ -172,33 +172,45 @@ export function createApp({ store = createStore() } = {}) {
     const c = printCtx(req, res);
     if (!c) return;
     const doc = c.session.draft.documents[Number(req.params.index)];
-    if (!doc) return res.status(404).type('text/plain').send('Document not found.');
+    if (!doc) return sendMessagePage(res, 404, 'Document not found', 'This visit has no such document. Print it again from the draft.');
     store.logAccess(`print ${doc.kind.replace(/_/g, ' ')}`, c.patient.id);
     store.save();
     if (doc.kind === 'medical_certificate' || doc.kind === 'fitness_certificate') return res.type('html').send(renderCertificate({ ...c, doc }));
     if (doc.kind === 'referral') return res.type('html').send(renderReferral({ ...c, doc }));
-    res.status(404).type('text/plain').send('Unknown document type.');
+    sendMessagePage(res, 404, 'Unknown document type', 'This document cannot be printed.');
   });
   app.get('/print/visit/:visitId/lab', (req, res) => {
     const c = printCtx(req, res);
     if (!c) return;
-    if (!c.session.draft.tests.length) return res.status(404).type('text/plain').send('No tests ordered in this visit.');
+    if (!c.session.draft.tests.length) return sendMessagePage(res, 404, 'No tests ordered', 'This visit has no lab tests, so there is no lab order to print.');
     store.logAccess('print lab order', c.patient.id);
     store.save();
     res.type('html').send(renderLabOrder(c));
   });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
-  // Patient view deep link (Phase 4) and any other client route fall back to the SPA shell.
+  // Patient view deep link: /p/<visitId>.
   app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'patient.html')));
+  app.use((_req, res) => sendMessagePage(res, 404, 'Page not found', 'There is nothing at this address. <a href="/">Go to the workspace</a>.', { html: true }));
 
   // Never leak internals (or anything from env) in error responses.
   // eslint-disable-next-line no-unused-vars
-  app.use((err, _req, res, _next) => {
+  app.use((err, req, res, _next) => {
     console.error('[error]', err?.message || err);
-    res.status(500).json({ error: 'internal error' });
+    if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'request too large' });
+    if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON' });
+    if (req.path.startsWith('/api')) return res.status(500).json({ error: 'internal error' });
+    sendMessagePage(res, 500, 'Something went wrong', 'The server hit an error. Go back and try again; nothing was printed or sent.');
   });
 
   return { app, store };
+}
+
+const escHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+/** One plain, consistent page for non-API errors (print views, unknown pages). */
+function sendMessagePage(res, status, title, body, { html = false } = {}) {
+  res.status(status).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escHtml(title)} · Sanvaad Rx</title>
+<body style="font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1.2rem;color:#1c2b2a;line-height:1.5">
+<p style="color:#0f766e;font-weight:700;margin:0 0 .4rem">Sanvaad Rx</p><h1 style="font-size:1.4rem;margin:0 0 .6rem">${escHtml(title)}</h1><p>${html ? body : escHtml(body)}</p></body></html>`);
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.join(ROOT, 'server', 'index.js');

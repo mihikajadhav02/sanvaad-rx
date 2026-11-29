@@ -1,13 +1,19 @@
 // Thin fetch wrapper for the local API.
 
 async function request(method, url, body) {
-  const res = await fetch(url, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    // Browsers word this differently ("Failed to fetch", "NetworkError…", "Load failed").
+    throw Object.assign(new Error('Can’t reach the Sanvaad server. Check that it is running, then try again.'), { status: 0, offline: true });
+  }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `${method} ${url} failed (${res.status})`), { status: res.status, data });
+  if (!res.ok) throw Object.assign(new Error(data.error || (res.status >= 500 ? 'The server hit an error. Try again.' : `${method} ${url} failed (${res.status})`)), { status: res.status, data });
   return data;
 }
 

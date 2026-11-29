@@ -149,6 +149,8 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - the teach-back pass rate, patient questions and pharmacy orders;
   - **voice notes played** (patients and plays) and **follow-ups returned on time**;
   - overdue and due-this-week follow-ups and tests (e.g. Ramesh's HbA1c, Kamala's lipid profile).
+- **New patient:** say *"Naya patient, Sneha Pawar, 31 saal"*, or tap **+ New patient** for a short form (name, age, sex, language, phone, allergies). Allergies entered there drive the safety checks from the first line.
+- **When things go wrong:** if the server can't be reached, the workspace says so and keeps the typed line so Enter retries it. A wrong or expired patient link explains itself in Marathi, Hindi and English. Print links for an unconfirmed or missing visit show a plain explanation instead of a blank page.
 - **Health card:** alerts, current medicines, vitals sparklines (improving / worsening / stable), recent visits, pending items (including the patient's voice replies since the last visit), background. "Ramesh ka summary" reads it aloud.
 - **Timer and latency:**
   - The Rx timer runs from opening the patient to approval.

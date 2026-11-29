@@ -8,9 +8,9 @@
 </head>
 <body>
   <header class="app-header">
-    <div class="brand">
+    <div class="app-brand">
       <span class="brand-mark" aria-hidden="true">℞</span>
-      <div>
+      <div class="brand-text">
         <div class="brand-name">Sanvaad Rx</div>
         <div class="brand-sub" id="clinic-line">Loading…</div>
       </div>
@@ -41,7 +41,7 @@
       </div>
       <ol class="queue" id="queue"></ol>
       <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
-        title="Arrives with the voice loop (Phase 3/4)">+ New patient</button>
+        title="Or say: “Naya patient, &lt;name&gt;, &lt;age&gt; saal”">+ New patient</button>
       <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">📊 Aaj ka summary</button>
     </aside>
 
@@ -160,6 +160,22 @@
         <button type="button" class="btn btn-primary" id="btn-lab-save">Save checked values</button>
       </div>
     </div>
+  </dialog>
+
+  <dialog id="form-dialog" class="dialog dialog-narrow" aria-labelledby="form-title">
+    <form method="dialog" class="dialog-inner" id="form-body" novalidate>
+      <div class="dialog-head">
+        <h2 id="form-title"></h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-form-cancel aria-label="Close">✕</button>
+      </div>
+      <p class="small muted" id="form-intro"></p>
+      <div class="form-grid" id="form-fields"></div>
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+      <div class="confirm-buttons">
+        <button type="button" class="btn btn-secondary" data-form-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="form-submit">OK</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="day-dialog" class="dialog" aria-labelledby="day-title">

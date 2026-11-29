@@ -403,6 +403,18 @@ async function load(lang) {
   loadCare();
 }
 
+/** Nothing to show: say why, in all three languages, without the player or language switch. */
+function showLoadError(e) {
+  const notFound = e.status === 404;
+  document.querySelector('.pv-langs').hidden = true;
+  $('#pv-clinic').textContent = 'Sanvaad Rx';
+  $('#pv-name').textContent = notFound ? 'Link not found' : 'Could not load';
+  const lines = notFound
+    ? ['ही लिंक सापडली नाही. कृपया क्लिनिकला विचारा.', 'यह लिंक नहीं मिला। कृपया क्लिनिक से पूछें।', 'This link was not found. It may be mistyped, or the clinic reset its demo data. Please ask the clinic for a new link.']
+    : ['क्लिनिकशी संपर्क होत नाही. थोड्या वेळाने पुन्हा प्रयत्न करा.', 'क्लिनिक से संपर्क नहीं हो पा रहा। थोड़ी देर बाद फिर कोशिश करें।', `Could not reach the clinic (${e.message}). Check the connection and try again.`];
+  document.querySelector('.pv-main').innerHTML = `<div class="pv-empty">${lines.map((l) => `<p>${l.replace(/[<>&]/g, '')}</p>`).join('')}${notFound ? '' : '<button type="button" class="pv-play" onclick="location.reload()">↻ Retry</button>'}</div>`;
+}
+
 async function init() {
   try {
     state.health = await getJSON('/api/health');
@@ -412,7 +424,7 @@ async function init() {
   try {
     await load(params.get('lang'));
   } catch (e) {
-    $('#pv-name').textContent = e.status === 404 ? 'Visit not found' : e.message;
+    showLoadError(e);
     return;
   }
   setupEngine();

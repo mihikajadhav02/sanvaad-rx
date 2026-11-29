@@ -219,7 +219,7 @@ export function visitsRouter(store) {
       const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
       extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, reason: u.reason || null, dropped: u.dropped, model: u.model || null };
       line.understanding = u.understanding;
-      if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.reason ? ` [${u.reason}]` : ''}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (${u.fallback === 'clean line' ? 'clean line, no GPT' : `fallback: ${u.fallback}`})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
+      if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.reason ? ` [${u.reason}]` : ''}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (${u.fallback === 'clean line' ? 'clean line, no GPT' : /no medicines/.test(u.fallback) ? u.fallback : `fallback: ${u.fallback}`})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
       // A spoken line we did not really hear: ask again, change nothing.
       const unsure = spoken ? lowConfidence(line.text, u.actions, { confidence: req.body?.confidence ?? null }) : null;
       if (unsure) {
@@ -827,16 +827,22 @@ export function visitsRouter(store) {
 
   // New patient by voice or button. A seeded "new" patient with the same name is reused (demo).
   r.post('/patients', (req, res) => {
-    const { name, age = null, sex = null } = req.body || {};
+    const { name, age = null, sex = null, language = null, phone = null, allergies = [] } = req.body || {};
     if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
-    const clean = String(name).trim().slice(0, 80);
+    const ageN = age == null || age === '' ? null : Number(age);
+    if (ageN != null && !(ageN >= 0 && ageN <= 120)) return res.status(400).json({ error: 'age must be between 0 and 120' });
+    if (sex != null && !['M', 'F', 'O'].includes(sex)) return res.status(400).json({ error: 'sex must be M, F or O' });
+    if (!Array.isArray(allergies)) return res.status(400).json({ error: 'allergies must be a list' });
+    const lang = LANGS.includes(language) ? language : 'hi';
+    const clean = String(name).trim().replace(/\s+/g, ' ').slice(0, 80);
     const existing = Object.values(db().patients).find((x) => x.name.toLowerCase() === clean.toLowerCase());
     if (existing) return res.json({ patient: existing, created: false });
     let id = `p-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new'}`;
     while (db().patients[id]) id += '-2';
     const p = {
-      id, name: clean, age: age == null ? null : Number(age), sex, phone: null, bloodGroup: null, language: 'hi', languages: [], abha: 'not linked',
-      city: null, isNew: true, family: [], allergies: [], chronic: [], currentMeds: [], vitals: [], visits: [], pending: [], voiceReplies: [],
+      id, name: clean, age: ageN, sex, phone: phone ? String(phone).trim().slice(0, 20) : null, bloodGroup: null, language: lang,
+      languages: [{ mr: 'Marathi', hi: 'Hindi', en: 'English' }[lang]], abha: 'not linked', city: null, isNew: true, family: [],
+      allergies: allergies.map((a) => String(a?.name ?? a).trim().slice(0, 60)).filter(Boolean).slice(0, 10).map((n) => ({ name: n })), chronic: [], currentMeds: [], vitals: [], visits: [], pending: [], voiceReplies: [],
       background: { surgeries: [], family: [], lifestyle: [] }, consents: [],
     };
     store.write('create patient', id, (d) => {

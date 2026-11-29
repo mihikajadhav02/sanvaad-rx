@@ -87,3 +87,7 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .refill-row { padding: 0.2rem 0; font-size: 1.05rem; }
 .refill-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }
 .small-mic { width: 52px; height: 52px; font-size: 1.3rem; }
+
+.pv-empty { background: #fff; border: 1px solid #e3e9e8; border-radius: 14px; padding: 1.2rem 1.1rem; line-height: 1.55; }
+.pv-empty p { margin: 0 0 0.7rem; }
+.pv-empty p:last-of-type { color: #4b5b5a; font-size: 0.95rem; }

@@ -254,6 +254,8 @@ async function handleText(text, speaker, timing, source) {
       return { spoken: say('Prescription approve ho chuka hai. Agla patient boliye.') };
     }
     showError(err);
+    // Don't lose what the doctor typed: put it back so Enter retries it.
+    if (source === 'typed' && !$('#transcript-input').value.trim()) $('#transcript-input').value = text;
     return { spoken: Promise.resolve() };
   }
   if (timing) {
@@ -348,7 +350,7 @@ async function runCommands(r, timing) {
       openDaySummary(r.daySummary);
       spoken = say(r.daySummary.speech, { timing });
     }
-    else toast(`“${c.name.replace(/_/g, ' ')}” needs a patient open (or arrives later in Phase 4).`);
+    else toast(`“${c.name.replace(/_/g, ' ')}” needs a patient open. Pick one from the queue first.`);
   }
   return { spoken };
 }
@@ -523,8 +525,70 @@ function closePatient() {
 async function openNext() {
   const n = state.queue.find((q) => q.status === 'waiting');
   if (n) return openPatient(n.id);
-  toast('Queue finished. “Aaj ka summary” arrives in Phase 4.');
+  toast('Queue finished. Open “Aaj ka summary” for the day’s numbers.');
   return say('Queue khatam.');
+}
+
+/**
+ * Small form in a dialog (replaces window.prompt, which blocks the page and can't validate).
+ * Resolves with { name: value } or null if cancelled.
+ */
+function askForm({ title, intro = '', submit = 'OK', fields, validate = null }) {
+  const dlg = $('#form-dialog');
+  $('#form-title').textContent = title;
+  $('#form-intro').textContent = intro;
+  $('#form-intro').hidden = !intro;
+  $('#form-submit').textContent = submit;
+  const err = $('#form-error');
+  err.hidden = true;
+  const attrs = (f) => ['min', 'max', 'step', 'maxlength', 'placeholder', 'autocomplete'].filter((k) => f[k] != null).map((k) => ` ${k}="${esc(String(f[k]))}"`).join('');
+  $('#form-fields').innerHTML = fields.map((f) => {
+    const id = `ff-${f.name}`;
+    const ctl = f.type === 'select'
+      ? `<select id="${id}" name="${f.name}">${f.options.map(([v, l]) => `<option value="${esc(v)}"${String(f.value ?? '') === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      : f.type === 'textarea'
+        ? `<textarea id="${id}" name="${f.name}" rows="3"${attrs(f)}>${esc(f.value ?? '')}</textarea>`
+        : `<input id="${id}" name="${f.name}" type="${f.type || 'text'}" value="${esc(f.value ?? '')}"${attrs(f)}${f.type === 'number' ? ' inputmode="decimal"' : ''} />`;
+    return `<label class="${f.full ? 'full' : ''}" for="${id}"><span>${esc(f.label)}${f.required ? ' <span class="req" aria-hidden="true">*</span>' : ''}</span>${ctl}${f.hint ? `<span class="hint">${esc(f.hint)}</span>` : ''}</label>`;
+  }).join('');
+  return new Promise((resolve) => {
+    const form = $('#form-body');
+    const done = (v) => {
+      form.removeEventListener('submit', onSubmit);
+      dlg.removeEventListener('cancel', onCancel);
+      dlg.querySelectorAll('[data-form-cancel]').forEach((b) => b.removeEventListener('click', onCancel));
+      if (dlg.open) dlg.close();
+      resolve(v);
+    };
+    const fail = (name, msg) => {
+      err.textContent = msg;
+      err.hidden = false;
+      form.querySelectorAll('[aria-invalid]').forEach((x) => x.removeAttribute('aria-invalid'));
+      const el = form.elements[name];
+      if (el) {
+        el.setAttribute('aria-invalid', 'true');
+        el.focus();
+      }
+    };
+    function onSubmit(e) {
+      e.preventDefault();
+      const v = Object.fromEntries(fields.map((f) => [f.name, String(form.elements[f.name].value ?? '')]));
+      const missing = fields.find((f) => f.required && !v[f.name].trim());
+      if (missing) return fail(missing.name, `${missing.label.replace(/\s*\(.*\)$/, '')} is required.`);
+      const bad = validate?.(v);
+      if (bad) return fail(bad[0], bad[1]);
+      done(v);
+    }
+    function onCancel(e) {
+      e.preventDefault();
+      done(null);
+    }
+    form.addEventListener('submit', onSubmit);
+    dlg.addEventListener('cancel', onCancel);
+    dlg.querySelectorAll('[data-form-cancel]').forEach((b) => b.addEventListener('click', onCancel));
+    dlg.showModal();
+    form.querySelector('input, select, textarea')?.focus();
+  });
 }
 
 async function createPatient(p) {
@@ -567,9 +631,9 @@ function renderStatusChip() {
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
   const keySet = state.health.keys.OPENAI_API_KEY === 'set';
   chip.title = [
+    chip.textContent,
     `Speech-to-text live: ${voice}${state.health.models && state.engine === 'openai' ? ` (${state.health.models.stt})` : ''}.`,
     keySet ? 'OpenAI key set.' : 'OpenAI key not set.',
-    state.health.openaiPending ? 'Understanding and TTS use rules / browser voices until Phase 5.' : '',
   ].join(' ');
   $('#speech-banner').hidden = state.engine !== 'none';
   if (state.engine === 'none' && state.health.keys.OPENAI_API_KEY === 'set') {
@@ -926,18 +990,40 @@ function wire() {
     e.target.value = '';
     if (trigger) state.chain = state.chain.then(() => handleText(`${trigger} lagao`, 'doctor', null, 'button')).catch(showError);
   });
-  $('#btn-continue').addEventListener('click', () => {
-    const days = prompt('Continue regular medicines for how many days?', '90');
-    if (!days || !Number(days)) return;
+  $('#btn-continue').addEventListener('click', async () => {
+    const v = await askForm({
+      title: 'Continue regular medicines',
+      intro: 'Or say: “Pichli dawai continue karo, teen mahine”.',
+      submit: 'Continue',
+      fields: [{ name: 'days', label: 'For how many days?', type: 'number', min: 1, max: 365, value: '90', required: true, full: true }],
+      validate: (x) => (!(Number(x.days) >= 1 && Number(x.days) <= 365) ? ['days', 'Enter 1 to 365 days.'] : null),
+    });
+    if (!v) return;
+    const days = Number(v.days);
     state.chain = state.chain.then(() => handleText(`Pichli dawai continue karo, ${Number(days)} din`, 'doctor', null, 'button')).catch(showError);
   });
   $('#btn-new-patient').disabled = false;
   $('#btn-new-patient').title = 'Or say: “Naya patient, <name>, <age> saal”';
-  $('#btn-new-patient').addEventListener('click', () => {
-    const name = prompt('New patient name:');
-    if (!name) return;
-    const age = prompt('Age (years):');
-    createPatient({ name, age: age ? Number(age) : null }).catch(showError);
+  $('#btn-new-patient').addEventListener('click', async () => {
+    const v = await askForm({
+      title: 'New patient',
+      intro: 'Or say: “Naya patient, <name>, <age> saal”. Allergies matter: they drive the safety checks.',
+      submit: 'Add and open',
+      fields: [
+        { name: 'name', label: 'Name', required: true, full: true, maxlength: 80, autocomplete: 'off' },
+        { name: 'age', label: 'Age (years)', type: 'number', min: 0, max: 120, step: 'any' },
+        { name: 'sex', label: 'Sex', type: 'select', options: [['', '–'], ['F', 'Female'], ['M', 'Male'], ['O', 'Other']] },
+        { name: 'language', label: 'Language', type: 'select', options: [['mr', 'मराठी Marathi'], ['hi', 'हिंदी Hindi'], ['en', 'English']], value: 'mr' },
+        { name: 'phone', label: 'Phone', type: 'tel', placeholder: '+91…', maxlength: 20 },
+        { name: 'allergies', label: 'Allergies', hint: 'comma-separated, e.g. Penicillin, Sulfa; leave empty if none', full: true, maxlength: 200 },
+      ],
+      validate: (x) => (x.age !== '' && (Number(x.age) < 0 || Number(x.age) > 120) ? ['age', 'Age must be between 0 and 120.'] : null),
+    });
+    if (!v) return;
+    createPatient({
+      name: v.name.trim(), age: v.age === '' ? null : Number(v.age), sex: v.sex || null, language: v.language, phone: v.phone.trim() || null,
+      allergies: v.allergies.split(/[,;]/).map((a) => a.trim()).filter(Boolean),
+    }).catch(showError);
   });
 
   const mic = $('#mic-btn');
@@ -1023,13 +1109,20 @@ function wire() {
     const ov = e.target.closest('[data-override]');
     if (ov) {
       const f = state.visit.flags.find((x) => x.id === ov.dataset.override);
-      const reason = prompt(`Override this warning?\n\n${f?.message || ''}\n\nReason (required):`);
+      askForm({
+        title: 'Override this warning?',
+        intro: f?.message || '',
+        submit: 'Override',
+        fields: [{ name: 'reason', label: 'Reason (required, saved with the prescription)', type: 'textarea', required: true, full: true, maxlength: 300 }],
+      }).then((v) => {
+      const reason = v?.reason;
       if (reason && reason.trim()) {
-        api.override(state.visit.id, { flagId: ov.dataset.override, reason }).then((r) => {
+        api.override(state.visit.id, { flagId: ov.dataset.override, reason: reason.trim() }).then((r) => {
           applyVisit(r.visit);
           renderDraftView();
         }).catch(showError);
       }
+      });
       return;
     }
     const row = e.target.closest('.med-row');
