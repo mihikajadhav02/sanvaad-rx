@@ -221,3 +221,34 @@ export const TEACHBACK_RESULT = {
     en: (n) => `${numWord(n, 'en')} times a day.`,
   },
 };
+
+// ---------- one printed line per medicine, in the patient's language (A4 print and PDF) ----------
+const DEVA_DIGITS = '०१२३४५६७८९';
+/** 5 -> "५" for Marathi / Hindi; unchanged for English. */
+export const localDigits = (n, lang) => (lang === 'mr' || lang === 'hi' ? String(n).replace(/\d/g, (d) => DEVA_DIGITS[d]) : String(n));
+const PRINT_FOOD = { After: { mr: 'जेवणानंतर', hi: 'खाने के बाद', en: 'after food' }, Before: { mr: 'जेवणापूर्वी', hi: 'खाने से पहले', en: 'before food' }, Any: { mr: 'केव्हाही', hi: 'कभी भी', en: 'any time' } };
+function printDuration(days, lang) {
+  if (days == null) return null;
+  const n = localDigits(days, lang);
+  return { mr: `${n} दिवस`, hi: `${n} दिन`, en: `${days} day${days === 1 ? '' : 's'}` }[lang];
+}
+
+/**
+ * Short line under each medicine on the printout, e.g.
+ * mr "सकाळी आणि रात्री एक गोळी, जेवणानंतर, ५ दिवस" · hi "सुबह और रात एक गोली, खाने के बाद, ५ दिन".
+ * Fixed templates only (no AI). Commas only: the PDF's Devanagari font has no middle dot.
+ */
+export function printLine(m, lang = 'en') {
+  const L = ['mr', 'hi', 'en'].includes(lang) ? lang : 'en';
+  const when = FREQ[m.frequency]?.[L] || (m.frequency ? m.frequency : '');
+  const amount = amountPhrase(m, L, false);
+  const first = L === 'en' ? `${when ? `${when.charAt(0).toUpperCase()}${when.slice(1)}: ` : ''}${amount}` : `${when} ${amount}`.trim();
+  const parts = [first];
+  if (m.food && PRINT_FOOD[m.food]) parts.push(PRINT_FOOD[m.food][L]);
+  const dur = printDuration(m.durationDays, L);
+  if (dur) parts.push(dur);
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Labels under the sun / sun-high / moon chart. */
+export const SLOT_LABEL = { mr: ['सकाळ', 'दुपार', 'रात्र'], hi: ['सुबह', 'दोपहर', 'रात'], en: ['Morning', 'Noon', 'Night'] };

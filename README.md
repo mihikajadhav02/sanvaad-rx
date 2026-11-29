@@ -165,7 +165,11 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - letterhead with the registration number;
   - allergies in bold;
   - `GENERIC CAPITALS strength (Brand)`;
+  - **under each medicine, one line in the patient's language** (Devanagari for Marathi and Hindi), e.g. *"सकाळी आणि रात्री एक गोळी, जेवणानंतर, ५ दिवस"*, from fixed templates, never AI;
+  - **a picture dose chart** for patients who can't read: sunrise / high sun / moon, solid black when a dose is due, faint grey when not;
+  - the **QR code** to the patient's page, with a caption in their language;
   - signature line and the generics footer.
+  - The PDF embeds **Noto Sans Devanagari** (SIL Open Font License, `server/fonts/OFL.txt`) so Marathi and Hindi print as real Devanagari, not transliteration.
   - **Medical certificate** by voice ("Do din ka medical certificate banao").
   - **Referral letter** by voice ("Orthopaedic ko referral letter banao" / "ऑर्थोपेडिकला रेफरल लेटर बनवा"). It is prefilled with complaints, findings, known conditions, allergies, regular medicines and today's medicines.
   - **Lab order** from the tests ("CBC aur sugar test likho", or a template's tests), with a fasting note where needed.

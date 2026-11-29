@@ -2,6 +2,8 @@
 // GENERIC NAME IN CAPITALS + strength, brand in brackets if the doctor said one.
 import { printName } from './drugs.js';
 import { qrSvg, QR_CAPTION } from './qr.js';
+import { printLine, SLOT_LABEL } from './lang.js';
+import { doseIconsSvg } from './doseicons.js';
 
 const esc = (v) =>
   String(v ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -87,6 +89,14 @@ function page(title, body, { draft = false } = {}) {
   .qr svg { width: 26mm; height: 26mm; flex: none; }
   .qr .cap { font-weight: 700; font-size: 10pt; }
   .qr .url { font-size: 7.5pt; word-break: break-all; color: #222; }
+  tr.med-row td { border-bottom: 0; padding-bottom: 0.5mm; }
+  tr.pl td { padding-top: 0.5mm; }
+  .pl-wrap { display: flex; align-items: center; gap: 3mm; }
+  .dose-icons { display: inline-flex; gap: 1.6mm; flex: none; }
+  .dose-ico { display: inline-flex; flex-direction: column; align-items: center; font-size: 6.5pt; color: #9a9a9a; line-height: 1.05; }
+  .dose-ico.on { color: #000; font-weight: 700; }
+  .dose-ico svg { width: 6mm; height: 6mm; }
+  .pl-text { font-size: 11pt; }
   .sign-line { border-top: 1px solid #000; width: 60mm; margin: 0 0 1.5mm auto; }
   footer { border-top: 1px solid #000; margin-top: 5mm; padding-top: 2mm; font-size: 8.5pt; display: flex; justify-content: space-between; gap: 4mm; }
   .doc-title { text-align: center; font-size: 15pt; font-weight: 700; letter-spacing: 0.12em; margin: 9mm 0 6mm; text-decoration: underline; }
@@ -114,8 +124,9 @@ export function renderPrescription({ session, patient, doctor, date, link = null
     const name = printName(m);
     const brandAt = m.brand ? name.lastIndexOf(` (${m.brand})`) : -1;
     const main = brandAt > 0 ? name.slice(0, brandAt) : name;
-    return `<tr><td class="n">${i + 1}.</td><td><span class="med">${esc(main)}</span>${brandAt > 0 ? ` <span class="sub">(${esc(m.brand)})</span>` : ''}${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}</td>
-      <td>${esc(doseText(m))}</td><td>${whenText(m.frequency)}</td><td>${esc(durText(m))}</td><td>${esc(FOOD[m.food] || '—')}</td></tr>`;
+    return `<tr class="med-row"><td class="n">${i + 1}.</td><td><span class="med">${esc(main)}</span>${brandAt > 0 ? ` <span class="sub">(${esc(m.brand)})</span>` : ''}${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}</td>
+      <td>${esc(doseText(m))}</td><td>${whenText(m.frequency)}</td><td>${esc(durText(m))}</td><td>${esc(FOOD[m.food] || '—')}</td></tr>
+      <tr class="pl"><td></td><td colspan="5"><div class="pl-wrap"><span class="dose-icons">${doseIconsSvg(m, SLOT_LABEL[lang] || SLOT_LABEL.en)}</span><span class="pl-text" lang="${esc(lang)}">${esc(printLine(m, lang))}</span></div></td></tr>`;
   }).join('');
   const advice = d.advice.map((a) => a.text || a.original);
   const fu = d.followUp?.date ? fmtDate(d.followUp.date) : null;

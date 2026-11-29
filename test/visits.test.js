@@ -91,6 +91,11 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   assert.match(a4, /<div class="qr"><svg /);
   assert.ok(a4.includes(`${base}/p/${id}`));
   assert.ok(a4.includes('मोबाईलने स्कॅन करा')); // Ramesh: Marathi
+  // Bilingual, picture-based lines: generic in capitals, Marathi line and dose chart under each medicine.
+  assert.match(a4, /<span class="med">PARACETAMOL 650 mg<\/span>/);
+  assert.match(a4, /<span class="pl-text" lang="mr">सकाळी आणि रात्री एक गोळी, पाच|<span class="pl-text" lang="mr">सकाळी आणि रात्री एक गोळी, ५ दिवस/);
+  assert.equal((a4.match(/<span class="dose-icons">/g) || []).length, ok.visit.draft.medicines.length);
+  assert.match(a4, /Generic medicines with the same salt and strength may be used\./);
   // After confirmation, voice commands still work: "print karo" -> action, "bhejo" -> action.
   const pr = await post(`/visits/${id}/utterance`, { text: 'Print karo' });
   assert.equal(pr.action, 'print');

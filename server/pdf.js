@@ -5,7 +5,15 @@ import PDFDocument from 'pdfkit';
 import { printName } from './drugs.js';
 import { transliterate, DEVANAGARI } from './text.js';
 import { fmtDate } from './print.js';
-import { drawQrPdf } from './qr.js';
+import { drawQrPdf, QR_CAPTION } from './qr.js';
+import { printLine, SLOT_LABEL } from './lang.js';
+import { drawDoseIconsPdf } from './doseicons.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Noto Sans Devanagari (SIL Open Font License, server/fonts/OFL.txt) for the patient-language lines.
+const FONT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
+const DEVA_FONT = { regular: path.join(FONT_DIR, 'NotoSansDevanagari-Regular.ttf'), bold: path.join(FONT_DIR, 'NotoSansDevanagari-Bold.ttf') };
 
 // Built-in PDF fonts cover Latin-1 only: transliterate Devanagari and map the few symbols we use.
 const SAFE = new Set('–—‘’“”•…'.split(''));
@@ -32,12 +40,17 @@ export function pdfFilename(patient, date) {
 }
 
 /** Returns a Buffer with the A4 PDF. */
-export function prescriptionPdf({ session, patient, doctor, date, link = null }) {
+export function prescriptionPdf({ session, patient, doctor, date, link = null, lang = 'en' }) {
   const d = session.draft;
   const doc = new PDFDocument({ size: 'A4', margins: { top: 42, bottom: 42, left: 44, right: 44 }, info: { Title: `Prescription - ${patient.name}`, Author: doctor.name, Subject: 'Prescription (demo data, fictional)' } });
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+  doc.registerFont('Deva', DEVA_FONT.regular);
+  doc.registerFont('Deva-Bold', DEVA_FONT.bold);
+  const L10n = ['mr', 'hi'].includes(lang) ? lang : 'en';
+  // Patient-language text: Devanagari font for mr/hi (no transliteration), Helvetica for English.
+  const local = (bold = false) => (L10n === 'en' ? (bold ? 'Helvetica-Bold' : 'Helvetica') : bold ? 'Deva-Bold' : 'Deva');
   const W = doc.page.width - 88;
   const L = 44;
   const t = (s) => pdfText(s);
@@ -97,7 +110,8 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null })
   doc.font('Helvetica-Bold').fontSize(18).text('Rx', L);
   const cols = [{ k: '#', w: 18 }, { k: 'Medicine', w: W * 0.36 }, { k: 'Dose', w: W * 0.11 }, { k: 'When', w: W * 0.24 }, { k: 'Duration', w: W * 0.11 }];
   cols.push({ k: 'Food', w: W - cols.reduce((s, x) => s + x.w, 0) });
-  const row = (cells, { bold = false, header = false } = {}) => {
+  const row = (cells, { bold = false, header = false, line = null } = {}) => {
+    if (line && doc.y > doc.page.height - 120) doc.addPage();
     const yy = doc.y;
     let x = L;
     let h = 0;
@@ -111,13 +125,26 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null })
       x += cols[i].w;
     });
     doc.y = yy + h + 7;
+    if (line) {
+      // Picture chart (sunrise / high sun / moon) + one line in the patient's language.
+      const iy = doc.y - 2;
+      const x0 = L + cols[0].w + 2;
+      const iw = drawDoseIconsPdf(doc, line, x0, iy, 13, 5);
+      const labels = SLOT_LABEL[L10n];
+      doc.font(local()).fontSize(5.5).fillColor('#555');
+      labels.forEach((lb, k) => doc.text(lb, x0 + k * 18 - 3, iy + 13.5, { width: 19, align: 'center', lineBreak: false }));
+      doc.fillColor('#000').font(local()).fontSize(L10n === 'en' ? 9.5 : 10.5);
+      const lineText = L10n === 'en' ? t(printLine(line, 'en')) : printLine(line, L10n);
+      doc.text(lineText, x0 + iw + 10, iy + 1, { width: W - (x0 - L) - iw - 12 });
+      doc.y = Math.max(doc.y, iy + 22) + 4;
+    }
     doc.moveTo(L, doc.y - 2).lineTo(L + W, doc.y - 2).lineWidth(header ? 1.2 : 0.5).strokeColor(header ? '#000' : '#888').stroke().strokeColor('#000');
   };
   row(cols.map((x) => x.k.toUpperCase()), { header: true });
   d.medicines.forEach((m, i) => {
     const dose = m.dose || (m.form === 'syrup' ? '-' : m.form === 'capsule' ? '1 capsule' : '1 tablet');
     const dur = m.durationDays != null ? `${m.durationDays} day${m.durationDays === 1 ? '' : 's'}` : m.frequency === 'SOS' ? 'As needed' : '-';
-    row([`${i + 1}.`, printName(m), dose, whenText(m.frequency), dur, FOOD[m.food] || '-'], { bold: true });
+    row([`${i + 1}.`, printName(m), dose, whenText(m.frequency), dur, FOOD[m.food] || '-'], { bold: true, line: m });
   });
   if (!d.medicines.length) doc.font('Helvetica').fontSize(10).text('No medicines.', L);
 
@@ -143,9 +170,9 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null })
     const qs = 76;
     const qy = sigY - 46;
     drawQrPdf(doc, link, L, qy, qs);
-    doc.font('Helvetica-Bold').fontSize(9).fillColor('#000').text('Scan with your phone:', L + qs + 6, qy + 10, { width: 190 });
-    doc.font('Helvetica').fontSize(8.5).text('your medicines, read aloud in your language', L + qs + 6, doc.y, { width: 190 });
-    doc.fontSize(7).text(t(link), L + qs + 6, doc.y + 2, { width: 190 });
+    doc.font(local(true)).fontSize(L10n === 'en' ? 9 : 10).fillColor('#000').text(L10n === 'en' ? QR_CAPTION.en : QR_CAPTION[L10n], L + qs + 6, qy + 6, { width: 200 });
+    if (L10n !== 'en') doc.font('Helvetica').fontSize(8).text(QR_CAPTION.en, L + qs + 6, doc.y, { width: 200 });
+    doc.font('Helvetica').fontSize(7).text(t(link), L + qs + 6, doc.y + 2, { width: 200 });
   }
   doc.moveTo(L + W - 190, sigY).lineTo(L + W, sigY).lineWidth(0.8).stroke();
   doc.font('Helvetica-Bold').fontSize(10).text(t(doctor.name), L + W - 260, sigY + 4, { width: 260, align: 'right' });
