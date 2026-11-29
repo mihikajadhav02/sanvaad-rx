@@ -48,7 +48,7 @@ export function renderHealthCard(card) {
 
   const meds = card.currentMeds.map(
     (m) => `<li><span class="generic">${esc(m.generic)}</span>${m.brand ? ` (${esc(m.brand)})` : ''} ${esc(m.strength || '')}
-      <span class="muted">· ${esc(m.frequency || '?')}${m.food ? ` · ${esc(m.food.toLowerCase())} food` : ''}${m.since ? ` · since ${esc(m.since)}` : ''}${m.till ? ` · till ${esc(fmtDate(m.till))}` : ''}</span></li>`,
+      <span class="muted">· ${esc(m.frequency || '?')}${m.food ? ` · ${esc(m.food.toLowerCase())} food` : ''}${m.since ? ` · since ${esc(/^\d{4}-\d{2}-\d{2}$/.test(m.since) ? fmtDate(m.since) : m.since)}` : ''}${m.till ? ` · ${m.course ? 'course ' : ''}till ${esc(fmtDate(m.till))}` : ''}</span></li>`,
   );
 
   const vitals = card.vitals.map(

@@ -83,7 +83,7 @@ function vitalsSeries(vitals) {
   return series;
 }
 
-export function buildHealthCard(p) {
+export function buildHealthCard(p, today = new Date().toISOString().slice(0, 10)) {
   const visits = [...(p.visits || [])].sort(byDateDesc);
   const familyContact = (p.family || []).find((f) => f.getsMessages) || (p.family || [])[0] || null;
 
@@ -117,9 +117,10 @@ export function buildHealthCard(p) {
       allergies: (p.allergies || []).map((a) => ({ name: a.name, reaction: a.reaction || null, since: a.since || null })),
       chronic: (p.chronic || []).map((c) => ({ name: c.name, since: c.since || null })),
     },
-    currentMeds: (p.currentMeds || []).map((m) => ({
+    // Finished courses drop off; regular medicines stay.
+    currentMeds: (p.currentMeds || []).filter((m) => !m.till || m.till >= today).map((m) => ({
       generic: m.generic, brand: m.brand || null, strength: m.strength || null,
-      frequency: m.frequency || null, food: m.food || null, since: m.since || null, till: m.till || null,
+      frequency: m.frequency || null, food: m.food || null, since: m.since || null, till: m.till || null, course: Boolean(m.course),
     })),
     vitals: vitalsSeries(p.vitals),
     recentVisits: visits.slice(0, 5).map((v) => ({ date: v.date, complaint: v.complaint, treatment: v.treatment })),

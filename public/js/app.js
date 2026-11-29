@@ -6,6 +6,7 @@ import { renderHealthCard } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
+import { createDemoPlayer } from './demo.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
@@ -35,6 +36,8 @@ const state = {
   chain: Promise.resolve(),
   timerHandle: null,
   doctorLang: localStorage.getItem('sanvaad.doctorLang') || 'en-IN',
+  templates: [],
+  playingId: null,
 };
 
 // ---------------------------------------------------------------- engines
@@ -155,7 +158,7 @@ function setInterim(t) {
 
 // ---------------------------------------------------------------- utterances
 async function handleText(text, speaker, timing, source) {
-  if (!state.visit) return toast('Open a patient first.', true);
+  if (!state.visit) return handleCommandOnly(text, timing);
   if (speaker === 'patient' && state.visit.consent?.answer !== 'yes') {
     return toast(state.visit.doctorOnly ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.', true);
   }
@@ -168,10 +171,14 @@ async function handleText(text, speaker, timing, source) {
     });
   } catch (err) {
     if (err.status === 409) {
+      // Approved already: commands like "agla patient" still work.
+      const cmd = await api.command({ text }).catch(() => null);
+      if (cmd?.commands?.length) return runCommands(cmd, timing);
       toast(err.message);
-      return say('Prescription approve ho chuka hai. Agla patient boliye.');
+      return { spoken: say('Prescription approve ho chuka hai. Agla patient boliye.') };
     }
-    return showError(err);
+    showError(err);
+    return { spoken: Promise.resolve() };
   }
   if (timing) timing.parseMs = performance.now() - p0;
   applyVisit(r.visit);
@@ -191,24 +198,75 @@ async function handleText(text, speaker, timing, source) {
     if (c.name === 'approve' && r.approval) sayParts.push(r.approval.ok ? r.approval.say : `${r.approval.say} ${r.approval.blocking.map((f) => f.spoken || f.message).join(' ')}`);
     if (c.name === 'patient_summary' && r.summary) sayParts.push(r.summary.text);
     if (c.name === 'move_to_patient' && r.moved) sayParts.push(r.moved.say);
-    if (c.name === 'next_patient') after = () => openNext();
+    if (c.name === 'next_patient') after = () => aglaPatient();
     if (c.name === 'new_patient') after = () => createPatient(c.patient);
     if (c.name === 'print' || c.name === 'day_summary' || c.name === 'export_record') toast(`“${c.name.replace(/_/g, ' ')}” arrives in Phase 4.`);
   }
-  if (r.approval?.ok || r.moved) renderAll();
+  if (r.approval?.ok) {
+    state.card = r.approval.card;
+    renderAll();
+  } else if (r.moved) renderAll();
 
   // Speech is not awaited (so the next clip is processed while this one is read back),
-  // except before switching patient, which would cut the speech off.
+  // except before switching patient, which would cut the speech off. Callers that need to wait
+  // (the sample-visit player) await the returned `spoken` promise.
+  let spoken = Promise.resolve();
   if (r.sequence) {
-    const run = (sayParts.length ? say(sayParts.join(' '), { timing }) : Promise.resolve()).then(() => runSequence(r.sequence, sayParts.length ? null : timing));
-    if (after) await run;
+    spoken = (sayParts.length ? say(sayParts.join(' '), { timing }) : Promise.resolve()).then(() => runSequence(r.sequence, sayParts.length ? null : timing));
   } else if (sayParts.length) {
-    const spoken = say(sayParts.join(' '), { timing });
-    if (after) await spoken;
+    spoken = say(sayParts.join(' '), { timing });
   } else if (timing) {
     recordLatency(timing, performance.now(), speaker === 'patient' ? 'complaint' : 'draft');
   }
-  if (after) await after();
+  if (after) {
+    await spoken;
+    await after();
+  }
+  return { spoken };
+}
+
+/** No patient open (or approved): only commands make sense. */
+async function handleCommandOnly(text, timing) {
+  const r = await api.command({ text }).catch(showError);
+  if (!r) return { spoken: Promise.resolve() };
+  if (!r.commands.length) {
+    toast('Open a patient first, or say “agla patient”.', true);
+    return { spoken: Promise.resolve() };
+  }
+  return runCommands(r, timing);
+}
+
+async function runCommands(r, timing) {
+  let spoken = Promise.resolve();
+  for (const c of r.commands) {
+    if (c.name === 'next_patient') await aglaPatient();
+    else if (c.name === 'new_patient') await createPatient(c.patient);
+    else if (c.name === 'patient_summary' && r.summary) spoken = say(r.summary.text, { timing });
+    else toast(`“${c.name.replace(/_/g, ' ')}” needs a patient open (or arrives later in Phase 4).`);
+  }
+  return { spoken };
+}
+
+/** "Agla patient": save (approve) the current visit if it has a prescription, then open the next token. */
+async function aglaPatient() {
+  const v = state.visit;
+  if (v && v.status !== 'approved' && v.draft.medicines.length) {
+    try {
+      const r = await api.approve(v.id);
+      applyVisit(r.visit);
+      state.card = r.approval.card;
+      renderAll();
+      await say(r.approval.say);
+    } catch (err) {
+      if (err.status === 409 && err.data?.approval) {
+        toast(`Not moving on: ${err.data.approval.blocking.map((f) => f.message).join(' ')}`, true);
+        await say(`${err.data.approval.say} ${err.data.approval.blocking.map((f) => f.spoken || '').join(' ')}`);
+        return;
+      }
+      throw err;
+    }
+  }
+  await openNext();
 }
 
 // ---------------------------------------------------------------- speaking + latency
@@ -321,10 +379,10 @@ async function handleConsentAnswer(text, source) {
 }
 
 // ---------------------------------------------------------------- patients / queue
-async function openPatient(id) {
+async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
-  const r = await api.openVisit(id);
+  const r = await api.openVisit(id, { fresh });
   state.patient = r.patient;
   state.card = r.card;
   state.visit = r.visit;
@@ -334,7 +392,17 @@ async function openPatient(id) {
   $('#latency').hidden = true;
   await refreshState();
   renderAll();
-  if (!state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
+  if (autoConsent && !state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
+}
+
+function closePatient() {
+  stopSpeaking();
+  clearInterval(state.timerHandle);
+  Object.assign(state, { patient: null, card: null, visit: null, focusMedId: null });
+  $('#card').hidden = true;
+  $('#card-empty').hidden = false;
+  renderAll();
+  renderQueue();
 }
 
 async function openNext() {
@@ -354,6 +422,9 @@ async function refreshState() {
   const s = await api.state();
   state.doctor = s.doctor;
   state.queue = s.queue.items;
+  state.templates = s.templates;
+  renderTemplates();
+  renderSampleButtons();
   $('#queue-date').textContent = fmtDate(s.queue.date);
   $('#seeded-at').textContent = `Seeded ${new Date(s.seededAt).toLocaleString()}`;
   renderHeader();
@@ -396,6 +467,7 @@ function renderQueue() {
   $('#queue').innerHTML = state.queue
     .map(
       (q) => `<li>
+        ${q.hasDemo ? `<button type="button" class="q-play ${state.playingId === q.id ? 'playing' : ''}" data-play="${esc(q.id)}" title="${state.playingId === q.id ? 'Stop sample visit' : `Play sample visit: ${esc(q.name)}`}" aria-label="Play sample visit for ${esc(q.name)}">${state.playingId === q.id ? '■' : '▶'}</button>` : ''}
         <button type="button" class="queue-item ${state.patient?.id === q.id ? 'active' : ''}" data-id="${esc(q.id)}">
           <span class="token">${esc(q.token)}</span>
           <span class="q-main">
@@ -409,11 +481,30 @@ function renderQueue() {
     .join('');
 }
 
+function renderTemplates() {
+  const sel = $('#template-select');
+  sel.innerHTML = `<option value="">Template…</option>${state.templates.map((t) => `<option value="${esc(t.trigger)}">${esc(t.name)}</option>`).join('')}`;
+}
+
+function renderSampleButtons() {
+  $('#sample-buttons').innerHTML = state.queue
+    .filter((q) => q.hasDemo)
+    .map((q) => `<button type="button" class="btn btn-secondary btn-sm" data-play="${esc(q.id)}">▶ ${esc(q.token)} · ${esc(q.name.split(' ')[0])}</button>`)
+    .join('');
+}
+
 function renderAll() {
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
-  if (!p) return;
+  if (!p) {
+    $('#timer-value').textContent = '--:--';
+    $('#timer').classList.remove('running');
+    return;
+  }
+  const q = state.queue.find((x) => x.id === p.id);
+  $('#btn-play-sample').hidden = !q?.hasDemo;
+  $('#btn-play-sample').textContent = state.playingId === p.id ? '■ Stop sample visit' : '▶ Play sample visit';
   const token = state.queue.find((q) => q.id === p.id)?.token;
   $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[p.language] || p.language}`;
   $('#consult-name').textContent = p.name;
@@ -458,7 +549,7 @@ function renderConsent() {
 function renderTranscript() {
   const el = $('#transcript');
   const lines = state.visit?.transcript || [];
-  const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button' };
+  const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button', sample: 'sample visit' };
   el.innerHTML = lines.length
     ? lines
         .map((l) => `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}"><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`)
@@ -473,6 +564,8 @@ function renderDraftView() {
   const locked = v.status === 'approved';
   $('#draft').innerHTML = renderDraft(v.draft, { flags: v.flags, missing: v.missing, focusId: state.focusMedId, locked });
   $('#btn-approve').disabled = locked || !v.canApprove;
+  $('#template-select').disabled = locked;
+  $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
   $('#btn-approve').title = v.canApprove ? 'Approve (or say “theek hai”)' : 'Resolve the red / yellow items first';
   $('#btn-move-last').disabled = locked;
   const ab = $('#approved-banner');
@@ -520,8 +613,8 @@ function renderTimer() {
 }
 
 // ---------------------------------------------------------------- misc UI
-function setSpeaker(s) {
-  if (s === 'patient' && state.visit?.consent?.answer !== 'yes') {
+function setSpeaker(s, { force = false } = {}) {
+  if (s === 'patient' && !force && state.visit?.consent?.answer !== 'yes') {
     toast(state.visit?.doctorOnly ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent first.', true);
     return;
   }
@@ -614,6 +707,22 @@ function wire() {
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-play]');
+    if (b) playSample(b.dataset.play).catch(showError);
+  });
+  $('#btn-play-sample').addEventListener('click', () => state.patient && playSample(state.patient.id).catch(showError));
+  $('#btn-demo-stop').addEventListener('click', () => demo.stop());
+  $('#template-select').addEventListener('change', (e) => {
+    const trigger = e.target.value;
+    e.target.value = '';
+    if (trigger) state.chain = state.chain.then(() => handleText(`${trigger} lagao`, 'doctor', null, 'button')).catch(showError);
+  });
+  $('#btn-continue').addEventListener('click', () => {
+    const days = prompt('Continue regular medicines for how many days?', '90');
+    if (!days || !Number(days)) return;
+    state.chain = state.chain.then(() => handleText(`Pichli dawai continue karo, ${Number(days)} din`, 'doctor', null, 'button')).catch(showError);
+  });
   $('#btn-new-patient').disabled = false;
   $('#btn-new-patient').title = 'Or say: “Naya patient, <name>, <age> saal”';
   $('#btn-new-patient').addEventListener('click', () => {
@@ -731,6 +840,8 @@ function wire() {
   });
   $('#btn-reset').addEventListener('click', async () => {
     if (!confirm('Reset all demo data to the original seed? Visits and changes made today will be lost.')) return;
+    demo.stop();
+    $('#demo-bar').hidden = true;
     stopListening();
     stopSpeaking();
     await api.reset();
@@ -748,6 +859,57 @@ function wire() {
   $('#btn-export').addEventListener('click', () => {
     if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
   });
+}
+
+// ---------------------------------------------------------------- sample visits
+const demo = createDemoPlayer({
+  input: () => $('#transcript-input'),
+  setSpeaker,
+  submit: (text, speaker) => {
+    const p = state.chain.then(() => handleText(text, speaker, null, 'sample'));
+    state.chain = p.catch(() => {});
+    return p;
+  },
+  openPatient,
+  closePatient: async () => closePatient(),
+  askConsentAloud: async () => {
+    const v = state.visit;
+    $('#consent-status').textContent = 'Asking…';
+    await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
+  },
+  answerConsent: async (answer) => {
+    const g = state.visit.consentPrompt.giver;
+    $('#consent-status').textContent = `${g.relation === 'self' ? state.patient.name : `${g.name} (${g.relation})`}: “${answer}”`;
+    await sleep(700);
+    await handleConsentAnswer(answer, 'voice');
+  },
+  narrate: (text, { done = false, error = false } = {}) => {
+    $('#demo-bar').hidden = false;
+    $('#demo-bar').className = `demo-bar ${done ? 'done' : ''} ${error ? 'error' : ''}`;
+    $('#demo-text').textContent = text;
+    $('#btn-demo-stop').hidden = done;
+  },
+  onPlaying: (id) => {
+    state.playingId = id;
+    renderQueue();
+    if (state.patient) $('#btn-play-sample').textContent = id === state.patient.id ? '■ Stop sample visit' : '▶ Play sample visit';
+  },
+  stopSpeaking: () => {
+    if (state.seq) state.seq.interrupted = true;
+    stopSpeaking();
+  },
+});
+
+async function playSample(id) {
+  if (demo.playing) {
+    const same = state.playingId === id;
+    demo.stop();
+    if (same) return;
+    await sleep(300);
+  }
+  stopListening();
+  const { patient } = await api.patient(id);
+  await demo.play(patient);
 }
 
 /** Test hook (only with ?debug=1): inject a recorded clip as if the mic had captured it. */

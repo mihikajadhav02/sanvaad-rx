@@ -43,7 +43,36 @@ export function stopSpeaking() {
  * Speak text. Resolves when finished (or immediately if speech is unavailable).
  * onStart(performance.now(), voiceName) fires when audio actually starts (used for latency).
  */
-export function speak(text, { lang = 'en-IN', rate = 1.05, onStart } = {}) {
+/** Voices load asynchronously in some browsers; wait briefly once. */
+let voicesReady = null;
+function waitForVoices() {
+  if (!synth) return Promise.resolve([]);
+  if (synth.getVoices().length) return Promise.resolve(synth.getVoices());
+  voicesReady ||= new Promise((resolve) => {
+    const done = () => {
+      loadVoices();
+      resolve(voices);
+    };
+    synth.addEventListener?.('voiceschanged', done, { once: true });
+    setTimeout(done, 400);
+  });
+  return voicesReady;
+}
+
+export async function hasBrowserVoices() {
+  return (await waitForVoices()).length > 0;
+}
+
+export async function speak(text, opts = {}) {
+  // No voices at all (some headless / minimal systems): show text only, do not wait on a silent engine.
+  if (synth && text && !(await waitForVoices()).length) {
+    opts.onStart?.(performance.now(), null);
+    return { voice: null };
+  }
+  return speakNow(text, opts);
+}
+
+function speakNow(text, { lang = 'en-IN', rate = 1.05, onStart } = {}) {
   return new Promise((resolve) => {
     if (!synth || !text) {
       onStart?.(performance.now(), null);

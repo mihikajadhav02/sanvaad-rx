@@ -1,0 +1,122 @@
+// Every seeded sample visit, played through the real visit API (as the "Play sample visit"
+// buttons do): consent -> patient line -> doctor line -> correction -> "theek hai" -> record updated.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+process.env.SANVAAD_SKIP_DOTENV = '1';
+delete process.env.OPENAI_API_KEY;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-samples-'));
+const { createStore } = await import('../server/store.js');
+const { createApp } = await import('../server/index.js');
+const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
+
+let server, base;
+before(async () => {
+  const { app } = createApp({ store: createStore({ dataDir: tmp }) });
+  await new Promise((r) => (server = app.listen(0, r)));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+  server?.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+const post = async (url, body) => {
+  const r = await fetch(`${base}/api${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+  return { status: r.status, ...(await r.json()) };
+};
+const get = async (url) => (await fetch(`${base}/api${url}`)).json();
+
+async function play(p) {
+  const d = p.demo;
+  let patientId = p.id;
+  if (d.doctorStarts) {
+    const c = await post('/command', { text: d.doctorStarts });
+    assert.equal(c.commands[0].name, 'new_patient');
+    const np = await post('/patients', c.commands[0].patient);
+    patientId = np.patient.id;
+  }
+  const open = await post(`/visits/open/${patientId}`, { fresh: true });
+  const id = open.visit.id;
+  await post(`/visits/${id}/consent`, { text: p.language === 'en' ? 'yes' : 'हो', source: 'demo' });
+  const out = { open };
+  if (d.patientSays) out.patient = await post(`/visits/${id}/utterance`, { speaker: 'patient', text: d.patientSays.replace(/^\([^)]*\)\s*/, ''), source: 'demo' });
+  out.first = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: d.doctorSays, source: 'demo' });
+  if (d.thenDoctorSays) out.second = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: d.thenDoctorSays, mode: 'edit', source: 'demo' });
+  out.approve = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Theek hai', source: 'demo' });
+  out.patientAfter = (await get(`/patients/${patientId}`)).patient;
+  return out;
+}
+const P = Object.fromEntries(seed.patients.map((p) => [p.id, p]));
+
+test('Ramesh sample: allergy spoken, corrected, approved; card updated, regular meds kept', async () => {
+  const r = await play(P['p-ramesh']);
+  assert.match(r.first.readback.text, /Dhyan dein: Ramesh ko penicillin se allergy hai/);
+  assert.equal(r.first.visit.canApprove, false);
+  assert.equal(r.approve.approval.ok, true);
+  const p = r.patientAfter;
+  assert.equal(p.visits.at(-1).complaint, 'Fever, cough (worse at night) and sore throat for 2 days');
+  assert.equal(p.visits.at(-1).treatment, 'Paracetamol 650 mg, Azithromycin 500 mg');
+  assert.deepEqual(p.vitals.at(-1).bp, '132/84');
+  assert.deepEqual(p.currentMeds.map((m) => m.generic), ['Metformin', 'Amlodipine', 'Paracetamol', 'Azithromycin']);
+  assert.ok(p.currentMeds.find((m) => m.generic === 'Azithromycin').till);
+  assert.ok(p.pending.some((x) => x.type === 'followup'));
+  assert.ok(p.pending.some((x) => /HbA1c/.test(x.text)), 'unrelated pending test stays');
+  assert.deepEqual(p.voiceReplies, []);
+  assert.equal(r.approve.approval.card.recentVisits[0].treatment, 'Paracetamol 650 mg, Azithromycin 500 mg');
+});
+
+test('Aarav sample: child dose blocked, syrup accepted, weight saved', async () => {
+  const r = await play(P['p-aarav']);
+  assert.ok(r.first.visit.flags.some((f) => f.code === 'child_dose'));
+  assert.equal(r.approve.approval.ok, true);
+  assert.equal(r.patientAfter.weightKg, 22);
+  assert.equal(r.patientAfter.currentMeds[0].dose, '6.5 ml');
+});
+
+test('Irfan sample: new patient by voice reuses the queued record; template + certificate', async () => {
+  const r = await play(P['p-irfan']);
+  assert.equal(r.open.patient.id, 'p-irfan');
+  assert.deepEqual(r.first.visit.draft.medicines.map((m) => m.brand), ['Pan 40', 'Domstal']);
+  assert.equal(r.approve.approval.ok, true);
+  assert.equal(r.patientAfter.isNew, false);
+  assert.match(r.patientAfter.visits.at(-1).treatment, /2-day certificate/);
+});
+
+test('Kamala sample: bleeding risk then Paracetamol; 4 regular medicines untouched; referral', async () => {
+  const r = await play(P['p-kamala']);
+  assert.ok(r.first.visit.flags.some((f) => f.code === 'bleeding_risk' && f.severity === 'red'));
+  assert.equal(r.approve.approval.ok, true);
+  const meds = r.patientAfter.currentMeds;
+  assert.deepEqual(meds.slice(0, 4).map((m) => [m.generic, m.till ?? null]), [['Aspirin', null], ['Clopidogrel', null], ['Atorvastatin', null], ['Telmisartan', null]]);
+  assert.equal(meds[4].generic, 'Paracetamol');
+  assert.match(r.patientAfter.visits.at(-1).treatment, /referred to Orthopaedics/);
+  // After approval the visit keeps its approval-time flags (no "already takes Paracetamol").
+  assert.deepEqual(r.approve.visit.flags, []);
+});
+
+test('Sunita sample: medicines continued 90 days in place; TSH pending replaced by the new order', async () => {
+  const r = await play(P['p-sunita']);
+  assert.equal(r.approve.approval.ok, true);
+  const p = r.patientAfter;
+  assert.equal(p.currentMeds.length, 2);
+  assert.ok(p.currentMeds.every((m) => m.till));
+  assert.deepEqual(p.pending.filter((x) => x.type === 'test').map((x) => x.text.replace(/ ordered .*/, '')), ['TSH', 'Vitamin D']);
+  assert.equal(p.visits.at(-1).treatment, 'continued Levothyroxine, Vitamin D3; tests: TSH, Vitamin D');
+});
+
+test('Priya sample: UTI template, approved', async () => {
+  const r = await play(P['p-priya']);
+  assert.equal(r.approve.approval.ok, true);
+  assert.match(r.patientAfter.visits.at(-1).treatment, /Nitrofurantoin 100 mg; tests: Urine routine/);
+});
+
+test('"agla patient" with no patient open, and the state lists sample visits', async () => {
+  const c = await post('/command', { text: 'Agla patient' });
+  assert.equal(c.commands[0].name, 'next_patient');
+  const st = await get('/state');
+  assert.equal(st.queue.items.filter((q) => q.hasDemo).length, 6);
+  assert.equal(st.templates.find((t) => t.id === 'acidity').trigger, 'acidity template');
+});

@@ -34,13 +34,14 @@ export function createApp({ store = createStore() } = {}) {
         sex: p?.sex ?? null,
         language: p?.language ?? 'en',
         isNew: Boolean(p?.isNew),
+        hasDemo: Boolean(p?.demo),
         status: db.queue.status[id] || 'waiting',
       };
     });
     res.json({
       doctor: db.doctor,
       queue: { date: db.queue.date, current: db.queue.current, items: queue },
-      templates: db.templates.map((t) => ({ id: t.id, name: t.name })),
+      templates: db.templates.map((t) => ({ id: t.id, name: t.name, trigger: t.trigger?.[0] || `${t.name} template` })),
       seededAt: db.seededAt,
     });
   });

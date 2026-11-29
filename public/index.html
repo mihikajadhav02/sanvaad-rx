@@ -44,15 +44,21 @@
       <div id="consult-empty" class="empty-state">
         <div class="empty-icon" aria-hidden="true">🩺</div>
         <h2>No patient open</h2>
-        <p>Pick a patient from the queue. Soon you'll be able to just say <strong>“Agla patient”</strong>.</p>
+        <p>Pick a patient from the queue, or tap the mic and say <strong>“Agla patient”</strong>.</p>
         <button class="btn btn-primary btn-lg" id="btn-next" type="button">Open next patient</button>
+        <div class="sample-list">
+          <p class="small">No microphone? Watch a full visit, voice and all:</p>
+          <div id="sample-buttons" class="sample-buttons"></div>
+        </div>
       </div>
 
+      <div id="demo-bar" class="demo-bar" hidden aria-live="polite"><span id="demo-text"></span><button type="button" class="btn-link" id="btn-demo-stop">Stop</button></div>
       <div id="consult" hidden>
         <div class="consult-head">
           <div>
             <div class="consult-token" id="consult-token"></div>
             <h2 class="consult-name" id="consult-name"></h2>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
           </div>
           <div class="speaker-toggle" role="group" aria-label="Who is speaking">
             <button type="button" class="seg active" data-speaker="doctor">Doctor</button>
@@ -95,6 +101,8 @@
           <div class="draft-head">
             <h3>Prescription draft</h3>
             <div class="draft-actions">
+              <select id="template-select" class="btn btn-secondary btn-sm" aria-label="Apply a template"><option value="">Template…</option></select>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-continue" title="Pichli dawai continue karo">Continue regular meds</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve</button>

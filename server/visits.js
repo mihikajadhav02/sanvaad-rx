@@ -10,6 +10,7 @@ import { changeReadback, fullReadback, cardSummary } from './readback.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver } from './lang.js';
 import { todayISO } from './store.js';
+import { applyVisitToRecord } from './record.js';
 import { hasOpenAIKey, providerStatus } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
 
@@ -23,7 +24,8 @@ export function visitsRouter(store) {
 
   function view(s) {
     const p = db().patients[s.patientId];
-    const flags = checkSafety(s.draft, p);
+    // An approved visit keeps the flags it was approved with (the record now includes its medicines).
+    const flags = s.status === 'approved' && s.flagsAtApproval ? s.flagsAtApproval : checkSafety(s.draft, p);
     const lang = p.language || 'en';
     return {
       id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null,
@@ -47,7 +49,12 @@ export function visitsRouter(store) {
   r.post('/visits/open/:patientId', (req, res) => {
     const p = db().patients[req.params.patientId];
     if (!p) return res.status(404).json({ error: 'patient not found' });
+    const fresh = Boolean(req.body?.fresh);
     let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
+    if (s && fresh) {
+      delete db().sessions[s.id]; // sample playback starts from a clean visit
+      s = null;
+    }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
       if (!s) {
         s = { id: randomUUID(), patientId: p.id, status: 'active', startedAt: new Date().toISOString(), consent: null, transcript: [], draft: emptyDraft(p), history: [] };
@@ -197,14 +204,17 @@ export function visitsRouter(store) {
       return { ok: false, say: 'Pehle warning theek kijiye.', blocking };
     }
     if (s.status !== 'approved') {
+      s.flagsAtApproval = flags;
       s.status = 'approved';
       s.approvedAt = new Date().toISOString();
       const durationMs = new Date(s.approvedAt) - new Date(s.startedAt);
       db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags });
       db().queue.status[s.patientId] = 'done';
+      applyVisitToRecord(p, s, todayISO());
       store.logAccess('approve prescription', s.patientId);
+      store.logAccess('update health card', s.patientId);
     }
-    return { ok: true, say: 'Prescription approve ho gaya.', durationMs: new Date(s.approvedAt) - new Date(s.startedAt) };
+    return { ok: true, say: 'Prescription approve ho gaya.', durationMs: new Date(s.approvedAt) - new Date(s.startedAt), card: buildHealthCard(p) };
   }
 
   r.post('/visits/:id/approve', (req, res) => {
@@ -213,6 +223,23 @@ export function visitsRouter(store) {
     const result = approve(s);
     store.save();
     res.status(result.ok ? 200 : 409).json({ visit: view(s), approval: result });
+  });
+
+  // Commands spoken with no patient open.
+  r.post('/command', (req, res) => {
+    const text = String(req.body?.text || '').slice(0, 1000);
+    const actions = parseDoctor(text, ctxFor(null));
+    const commands = actions.filter((a) => a.type === 'command');
+    const extra = {};
+    for (const c of commands) {
+      if (c.name === 'patient_summary') {
+        const who = Object.values(db().patients).find((x) => x.name.toLowerCase().startsWith(String(c.patientName).toLowerCase()) || x.name.includes(c.patientName));
+        if (who) store.logAccess('read summary aloud', who.id);
+        extra.summary = who ? { patientId: who.id, text: cardSummary(buildHealthCard(who)) } : { patientId: null, text: `${c.patientName} naam ka patient nahi mila.` };
+      }
+    }
+    store.save();
+    res.json({ commands, ignored: actions.length - commands.length, ...extra });
   });
 
   // New patient by voice or button. A seeded "new" patient with the same name is reused (demo).
