@@ -1,6 +1,8 @@
 // End-of-day summary ("Aaj ka summary"): patients seen, prescription time, safety catches,
 // documents, teach-back, patient questions, orders, and overdue / due-soon follow-ups and tests.
 
+import { todayISO } from './store.js';
+
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 const iso = (d) => d.toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((new Date(`${a}T00:00:00Z`) - new Date(`${b}T00:00:00Z`)) / 86400000);
@@ -60,7 +62,8 @@ export function computeDaySummary(db, today) {
     labOrders: visits.filter((v) => (v.draft.tests || []).length).length,
     teachback: { asked: tb.length, understood: tb.filter((v) => v.teachback.passed).length },
     questions: { answered: questions.filter((q) => q.answered && q.intent !== 'pharmacy').length, toDoctor: questions.filter((q) => !q.answered).length },
-    orders: (db.orders || []).filter((o) => o.at?.slice(0, 10) === today).length,
+    // `at` is a UTC timestamp: compare its local (clinic) date, or orders placed 00:00–05:30 IST count as yesterday.
+    orders: (db.orders || []).filter((o) => o.at && todayISO(new Date(o.at)) === today).length,
     voiceNotes: {
       plays: visits.reduce((n, v) => n + (v.plays || []).filter((x) => x.kind !== 'answer').length, 0),
       patients: visits.filter((v) => (v.plays || []).some((x) => x.kind !== 'answer')).length,

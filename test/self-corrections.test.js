@@ -131,3 +131,17 @@ test('Phase 5: real transcripts with "?", "actually", "no", repeated "nahi"', ()
   // A real question mark that is not a correction keeps working as before.
   assert.equal(say('Paracetamol 650 teen baar paanch din. Fever kab se?').draft.medicines[0].strength, '650 mg');
 });
+
+test('Devanagari name + "650 नहीं 500" on the next line corrects the existing medicine (found in the judge check)', () => {
+  for (const [first, fix] of [
+    ['पैरासिटामोल 650 दिन में तीन बार पांच दिन खाने के बाद', 'पैरासिटामोल 650 नहीं 500'],
+    ['पॅरासिटामॉल 650 तीन वेळा पाच दिवस', 'पॅरासिटामॉल 650 नाही, 500'],
+    ['Paracetamol 650 din mein teen baar paanch din', 'Paracetamol 650 nahi, 500'],
+  ]) {
+    const r = say(fix, say(first).draft, 'edit');
+    assert.equal(r.draft.medicines.length, 1, fix);
+    assert.equal(r.draft.medicines[0].strength, '500 mg', fix);
+    assert.equal(r.draft.medicines[0].frequency, '1-1-1', fix);
+    assert.doesNotMatch(r.readback, /650/, fix);
+  }
+});

@@ -504,7 +504,7 @@ export function visitsRouter(store) {
     s.confirmedAt ||= new Date().toISOString();
     store.logAccess('prescription confirmed', s.patientId);
     store.save();
-    res.json({ confirmed: true, visit: view(s), approval, card: confirmCard(s), say: 'Confirm ho gaya. Print, PDF ya WhatsApp?', pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(db().patients[s.patientId], s.approvedAt.slice(0, 10)) } });
+    res.json({ confirmed: true, visit: view(s), approval, card: confirmCard(s), say: 'Confirm ho gaya. Print, PDF ya WhatsApp?', pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(db().patients[s.patientId], todayISO(new Date(s.approvedAt))) } });
   });
 
   /** Every safety flag raised during the visit (for the day summary: "allergies caught"). */
@@ -616,7 +616,7 @@ export function visitsRouter(store) {
         : null,
       teachbackResult: s.teachback || null,
       confirmed: Boolean(s.confirmedAt),
-      pdf: s.confirmedAt ? { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, s.approvedAt.slice(0, 10)) } : null,
+      pdf: s.confirmedAt ? { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } : null,
       tts: providerStatus().providers.tts,
     };
   }
@@ -771,7 +771,7 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/p/${s.id}`;
-    const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: s.approvedAt.slice(0, 10) });
+    const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)) });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
     if (providerStatus().providers.tts === 'openai' && s.draft.medicines.length) {
@@ -784,7 +784,7 @@ export function visitsRouter(store) {
     }
     store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
     store.save();
-    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, s.approvedAt.slice(0, 10)) } });
+    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----

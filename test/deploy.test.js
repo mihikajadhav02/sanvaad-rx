@@ -23,3 +23,15 @@ test('daily caps come from the environment (0 or unset = no cap)', () => {
   assert.deepEqual(read({ DAILY_STT_LIMIT: '500', DAILY_TTS_LIMIT: '300', DAILY_LLM_LIMIT: '1000' }).limits, { stt: 500, tts: 300, llm: 1000 });
   assert.deepEqual(read({ DAILY_STT_LIMIT: '0' }).limits, { stt: 0, tts: 0, llm: 0 });
 });
+
+test('just after midnight in India, today\'s orders and the prescription date use the clinic\'s date, not UTC', () => {
+  const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', `
+    const { computeDaySummary } = await import('./server/day.js');
+    const { todayISO } = await import('./server/store.js');
+    const { pdfFilename } = await import('./server/pdf.js');
+    const at = '2026-11-29T19:30:00.000Z'; // 01:00 IST on 30 Nov
+    const db = { patients: {}, visits: [], sessions: {}, documents: [], orders: [{ at }] };
+    console.log(JSON.stringify({ local: todayISO(new Date(at)), orders: computeDaySummary(db, '2026-11-30').orders, pdf: pdfFilename({ name: 'Ramesh Patil' }, todayISO(new Date(at))) }));`],
+  { env: { PATH: process.env.PATH, SANVAAD_SKIP_DOTENV: '1', TZ: 'Asia/Kolkata' }, encoding: 'utf8' }));
+  assert.deepEqual(out, { local: '2026-11-30', orders: 1, pdf: 'Ramesh-Patil-2026-11-30.pdf' });
+});

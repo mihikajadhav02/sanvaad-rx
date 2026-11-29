@@ -1,3 +1,4 @@
+import { todayISO } from './store.js';
 import { refillStatus } from './aftercare.js';
 
 // Builds the one-screen health card ("medical resume") from a patient record.
@@ -99,7 +100,7 @@ function vitalsSeries(vitals) {
   return series;
 }
 
-export function buildHealthCard(p, today = new Date().toISOString().slice(0, 10)) {
+export function buildHealthCard(p, today = todayISO()) {
   const visits = [...(p.visits || [])].sort(byDateDesc);
   const familyContact = (p.family || []).find((f) => f.getsMessages) || (p.family || [])[0] || null;
 

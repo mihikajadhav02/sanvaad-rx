@@ -7,17 +7,30 @@ const DAY = 86400000;
 const dayDiff = (a, b) => Math.round((new Date(`${a}T00:00:00Z`) - new Date(`${b}T00:00:00Z`)) / DAY);
 const addDays = (iso, n) => new Date(new Date(`${iso}T00:00:00Z`).getTime() + n * DAY).toISOString().slice(0, 10);
 
+/** Did this visit prescribe or continue the medicine? (Structured prescription, or the seed's treatment text.) */
+function coversMed(v, m) {
+  if ((v.prescription?.medicines || []).some((x) => x.generic === m.generic)) return true;
+  const t = String(v.treatment || '').toLowerCase();
+  if (!t) return false;
+  if (t.includes(m.generic.toLowerCase()) || (m.brand && t.includes(String(m.brand).toLowerCase().replace(/\s*[\d.]+\s*k?$/, '')))) return true;
+  return /\b(medicines|regular medicines|all medicines|same medicines)\s+continued\b|\bcontinued (all|regular)\b/.test(t);
+}
+
 /**
  * Regular (chronic) medicines and when they run out.
  * - Known: a visit continued the medicine for a set period -> `till`.
- * - Estimated: otherwise 30 days from the last visit (a typical monthly supply), labelled as such.
+ * - Estimated: otherwise 30 days (a typical monthly supply) from the last visit that prescribed or
+ *   continued it, labelled as such. A later visit about something else does not refill it.
+ *   If no visit mentions it, the last visit is used.
  */
 export function refillStatus(p, today, { alertDays = 14 } = {}) {
-  const lastVisit = [...(p.visits || [])].map((v) => v.date).sort().at(-1) || null;
+  const visits = [...(p.visits || [])].filter((v) => v.date).sort((a, b) => a.date.localeCompare(b.date));
+  const lastVisit = visits.at(-1)?.date || null;
   return (p.currentMeds || [])
     .filter((m) => !m.course)
     .map((m) => {
-      const runsOut = m.till || (lastVisit ? addDays(lastVisit, 30) : null);
+      const from = [...visits].reverse().find((v) => coversMed(v, m))?.date || lastVisit;
+      const runsOut = m.till || (from ? addDays(from, 30) : null);
       if (!runsOut) return null;
       const daysLeft = dayDiff(runsOut, today);
       return {

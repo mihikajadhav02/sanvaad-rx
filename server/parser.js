@@ -710,7 +710,9 @@ export function selfCorrect(sentence) {
     const m = reNumFix.exec(s);
     if (!m) break;
     const [whole, , unitX, y, unitY] = m;
-    const drugBefore = findDrugMentions(s.slice(0, m.index), { fuzzy: false }).length > 0;
+    // Devanagari names ("पैरासिटामोल") only match through the transliterating fuzzy matcher, so use
+    // it, but count only confident (non-ambiguous) matches.
+    const drugBefore = findDrugMentions(s.slice(0, m.index)).some((d) => !d.ambiguous?.length);
     if (!isTimeUnit(unitX) && !isTimeUnit(unitY) && !drugBefore) break;
     const unit = unitY || unitX || '';
     s = `${s.slice(0, m.index)}${y}${unit ? ` ${unit}` : ''}${s.slice(m.index + whole.length)}`;

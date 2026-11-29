@@ -8,7 +8,7 @@ Click **▶** next to a patient in the left queue. The visit types itself and ru
 
 | Click | What to look for |
 |---|---|
-| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. **"Theek hai" opens the final confirmation card** (allergies, medicines, follow-up; *"2 medicines, follow-up 4 December. Confirm?"*), and "Haan" confirms. Then the A4 print and **PDF**, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
+| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. **"Theek hai" opens the final confirmation card** (allergies, medicines, follow-up; *"2 medicines, follow-up 5 December. Confirm?"*, five days from the day you run it), and "Haan" confirms. Then the A4 print and **PDF**, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
 | ▶ **12 Aarav** (7 y, 22 kg) | Paracetamol 650 mg is flagged **red: "22 kg → 220–330 mg per dose"**. The correction to syrup 6.5 ml is accepted. His mother gives consent. |
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
@@ -19,7 +19,7 @@ Every sample ends with the **patient view**: the explanation in the patient's la
 
 Kamala's sample also shows the **referral letter** to orthopaedics, and Sunita's and Priya's show the **lab order**, in the print preview tabs.
 
-In the patient view, scroll to **Today's reminders** (▶ Play today's reminder) and the **refill alert** ("Metformin runs out in 12 days (estimated)" → Reorder, or say "haan").
+In Ramesh's or Kamala's patient view, scroll to **Today's reminders** (▶ Play today's reminder) and the **refill alert** (e.g. "Metformin runs out in 12 days (estimated)" → Reorder, or say "haan"). The demo records have fixed past dates, so the number of days depends on when you run it, and Kamala's regular medicines already show as run out.
 
 Afterwards, click **📊 Aaj ka summary** (or say it). Open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
 

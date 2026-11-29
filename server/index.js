@@ -151,7 +151,8 @@ export function createApp({ store = createStore() } = {}) {
       return null;
     }
     const patient = store.db.patients[session.patientId];
-    const date = (session.approvedAt || new Date().toISOString()).slice(0, 10);
+    // The clinic's local date (an ISO timestamp's first 10 characters are the UTC date).
+    const date = todayISO(session.approvedAt ? new Date(session.approvedAt) : new Date());
     return { session, patient, doctor: store.db.doctor, date };
   };
   app.get('/print/visit/:visitId/rx.pdf', async (req, res) => {

@@ -16,7 +16,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 142 tests, no keys needed
+npm test                      # 145 tests, no keys needed
 npm run eval                  # accuracy eval (rules parser); add -- --openai to include OpenAI understanding
 ```
 
@@ -123,7 +123,7 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - A "no" switches to doctor-only dictation.
 - **Final confirmation, before anything is printed, downloaded or sent:**
   - "Theek hai", "Print karo", "Bhejo" or "PDF" (or the Approve or Print button) opens a confirmation card. It shows the patient, allergies, each medicine (generic and brand, strength, frequency, days, food), tests, advice, follow-up and any overridden flags.
-  - A one-line summary is read aloud: "2 medicines, follow-up 4 December. Confirm?"
+  - A one-line summary is read aloud: "2 medicines, follow-up 5 December. Confirm?"
   - "Theek hai" / "haan" / Confirm approves it.
   - "Nahi" goes back to the draft. Any other line counts as an edit: the card closes and the line is applied to the draft.
   - Red and unconfirmed items block confirmation.
@@ -175,7 +175,7 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - The doctor never chooses the pharmacy and never sees any fee. Only the medicine list (with quantities) would go to the chosen pharmacy; nothing is actually sent.
 - **After the visit (patient page):**
   - **Refill alerts** for regular medicines: "Metformin runs out in 12 days" on the patient page and the health card.
-    - The run-out date is known when a visit continued the medicine for a set period. Otherwise it's estimated as 30 days from the last visit, because the demo records have no dispensing dates, and it's labelled "estimated".
+    - The run-out date is known when a visit continued the medicine for a set period. Otherwise it's estimated as 30 days from the last visit that prescribed or continued that medicine (a visit about something else doesn't refill it), because the demo records have no dispensing dates, and it's labelled "estimated".
     - The patient taps Reorder or says *"haan" / "हो"*, which goes to the pharmacy demo with a 30-day quantity.
   - **Reminder schedule** by morning / afternoon / night for every active medicine (today's and regular ones), with **▶ Play today's reminder** spoken in their language from fixed templates.
   - **Tracking:** plays of the explanation, medicine lines, reminders and voice-note downloads are counted. When a patient is seen within 2 days of a due follow-up, it counts as "returned on time".

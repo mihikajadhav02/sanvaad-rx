@@ -40,3 +40,15 @@ test('follow-up attendance: on time within 2 days of the due date, late after', 
   assert.deepEqual(followUpAttendance(p, '2026-12-05').map((a) => [a.onTime, a.daysLate]), [[false, 7]]);
   assert.equal(followUpAttendance(p, '2026-11-01').length, 0); // not due yet: this visit is not the follow-up
 });
+
+test('refill: a visit about something else does not reset the estimate (found in the judge check)', () => {
+  // Ramesh is seen today for fever; Metformin was last continued on 12 Nov, so it still runs out on 12 Dec.
+  const today = { date: '2026-11-30', complaint: 'Fever', treatment: 'Paracetamol 650 mg, Azithromycin 500 mg', prescription: { medicines: [{ generic: 'Paracetamol' }, { generic: 'Azithromycin' }] } };
+  const ramesh = { ...P['p-ramesh'], visits: [...P['p-ramesh'].visits, today] };
+  assert.deepEqual(refillStatus(ramesh, '2026-11-30').map((x) => [x.generic, x.daysLeft, x.alert]), [['Metformin', 12, true], ['Amlodipine', 12, true]]);
+  // Kamala: the 20 Nov knee visit changed nothing; "Medicines continued" on 25 Oct is the last supply.
+  assert.deepEqual(refillStatus(P['p-kamala'], '2026-11-30').map((x) => x.runsOut), ['2026-11-24', '2026-11-24', '2026-11-24', '2026-11-24']);
+  // Re-prescribed today: counts from today.
+  const again = { ...ramesh, visits: [...ramesh.visits, { ...today, prescription: { medicines: [{ generic: 'Metformin' }] } }] };
+  assert.equal(refillStatus(again, '2026-11-30').find((x) => x.generic === 'Metformin').daysLeft, 30);
+});
