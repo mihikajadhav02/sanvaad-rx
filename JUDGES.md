@@ -1,0 +1,64 @@
+# Sanvaad Rx: a 3-minute guide for judges
+
+**Start:** `docker compose up --build`, then open **http://localhost:3000**. No keys are needed. All data is fictional.
+
+## 1. Watch a full visit (no microphone needed)
+
+Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. The dark bar at the top shows each step.
+
+| Click | What to look for |
+|---|---|
+| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. Approve, then the A4 print (`PARACETAMOL 650 mg`). His diabetes and BP medicines stay on the health card. |
+| ▶ **12 Aarav** (7 y, 22 kg) | Paracetamol 650 mg is flagged **red: "22 kg → 220–330 mg per dose"**. The correction to syrup 6.5 ml is accepted. His mother gives consent. |
+| ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
+| ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
+| ▶ **15 Sunita** | "Pichli dawai continue karo, teen mahine" repeats her medicines for 90 days in one sentence. TSH and Vitamin D are ordered. |
+| ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. |
+
+Afterwards, open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
+
+## 2. Try your own sentences (type them, or use the mic in Chrome/Edge)
+
+Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line and press **Enter**. For patient lines, give consent first.
+
+**Doctor, Hinglish:**
+- `Paracetamol 650 din mein teen baar paanch din khaane ke baad`
+- `Paracetamol 650 nahi, 500` → only 500 remains, and the readback says 500
+- `Amoxicillin... nahi, Azithromycin 500 roz ek baar teen din`
+- `Pantoprazole 40 add karo, subah khaali pet` · `Nahi, do baar` · `Paracetamol hatao`
+- `BP 132/84, temperature 100.4` · `CBC aur sugar test likho` · `Follow-up 5 tarikh`
+- `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · `Theek hai` · `Print karo` · `Agla patient`
+
+**Doctor, Marathi:**
+- `Paracetamol 650 teen vela paach divas jevnanantar`
+- `पॅरासिटामॉल साडेसहाशे दोन वेळा पाच दिवस जेवणानंतर`
+- `Amoxicillin kadha` · `ऑर्थोपेडिकला रेफरल लेटर बनवा` · `पुढचा रुग्ण`
+
+**Doctor, Hindi (Devanagari):**
+- `पैरासिटामोल 650 दिन में तीन बार पांच दिन खाने के बाद`
+- `पैरासिटामोल 650 नहीं 500` · `प्रिस्क्रिप्शन बनाओ`
+
+**Doctor, English:**
+- `Cetirizine 10 at night for 5 days` · `Ibuprofen 400 twice daily for 3 days` (try it on Kamala) · `Ramesh ka summary`
+
+**Patient lines:**
+- Marathi: `Don divas zale taap aahe, ratri khokla yeto, ghasa dukhto`
+- Hindi: `ek hafte se pet mein jalan hai, khatti dakaar aati hai`
+- English: `burning urination for two days`
+
+You'll get an English complaint summary, and the original words are kept.
+
+## 3. Safety checks to try
+
+- On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.
+- On **Aarav**: `Ibuprofen 400 teen baar` → red, child dose with the safe range.
+- On any patient: `Dolo 650 teen baar paanch din. Crocin 500 do baar teen din` → red duplicate.
+- On any patient: `Cefuxime 200 do baar` → red, "Cefixime ya Cefuroxime?" (it asks instead of guessing).
+
+Red items block **Approve** until removed or overridden with a reason.
+
+## Notes
+
+- **Voice without a key** works in Chrome or Edge. In Firefox, type or use the sample visits. With `OPENAI_API_KEY` in `.env`, voice works in any browser.
+- **Readback voices** are the browser's own voices, so they vary by computer.
+- **Not built yet:** the patient explanation and teach-back, WhatsApp share, pharmacy and the day summary.

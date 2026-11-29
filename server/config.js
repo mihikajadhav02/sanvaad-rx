@@ -31,14 +31,18 @@ export const config = {
   },
 };
 
-/** True when an OpenAI key is configured. The key itself is never exported. */
-export function hasOpenAIKey() {
-  return Boolean(env('OPENAI_API_KEY', ''));
-}
+// The .env.example placeholder (or any obvious placeholder) counts as "key not set".
+const PLACEHOLDER_KEY = /^(sk-)?(your|xxx|placeholder|changeme|replace|<)/i;
 
 /** Only for the server-side OpenAI provider module. */
 export function getOpenAIKey() {
-  return env('OPENAI_API_KEY', '');
+  const k = env('OPENAI_API_KEY', '');
+  return PLACEHOLDER_KEY.test(k) ? '' : k;
+}
+
+/** True when a real-looking OpenAI key is configured. The key itself is never exported. */
+export function hasOpenAIKey() {
+  return Boolean(getOpenAIKey());
 }
 
 // Which OpenAI paths exist in the code. A provider shows as "openai" only when the key is set

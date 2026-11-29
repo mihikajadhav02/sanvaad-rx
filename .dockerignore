@@ -1,0 +1,10 @@
+# Never bake secrets or local patient data into the image.
+.env
+.env.*
+!.env.example
+data/
+node_modules/
+.git/
+test/
+*.log
+.DS_Store

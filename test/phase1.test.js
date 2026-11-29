@@ -186,3 +186,12 @@ test('A4 print views: prescription (draft watermark, generic caps + brand) and c
   assert.match(await (await fetch(`${base}/print/visit/${ram.visit.id}/rx`)).text(), /ALLERGIES: PENICILLIN \(SKIN RASH\)/);
   assert.equal((await fetch(`${base}/print/visit/nope/rx`)).status, 404);
 });
+
+test('the .env.example placeholder key counts as "key not set"', async () => {
+  const { providerStatus } = await import('../server/config.js');
+  for (const k of ['sk-your-key-here', 'your-openai-key', '<your key>', '']) {
+    process.env.OPENAI_API_KEY = k;
+    assert.equal(providerStatus().keys.OPENAI_API_KEY, 'not_set', k);
+  }
+  delete process.env.OPENAI_API_KEY;
+});

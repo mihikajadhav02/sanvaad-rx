@@ -489,7 +489,7 @@ function renderStatusChip() {
   }
   const p = state.health.providers;
   const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : state.engine === 'unavailable' ? 'unavailable' : 'typing only';
-  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}`;
+  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
   const keySet = state.health.keys.OPENAI_API_KEY === 'set';
   chip.title = [

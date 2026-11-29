@@ -1,28 +1,144 @@
 # Sanvaad Rx
 
-Voice-first prescription and patient-record assistant for Indian OPD doctors (prototype). The full brief is in [BRIEF.md](BRIEF.md). Demo data is in [demo-data/](demo-data/), and all of it is fictional.
+**Voice-first prescriptions for busy Indian OPDs.** The doctor speaks the consultation in Marathi, Hindi, Hinglish or English. Sanvaad Rx drafts a structured prescription, reads it back, takes corrections by voice, catches safety problems (allergies, child doses, risky combinations) and prints a clean A4 prescription with generic names in capitals. Each patient keeps a one-screen health card for their next visit.
 
-## Run
+Prototype. All patients, numbers and records in this repo are fictional.
+
+## Run it (one command)
 
 ```sh
-npm install
-cp .env.example .env   # optional: add OPENAI_API_KEY; the app works without it
-npm start              # http://localhost:3000
-npm test               # needs no API keys
+docker compose up --build
 ```
 
-On first start the local store (`data/store.json`, git-ignored) is built from `demo-data/seed.json`. You can restore it from Settings → **Reset demo data**.
+Open **http://localhost:3000**. You don't need a `.env` file or any keys.
 
-Without a key the app uses browser speech recognition (Chrome or Edge), rule-based understanding and browser voices. With `OPENAI_API_KEY` set, speech-to-text uses OpenAI (`gpt-transcribe` by default, any browser including Firefox); OpenAI understanding and text-to-speech follow in Phase 5. The key is read only on the server and never sent to the browser. The header chip shows which voice engine is live, and falls back to browser speech if OpenAI fails.
+Without Docker (Node 22+):
 
-## Voice
+```sh
+npm install && npm start      # http://localhost:3000
+npm test                      # 90 tests, no keys needed
+```
 
-- **Tap** the mic to listen continuously; the clip is sent as soon as you pause (~0.55 s). **Hold** the mic (or Space) for push-to-talk.
-- Pick **Doctor / Patient** for who is speaking. Patient audio needs spoken or tapped consent first (for a child, the parent).
-- Each line is read back in short Hinglish in its final form, so self-corrections such as "650 nahi, 500" or "Amoxicillin… nahi, Azithromycin" read back only the corrected value.
-- "Prescription banao" reads every medicine; after each one there is a short gap to say "nahi, do baar".
-- Latency (doctor stops speaking → readback starts) is shown next to the mic ("heard in 1.2 s"), logged on the server console, and summarised in Settings.
-- Raw audio is never stored: it is held in memory only until it is transcribed.
+To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm start` and `docker compose` pick it up.
 
+## Try it without a microphone
 
-Demo shortcut: `http://localhost:3000/?open=p-ramesh` opens a patient directly.
+1. Click **▶** next to any patient in the queue, or a **▶ sample visit** button on the start screen.
+2. The sample visit types that patient's lines as if spoken and runs the real pipeline:
+   - consent in the patient's language;
+   - the patient's complaint;
+   - the doctor's dictation, with safety checks and a spoken readback;
+   - a correction by voice;
+   - "Theek hai" to approve;
+   - the A4 print preview.
+3. Or type your own lines: pick **Doctor** or **Patient**, type a sentence and press Enter. Each typed line goes through the same parser as speech.
+
+[JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.
+
+## Features
+
+- **Voice capture:**
+  - **OpenAI** (with a key, any browser including Firefox): short clips cut when you pause (~0.55 s), transcribed with a prompt and keyword list of Indian drug and brand names and Hinglish/Marathi dosing words.
+  - **Browser speech** (Chrome/Edge, no key).
+  - **Typing or Wispr Flow** everywhere.
+  - Hold the mic (or Space) for push-to-talk.
+- **Understanding:** a rule-based parser for Roman and Devanagari Hinglish/Marathi/English:
+  - spoken numbers ("saade chhe sau", "पाचशे");
+  - frequencies ("teen vela", "subah-shaam", "रात्री");
+  - durations, food timing, vitals and tests;
+  - brand → generic, keeping the brand ("Dolo 650" → PARACETAMOL 650 mg (Dolo 650));
+  - about 60 OPD generics, with fuzzy matching that asks "Cefixime ya Cefuroxime?" instead of guessing.
+- **Voice corrections:** "Nahi, do baar", "Paracetamol hatao", "Amoxicillin hatao, Azithromycin 500 roz ek baar teen din", "650 nahi 500", "Follow-up 5 tarikh", "Phir se bolo", "Ye patient ne kaha tha".
+  - Self-corrections inside a sentence ("650… nahi, 500", "Amoxicillin… nahi, Azithromycin") keep only the final value, and the readback says only that.
+- **Readback:** short Hinglish confirmation of each line. "Prescription banao" reads every medicine, pausing after each so you can correct it.
+- **Templates and repeats:**
+  - "Acidity wala template lagao", "UTI template", "Viral fever template".
+  - "Pichli dawai continue karo, teen mahine" repeats the regular medicines.
+- **Consent:**
+  - Asked aloud in the patient's language, or of the parent for a child.
+  - A "no" switches to doctor-only dictation.
+- **Approval:**
+  - "Theek hai" or the Approve button; red or unconfirmed items block it.
+  - "Agla patient" saves the visit and opens the next token.
+  - The health card updates automatically: visit, vitals, course medicines with end dates, follow-up, tests.
+- **Print:** A4, black and white:
+  - letterhead with the registration number;
+  - allergies in bold;
+  - `GENERIC CAPITALS strength (Brand)`;
+  - signature line and the generics footer.
+  - **Medical certificate** by voice ("Do din ka medical certificate banao").
+- **Health card:** alerts, current medicines, vitals sparklines (improving / worsening / stable), recent visits, pending items (including the patient's voice replies since the last visit), background. "Ramesh ka summary" reads it aloud.
+- **Timer and latency:**
+  - The Rx timer runs from opening the patient to approval.
+  - "heard in 1.2 s" shows the time from when the doctor stops speaking to the start of the readback, and is logged on the server.
+
+## Safety rules (plain code in `server/safety.js`, never the LLM)
+
+| Rule | Result |
+|---|---|
+| Allergy by drug or class (penicillin → amoxicillin, co-amoxiclav, ampicillin, cloxacillin; sulfa → cotrimoxazole) | **Red**, approval blocked until removed or overridden with a reason |
+| Child under 12: mg/kg per dose (paracetamol 10–15, ibuprofen 5–10…) | **Red** with the safe range ("22 kg → 220–330 mg per dose"); asks for the weight if missing |
+| Age 65+ with ibuprofen, diclofenac, aceclofenac, mefenamic acid | Amber |
+| Aspirin / clopidogrel / warfarin + NSAID; warfarin + metronidazole or ciprofloxacin; clopidogrel + omeprazole; atorvastatin + clarithromycin | Amber or red, with the reason |
+| Same generic twice (Dolo + Crocin) | **Red**; same class twice: amber |
+| Above per-drug single or daily maximum | **Red** |
+| Missing strength, frequency or duration | Yellow "please confirm" (never filled in by guessing) |
+| Ambiguous drug name | **Red** with the question ("Cefixime ya Cefuroxime?") |
+
+Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *Drafting aid only. The doctor checks and signs every prescription.*
+
+## Privacy
+
+- **Consent first:** spoken consent is recorded (answer, time, language, who answered) before any patient audio.
+- **Raw audio is never stored:**
+  - It is held in memory only until it is transcribed.
+  - With a key, transcription goes to OpenAI; without one, Chrome's built-in speech sends audio to Google.
+  - A production deployment would use an India-hosted provider under a signed data-processing agreement.
+- **Local records:** they stay in the local store (`data/`, or a Docker volume). Every read and write is shown in **Settings → Access log**.
+- **Export:** a patient's record can be exported as JSON.
+- **No hidden sharing:** no data is sold or shared.
+- **The key stays on the server:** it is never sent to the browser and never logged; OpenAI error messages are redacted.
+
+## Honest limitations
+
+- **Phase 4 isn't finished.** Not built yet:
+  - the patient-facing dosing explanation in Marathi/Hindi/English and teach-back;
+  - WhatsApp share;
+  - answering the patient's questions from their prescription;
+  - referral letter and lab order printing (they are captured in the draft but not printable yet);
+  - the pharmacy demo;
+  - the end-of-day summary.
+- **No OpenAI language model or OpenAI voice yet.** Understanding is rule-based. Readback uses the browser's voices, which vary by system, and many systems have no Marathi voice.
+- **Pause detection** is an energy threshold, tested with synthetic levels and recorded clips but not across many real microphones or noisy OPDs.
+- **Without a key, voice needs Chrome or Edge.** Firefox and Safari can still type, use Wispr Flow or the sample visits.
+- **Limited medical content:** the drug list has about 60 generics and the interaction list is short. Paediatric dosing covers only a few drugs, and the limits are prototype flagging values, not prescribing guidance.
+- **Marathi phrases need review.** Patient-facing Marathi lines are marked for native-speaker review.
+- **Prototype scope:**
+  - single doctor;
+  - local JSON store;
+  - no login or encryption at rest;
+  - not a medical device.
+
+## Roadmap
+
+1. **Patient side:** dosing explanation in the patient's language with a sun/moon dose chart, OpenAI text-to-speech (Marathi), teach-back, WhatsApp share, voice questions answered only from their own prescription.
+2. **Documents and day:** referral letter, lab order, pharmacy demo (patient picks by voice), "Aaj ka summary".
+3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
+4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
+
+## Project layout
+
+```
+server/            Express API
+  parser.js        Hinglish / Marathi / Devanagari parser, self-corrections
+  drugs.js         drug list, brands, fuzzy matching
+  safety.js        safety rules
+  draft.js         applying parsed actions and voice edits to a draft
+  visits.js        visit sessions, consent, readback, approval, speech-to-text
+  record.js        writes an approved visit into the health record
+  print.js         A4 prescription and certificate
+  providers/       OpenAI speech-to-text
+public/            browser app (plain ES modules, no build step)
+demo-data/         seed.json (doctor, 6 patients, templates, pharmacies), DEMO_PATIENTS.md
+test/              node:test suites (parser, safety, corrections, seed scenarios, visits, VAD)
+```

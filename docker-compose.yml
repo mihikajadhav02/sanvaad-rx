@@ -1,0 +1,21 @@
+# docker compose up --build   ->   http://localhost:3000
+# Works with no .env and no keys. To use OpenAI, put OPENAI_API_KEY in a .env file next to this one.
+services:
+  sanvaad-rx:
+    build: .
+    image: sanvaad-rx:local
+    ports:
+      - "3000:3000"
+    environment:
+      # Empty values mean "not set": the app falls back to browser speech, rules and browser voices.
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_STT_MODEL: ${OPENAI_STT_MODEL:-}
+      OPENAI_LLM_MODEL: ${OPENAI_LLM_MODEL:-}
+      OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-}
+      OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-}
+    volumes:
+      - sanvaad-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  sanvaad-data:
