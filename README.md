@@ -199,6 +199,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
   - It is held in memory only until it is transcribed.
   - With a key, transcription goes to OpenAI; without one, Chrome's built-in speech sends audio to Google.
   - A production deployment would use an India-hosted provider under a signed data-processing agreement.
+- **Lab report photos are never stored:** they are processed in memory for one request. Only the values the doctor confirms are saved, marked with their source.
 - **Local records:** they stay in the local store (`data/`, or a Docker volume). Every read and write is shown in **Settings → Access log**.
 - **Export:** a patient's record can be exported as JSON.
 - **No hidden sharing:** no data is sold or shared.
