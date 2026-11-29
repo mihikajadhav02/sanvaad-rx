@@ -67,7 +67,7 @@ const recLang = (speaker = state.speaker) => (speaker === 'patient' ? SPEECH_LAN
 
 async function startListening() {
   const e = eng();
-  if (!e) return toast('Voice needs Chrome/Edge or an OpenAI key here. You can type instead.', true);
+  if (!e) return toast(noVoiceMessage(), true);
   state.wantListening = true;
   try {
     await e.startContinuous(recLang());
@@ -97,22 +97,63 @@ function micError(err) {
   toast(err?.name === 'NotAllowedError' ? 'Microphone permission denied. Allow the mic in the address bar, or type below.' : err?.message || String(err), true);
 }
 
-/** OpenAI transcription failed: fall back to browser speech (or typing) and say so in the chip. */
+/**
+ * OpenAI transcription failed. A blip (429 / 5xx / timeout) asks to repeat once. Otherwise:
+ * Chrome/Edge fall back to browser speech; every other browser shows "Voice unavailable" with Retry
+ * (never a fake "listening" state). If our own server is unreachable, browser speech would not
+ * help either (understanding runs on the server), so that always shows the Retry banner.
+ */
 function sttFailed(err) {
   state.sttFailures++;
-  const fatal = [401, 403, 503].includes(err.status) || !err.status;
-  if (!fatal && state.sttFailures < 2) {
+  const unreachable = !err.status; // fetch itself failed: the local server is down or restarting
+  const transient = !unreachable && (err.status === 429 || err.status >= 500);
+  if (transient && state.sttFailures < 2) {
     toast(`Transcription failed: ${err.message}. Please repeat.`, true);
     return;
   }
-  const was = state.wantListening;
   clip.stop();
-  state.engine = browserSpeechSupported() ? 'browser' : 'none';
-  state.engineNote = 'OpenAI failed';
-  toast(`OpenAI speech failed (${err.message}). ${state.engine === 'browser' ? 'Switched to browser speech.' : 'Type below, or use Chrome/Edge for browser speech.'}`, true);
+  state.wantListening = false;
+  // Keep the reason short: first sentence of OpenAI's message ("Incorrect API key provided: [key] ...").
+  const reason = unreachable ? 'is `npm start` still running?' : err.message.replace(/(\[key\])[^()]*?(\(check OPENAI_API_KEY\))?$/, '$1 $2').trim();
+  if (!unreachable && browserSpeechSupported()) {
+    state.engine = 'browser';
+    state.engineNote = 'OpenAI failed';
+    toast(`OpenAI speech failed (${reason}). Switched to browser speech.`, true);
+    showVoiceError(null);
+  } else {
+    state.engine = 'unavailable';
+    state.engineNote = unreachable ? 'server unreachable' : 'OpenAI failed';
+    showVoiceError(`Voice unavailable: ${unreachable ? 'server not reachable' : 'OpenAI failed'} (${reason}). Type, use Wispr Flow, or retry.`);
+  }
   renderStatusChip();
-  if (was && state.engine === 'browser') startListening();
-  else renderMicState();
+  renderMicState();
+}
+
+function showVoiceError(text) {
+  $('#voice-error').hidden = !text;
+  $('#voice-error-text').textContent = text || '';
+}
+
+/** Retry: re-check the server and OpenAI, then go back to OpenAI voice. */
+async function retryVoice() {
+  $('#voice-error-text').textContent = 'Checking…';
+  try {
+    state.health = await api.health();
+  } catch {
+    showVoiceError('Voice unavailable: server not reachable (is `npm start` still running?). Type, use Wispr Flow, or retry.');
+    return;
+  }
+  state.engineNote = '';
+  state.sttFailures = 0;
+  chooseEngine();
+  renderStatusChip();
+  renderMicState();
+  if (state.engine === 'openai') {
+    showVoiceError(null);
+    toast('Voice is back (OpenAI). Tap the mic to listen.');
+  } else if (state.engine === 'none') {
+    showVoiceError('Voice unavailable: OpenAI key not set on the server, and this browser has no working speech recognition. Type, use Wispr Flow, or retry.');
+  } else showVoiceError(null);
 }
 
 // ---------------------------------------------------------------- captured speech
@@ -446,7 +487,7 @@ function renderStatusChip() {
     return;
   }
   const p = state.health.providers;
-  const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : 'typing only';
+  const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : state.engine === 'unavailable' ? 'unavailable' : 'typing only';
   chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}`;
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
   const keySet = state.health.keys.OPENAI_API_KEY === 'set';
@@ -456,6 +497,9 @@ function renderStatusChip() {
     state.health.openaiPending ? 'Understanding and TTS use rules / browser voices until Phase 5.' : '',
   ].join(' ');
   $('#speech-banner').hidden = state.engine !== 'none';
+  if (state.engine === 'none' && state.health.keys.OPENAI_API_KEY === 'set') {
+    $('#speech-banner').textContent = 'This browser cannot record audio for OpenAI. Use a current Firefox, Chrome or Edge, or type / use Wispr Flow.';
+  }
 }
 
 function renderHeader() {
@@ -587,7 +631,8 @@ function renderMicState() {
   $('#rec-dot').classList.toggle('on', mode !== 'off' && !state.speaking && !e?.paused);
   const label = state.engine === 'openai' ? 'OpenAI' : 'browser';
   let text;
-  if (!e) text = 'Voice needs Chrome/Edge, or an OpenAI key. Type below.';
+  if (state.engine === 'unavailable') text = 'Voice unavailable (see the banner above). Type below, or press Retry.';
+  else if (!e) text = 'Voice needs Chrome/Edge, or an OpenAI key. Type below.';
   else if (state.speaking) text = 'Speaking… (mic paused)';
   else if (state.consentListening) text = 'Listening for consent…';
   else if (mode === 'ptt') text = 'Recording… release to send';
@@ -673,9 +718,11 @@ async function openSettings() {
 }
 
 // ---------------------------------------------------------------- mic button + push-to-talk
+const noVoiceMessage = () => (state.engine === 'unavailable' ? 'Voice unavailable: press Retry in the red banner, or type below.' : 'Voice needs Chrome/Edge or an OpenAI key here. Type below instead.');
+
 async function pressStart() {
   const e = eng();
-  if (!e) return toast('Voice needs Chrome/Edge or an OpenAI key here. Type below instead.', true);
+  if (!e) return toast(noVoiceMessage(), true);
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
   state.press = { at: performance.now(), wasContinuous: e.mode === 'continuous' };
@@ -707,6 +754,7 @@ function wire() {
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-play]');
     if (b) playSample(b.dataset.play).catch(showError);

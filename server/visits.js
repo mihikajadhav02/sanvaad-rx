@@ -277,8 +277,9 @@ export function visitsRouter(store) {
       console.log(`[stt] ${out.ms} ms model=${out.model} (${out.attempt}) bytes=${audio.length} speaker=${speaker}`);
       res.json(out);
     } catch (e) {
-      console.warn(`[stt] failed: ${e.message}`);
-      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message });
+      // Details were logged by the provider; the client gets status + a short reason (never the key).
+      const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 502;
+      res.status(status).json({ error: e.message, code: e.code || null, source: 'openai' });
     }
   });
 

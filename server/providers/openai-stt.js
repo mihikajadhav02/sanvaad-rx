@@ -93,7 +93,9 @@ export async function transcribe(audio, { mimeType = 'audio/webm', speaker = 'do
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
-      throw Object.assign(new Error(e.name === 'TimeoutError' ? 'OpenAI transcription timed out' : 'Could not reach OpenAI'), { status: 504 });
+      const reason = e.name === 'TimeoutError' ? `timed out after ${TIMEOUT_MS / 1000} s` : `network error (${e.cause?.code || e.message})`;
+      console.warn(`[stt] OpenAI unreachable: ${reason} · model=${plan.model} attempt=${plan.id}`);
+      throw Object.assign(new Error(`OpenAI ${reason}`), { status: 504, code: 'openai_unreachable' });
     }
     const body = await res.json().catch(() => ({}));
     if (res.ok) {
@@ -102,7 +104,10 @@ export async function transcribe(audio, { mimeType = 'audio/webm', speaker = 'do
     }
     // Error text can echo a masked key fragment: never pass anything key-shaped on.
     const msg = String(body?.error?.message || `HTTP ${res.status}`).replace(/\bsk-[\w*.-]+/g, '[key]').slice(0, 300);
-    lastErr = Object.assign(new Error(`OpenAI transcription failed: ${msg}`), { status: res.status });
+    const code = body?.error?.code || body?.error?.type || null;
+    console.warn(`[stt] OpenAI error ${res.status}${code ? ` ${code}` : ''}: ${msg} · model=${plan.model} attempt=${plan.id} request-id=${res.headers.get('x-request-id') || '-'}`);
+    const hint = res.status === 401 ? ' (check OPENAI_API_KEY)' : res.status === 429 ? ' (rate limit or quota)' : '';
+    lastErr = Object.assign(new Error(`OpenAI ${res.status}${code ? ` ${code}` : ''}: ${msg}${hint}`), { status: res.status, code: code || `http_${res.status}` });
     // Auth / quota / rate errors will not be fixed by a different request shape.
     if ([401, 403, 429].includes(res.status) || res.status >= 500) break;
   }

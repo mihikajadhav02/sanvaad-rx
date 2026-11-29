@@ -146,11 +146,18 @@ export function createApp({ store = createStore() } = {}) {
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.join(ROOT, 'server', 'index.js');
 if (isMain) {
   const { app } = createApp();
-  app.listen(config.port, () => {
+  const server = app.listen(config.port, () => {
     const s = providerStatus();
     console.log(`Sanvaad Rx running at http://localhost:${config.port}`);
     console.log(
       `Providers: voice=${s.providers.voice} understanding=${s.providers.understanding} tts=${s.providers.tts} (OPENAI_API_KEY ${s.keys.OPENAI_API_KEY})`,
     );
+  });
+  server.on('error', (err) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${config.port} is already in use (another Sanvaad Rx or app is running). Stop it, or start with PORT=<other port> npm start.`);
+      process.exit(1);
+    }
+    throw err;
   });
 }

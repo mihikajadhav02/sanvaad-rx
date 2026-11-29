@@ -268,3 +268,5 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .demo-typing { background: #fffdf3; border-color: #eab308; }
 #template-select { appearance: auto; }
 .consult-head .btn-sm { margin-top: 0.3rem; }
+.banner-error { background: var(--red-soft); color: var(--red); border-bottom-color: #f3b8b2; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.banner:not([hidden]) ~ .workspace { height: auto; min-height: calc(100vh - 100px); }

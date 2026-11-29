@@ -13,8 +13,14 @@ import { Vad } from './vad.js';
 
 const now = () => performance.now();
 
+/**
+ * Browser speech recognition that actually works: Chrome and Edge only. Firefox (and others) may
+ * expose the interface without a working recogniser, so they are treated as unsupported.
+ */
 export function browserSpeechSupported() {
-  return 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
+  const ua = navigator.userAgent;
+  const chromium = /\b(Chrome|Chromium|Edg)\//.test(ua) && !/\b(Firefox|FxiOS|OPR|SamsungBrowser)\b/.test(ua);
+  return chromium && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window);
 }
 export function clipRecordingSupported() {
   return Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
