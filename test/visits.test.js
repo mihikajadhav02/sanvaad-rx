@@ -215,3 +215,61 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key
 });
+
+test('manual edits: every field by tap, safety re-runs at once, same draft as voice', async () => {
+  const a = await post('/visits/open/p-kamala', { fresh: true });
+  const id = a.visit.id;
+  const edit = (body) => post(`/visits/${id}/edit`, body);
+  // Add a medicine by tap: Ibuprofen -> bleeding risk + elderly NSAID flags immediately.
+  let r = await edit({ op: 'med_add', fields: { name: 'Brufen', strengthValue: 400, frequency: '1-0-1', durationDays: 5, food: 'After' } });
+  const ibu = r.visit.draft.medicines[0];
+  assert.deepEqual([ibu.generic, ibu.brand, ibu.strength, ibu.frequency, ibu.durationDays, ibu.food], ['Ibuprofen', 'Brufen', '400 mg', '1-0-1', 5, 'After']);
+  assert.ok(r.visit.flags.some((f) => f.code === 'bleeding_risk'));
+  assert.equal(r.readback, 'Ibuprofen 400, din mein do baar, paanch din, khaane ke baad.');
+  // Change the medicine name by tap -> flags recomputed (Paracetamol is safe here).
+  r = await edit({ op: 'med_update', medId: ibu.id, fields: { name: 'Paracetamol', brand: '', strengthValue: 650 } });
+  assert.deepEqual([r.visit.draft.medicines[0].generic, r.visit.draft.medicines[0].strength], ['Paracetamol', '650 mg']);
+  assert.equal(r.visit.flags.filter((f) => f.severity === 'red').length, 0);
+  // Dropdown values: frequency, duration, food.
+  r = await edit({ op: 'med_update', medId: ibu.id, fields: { frequency: '1-1-1', durationDays: 3, food: 'Before' } });
+  assert.match(r.readback, /din mein teen baar, teen din, khaane se pehle/);
+  // Invalid values are refused.
+  assert.equal((await edit({ op: 'med_update', medId: ibu.id, fields: { frequency: 'often' } })).status, 422);
+  assert.equal((await edit({ op: 'med_update', medId: ibu.id, fields: { durationDays: 2.5 } })).status, 422);
+  // Unknown names are kept but must be confirmed (red, blocking).
+  r = await edit({ op: 'med_add', fields: { name: 'Zorbacillin', strengthValue: 500 } });
+  assert.ok(r.visit.flags.some((f) => f.code === 'ambiguous' && f.blocking));
+  r = await edit({ op: 'med_remove', medId: r.visit.draft.medicines[1].id });
+  assert.equal(r.visit.draft.medicines.length, 1);
+  // Voice works on the same draft: "Nahi, do baar" applies to the medicine just edited.
+  r = await post(`/visits/${id}/utterance`, { text: 'Nahi, do baar', mode: 'edit', focusMedId: ibu.id });
+  assert.equal(r.visit.draft.medicines[0].frequency, '1-0-1');
+  // Other fields: diagnosis, findings, vitals (weight changes child dosing elsewhere), tests, advice, follow-up date.
+  r = await edit({ op: 'set', field: 'diagnosis', value: 'Knee osteoarthritis' });
+  assert.equal(r.visit.draft.diagnosis, 'Knee osteoarthritis');
+  r = await edit({ op: 'set', field: 'findings', value: 'Crepitus, knee swelling' });
+  assert.deepEqual(r.visit.draft.findings, ['Crepitus', 'knee swelling']);
+  r = await edit({ op: 'set', field: 'vitals', value: { bp: '142/86', weightKg: '63' } });
+  assert.deepEqual(r.visit.draft.vitals, { bp: '142/86', weightKg: 63 });
+  assert.equal((await edit({ op: 'set', field: 'vitals', value: { bp: 'high' } })).status, 422);
+  r = await edit({ op: 'set', field: 'tests', value: 'Lipid profile, X-ray knee' });
+  assert.deepEqual(r.visit.draft.tests, ['Lipid profile', 'X-ray knee']);
+  r = await edit({ op: 'set', field: 'advice', value: 'Knee exercises\nAvoid stairs' });
+  assert.deepEqual(r.visit.draft.advice.map((x) => x.text), ['Knee exercises', 'Avoid stairs']);
+  r = await edit({ op: 'set', field: 'followUp', value: '2026-12-15' });
+  assert.equal(r.visit.draft.followUp.date, '2026-12-15');
+  // Manual edits show in the transcript (audit) and the drug list feeds the autocomplete.
+  assert.ok(r.visit.transcript.some((l) => l.source === 'manual' && /added Ibuprofen/.test(l.text)));
+  const drugs = await (await fetch(`${base}/api/drugs`)).json();
+  assert.ok(drugs.drugs.find((d) => d.generic === 'Paracetamol').strengths.includes(650));
+  assert.deepEqual(drugs.frequencies, ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', '1-1-1-1', 'SOS', 'Weekly']);
+});
+
+test('child dose re-checks when the weight is edited by tap', async () => {
+  const a = await post('/visits/open/p-aarav', { fresh: true });
+  const id = a.visit.id;
+  let r = await post(`/visits/${id}/edit`, { op: 'med_add', fields: { name: 'Paracetamol', strengthValue: 250, frequency: '1-1-1', durationDays: 3 } });
+  assert.equal(r.visit.flags.some((f) => f.code === 'child_dose'), false); // 250 mg ok for 22 kg
+  r = await post(`/visits/${id}/edit`, { op: 'set', field: 'vitals', value: { weightKg: 12 } });
+  assert.ok(r.visit.flags.some((f) => f.code === 'child_dose')); // 250 mg too high for 12 kg
+});

@@ -7,6 +7,7 @@ import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
 import { createDemoPlayer } from './demo.js';
+import { exposeAudioHost, unlockAudio } from './patient-voice.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
@@ -39,6 +40,11 @@ const state = {
   templates: [],
   playingId: null,
   confirm: { open: false, card: null, pendingAction: null, confirmed: false },
+  drugs: [],
+  editingMed: null, // medicine id being edited by tap, or 'new'
+  editingBox: null, // 'vitals' | 'findings' | 'diagnosis' | 'tests' | 'advice' | 'followUp'
+  editOther: {}, // "Other…" chosen in strength / duration
+  lastSaid: null, // last readback, for ▶ replay
 };
 
 // ---------------------------------------------------------------- engines
@@ -336,6 +342,8 @@ let sayToken = 0;
 async function say(text, { lang = READBACK_LANG, timing = null } = {}) {
   if (!text) return;
   const mine = ++sayToken; // a newer readback replaces an older one
+  state.lastSaid = { text, lang };
+  $('#btn-replay').hidden = false;
   pauseListening();
   state.speaking = true;
   renderMicState();
@@ -630,7 +638,15 @@ function renderDraftView() {
   const v = state.visit;
   if (!v) return;
   const locked = v.status === 'approved';
-  $('#draft').innerHTML = renderDraft(v.draft, { flags: v.flags, missing: v.missing, focusId: state.focusMedId, locked });
+  if (locked) {
+    state.editingMed = null;
+    state.editingBox = null;
+  }
+  if (state.editingMed && state.editingMed !== 'new' && !v.draft.medicines.some((m) => m.id === state.editingMed)) state.editingMed = null;
+  $('#draft').innerHTML = renderDraft(v.draft, {
+    flags: v.flags, missing: v.missing, focusId: state.focusMedId, locked,
+    editingMed: state.editingMed, editingBox: state.editingBox, drugs: state.drugs, other: state.editOther,
+  });
   $('#btn-approve').disabled = locked || !v.canApprove;
   $('#template-select').disabled = locked;
   $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
@@ -781,6 +797,9 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#btn-replay').addEventListener('click', () => state.lastSaid && say(state.lastSaid.text, { lang: state.lastSaid.lang }));
+  // Sample-visit buttons are taps too: unlock audio for the patient explanation that follows.
+  document.addEventListener('click', (e) => e.target.closest('[data-play]') && unlockAudio(), { capture: true });
   $('#btn-day-summary').addEventListener('click', () => showDaySummary().catch(showError));
   $('#btn-day-close').addEventListener('click', () => $('#day-dialog').close());
   $('#btn-day-speak').addEventListener('click', () => lastDay && say(lastDay.speech));
@@ -903,11 +922,7 @@ function wire() {
       openPrint(pd.dataset.printDoc);
       return;
     }
-    const rm = e.target.closest('[data-remove]');
-    if (rm) {
-      state.chain = state.chain.then(() => handleText(`${rm.dataset.remove} hatao`, 'doctor', null, 'button')).catch(showError);
-      return;
-    }
+    if (handleEditClick(e)) return;
     const ov = e.target.closest('[data-override]');
     if (ov) {
       const f = state.visit.flags.find((x) => x.id === ov.dataset.override);
@@ -920,9 +935,24 @@ function wire() {
       }
       return;
     }
-    const row = e.target.closest('[data-med-id]');
-    if (row) {
+    const row = e.target.closest('.med-row');
+    if (row && state.visit?.status !== 'approved') {
+      // Tap a row: select it for voice corrections and open the editor.
       state.focusMedId = row.dataset.medId;
+      state.editingMed = state.editingMed === row.dataset.medId ? null : row.dataset.medId;
+      state.editOther = {};
+      renderDraftView();
+    }
+  });
+  $('#draft').addEventListener('change', (e) => onEditChange(e).catch(showError));
+  $('#draft').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('[data-box-input]:not(textarea), [data-v]')) {
+      e.preventDefault();
+      saveBox(state.editingBox).catch(showError);
+    }
+    if (e.key === 'Escape' && (state.editingBox || state.editingMed)) {
+      state.editingBox = null;
+      state.editingMed = null;
       renderDraftView();
     }
   });
@@ -954,6 +984,149 @@ function wire() {
   $('#btn-export').addEventListener('click', () => {
     if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
   });
+}
+
+// ---------------------------------------------------------------- manual editing (tap)
+function fillDrugList() {
+  const opts = [];
+  for (const d of state.drugs) {
+    opts.push(`<option value="${esc(d.generic)}">`);
+    for (const b of d.brands) opts.push(`<option value="${esc(b)} (${esc(d.generic)})">`);
+  }
+  $('#drug-list').innerHTML = opts.join('');
+}
+
+/** Apply one manual edit; safety re-runs on the server; show the new readback line. */
+async function manualEdit(body) {
+  try {
+    const r = await api.edit(state.visit.id, body);
+    applyVisit(r.visit);
+    if (r.focusMedId) state.focusMedId = r.focusMedId;
+    renderTranscript();
+    renderDraftView();
+    if (state.confirm.open) closeConfirm(); // an edit goes back to the draft
+    const line = $('#last-change');
+    line.hidden = false;
+    line.innerHTML = r.readback
+      ? `✎ ${esc(r.readback)} <button type="button" class="btn-link" data-replay="${esc(r.readback)}" title="Play this readback">▶</button>`
+      : `✎ ${esc(describeChanges(r.changes) || 'Saved')}`;
+    return r;
+  } catch (err) {
+    toast(err.message, true);
+    renderDraftView();
+    return null;
+  }
+}
+
+function handleEditClick(e) {
+  const t = e.target;
+  const rmId = t.closest('[data-remove-id]');
+  if (rmId) {
+    state.editingMed = null;
+    manualEdit({ op: 'med_remove', medId: rmId.dataset.removeId });
+    return true;
+  }
+  if (t.closest('[data-add-med]')) {
+    state.editingMed = 'new';
+    state.editOther = {};
+    renderDraftView();
+    $('#draft [data-edit-med="new"] [data-f="name"]')?.focus();
+    return true;
+  }
+  if (t.closest('[data-edit-done]')) {
+    state.editingMed = null;
+    state.editOther = {};
+    renderDraftView();
+    return true;
+  }
+  if (t.closest('.med-edit')) return true; // clicks inside the editor
+  const save = t.closest('[data-box-save]');
+  if (save) {
+    saveBox(save.dataset.boxSave).catch(showError);
+    return true;
+  }
+  if (t.closest('[data-box-cancel]')) {
+    state.editingBox = null;
+    renderDraftView();
+    return true;
+  }
+  const replay = t.closest('[data-replay]');
+  if (replay) {
+    say(replay.dataset.replay);
+    return true;
+  }
+  const boxEl = t.closest('[data-edit-box]');
+  if (boxEl && !t.closest('button, a') && state.visit?.status !== 'approved') {
+    if (state.editingBox === boxEl.dataset.editBox) return true; // typing inside it
+    state.editingBox = boxEl.dataset.editBox;
+    renderDraftView();
+    $(`#draft [data-edit-box="${state.editingBox}"] input, #draft [data-edit-box="${state.editingBox}"] textarea`)?.focus();
+    return true;
+  }
+  return false;
+}
+
+async function onEditChange(e) {
+  const el = e.target.closest('[data-f]');
+  const row = e.target.closest('[data-edit-med]');
+  if (!el || !row) return;
+  const id = row.dataset.editMed;
+  const f = el.dataset.f;
+  const val = el.value;
+  if (id === 'new') {
+    if (f !== 'name' || !val.trim()) return;
+    const r = await manualEdit({ op: 'med_add', fields: { name: val.trim() } });
+    const added = r?.changes.find((c) => c.kind === 'added');
+    if (added) state.editingMed = added.medId;
+    renderDraftView();
+    return;
+  }
+  const up = (fields) => manualEdit({ op: 'med_update', medId: id, fields });
+  if (f === 'name' && val.trim()) return up({ name: val.trim() });
+  if (f === 'brand') return up({ brand: val.trim() });
+  if (f === 'strength') {
+    if (val === 'other') {
+      state.editOther = { ...state.editOther, strength: true };
+      return renderDraftView();
+    }
+    state.editOther = { ...state.editOther, strength: false };
+    if (!val) return up({ strengthValue: null });
+    const [v, unit, per] = val.split('|');
+    return up({ strengthValue: Number(v), strengthUnit: unit, perMl: per ? Number(per) : null });
+  }
+  if (f === 'strengthOther' || f === 'strengthUnit') {
+    const box = row.querySelector('[data-f="strengthOther"]');
+    const unit = row.querySelector('[data-f="strengthUnit"]')?.value;
+    if (box?.value) return up({ strengthValue: Number(box.value), strengthUnit: unit, perMl: null });
+    return;
+  }
+  if (f === 'doseMl') return up({ doseValue: val === '' ? null : Number(val), doseUnit: 'ml' });
+  if (f === 'doseCount') return up({ doseValue: Number(val), doseUnit: 'tablet' });
+  if (f === 'frequency') return up({ frequency: val || null });
+  if (f === 'duration') {
+    if (val === 'other') {
+      state.editOther = { ...state.editOther, duration: true };
+      return renderDraftView();
+    }
+    state.editOther = { ...state.editOther, duration: false };
+    return up({ durationDays: val ? Number(val) : null });
+  }
+  if (f === 'durationOther' && val) return up({ durationDays: Number(val) });
+  if (f === 'food') return up({ food: val || null });
+}
+
+async function saveBox(name) {
+  if (!name) return;
+  const el = $(`#draft [data-edit-box="${name}"]`);
+  let value;
+  if (name === 'vitals') {
+    value = {};
+    el.querySelectorAll('[data-v]').forEach((i) => {
+      if (i.value.trim()) value[i.dataset.v] = i.value.trim();
+    });
+  } else value = el.querySelector('[data-box-input]')?.value ?? '';
+  state.editingBox = null;
+  await manualEdit({ op: 'set', field: name, value });
 }
 
 // ---------------------------------------------------------------- end-of-day summary
@@ -1263,8 +1436,9 @@ const demo = createDemoPlayer({
     const pv = await openPatientView();
     t.check();
     if (pv) {
-      await pv.playAll();
+      const heard = await pv.playAll();
       t.check();
+      if (heard?.blocked && !heard.tapped) toast('Your browser blocked sound: tap ▶ Play explanation in the patient view to hear it.', true);
       const tb = pv.explanation?.teachback;
       if (tb) {
         t.step('Teach-back', `asks: “${tb.question}”`);
@@ -1323,6 +1497,7 @@ function installDebugHook() {
 }
 
 async function init() {
+  exposeAudioHost(); // the embedded patient view plays through this page's (unlocked) audio player
   installDebugHook();
   wire();
   try {
@@ -1333,6 +1508,10 @@ async function init() {
   chooseEngine();
   renderStatusChip();
   renderMicState();
+  api.drugs().then((d) => {
+    state.drugs = d.drugs;
+    fillDrugList();
+  }).catch(() => {});
   await refreshState();
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.queue.some((q) => q.id === openId)) await openPatient(openId);

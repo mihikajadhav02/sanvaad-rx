@@ -91,6 +91,7 @@
           </button>
           <div class="mic-meta">
             <div class="mic-status"><span class="rec-dot" id="rec-dot" aria-hidden="true"></span><span id="mic-status">Tap to listen · hold to talk (or hold Space)</span>
+              <button type="button" class="btn-link replay" id="btn-replay" hidden title="Play the last readback again">▶ Replay</button>
               <span class="latency" id="latency" hidden></span></div>
             <div class="mic-level" aria-hidden="true"><span id="mic-level-bar"></span></div>
             <div class="interim muted" id="interim" aria-live="polite"></div>
@@ -245,6 +246,12 @@
     </form>
   </dialog>
 
+  <datalist id="drug-list"></datalist>
+  <datalist id="test-list">
+    <option value="CBC"><option value="Blood sugar (fasting)"><option value="Blood sugar (PP)"><option value="HbA1c"><option value="Lipid profile">
+    <option value="LFT"><option value="KFT"><option value="TSH"><option value="Vitamin D"><option value="Vitamin B12"><option value="Urine routine">
+    <option value="Chest X-ray"><option value="ECG"><option value="Dengue NS1"><option value="Malaria test"><option value="Widal">
+  </datalist>
   <script type="module" src="/js/app.js"></script>
 </body>
 </html>

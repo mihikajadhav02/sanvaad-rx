@@ -307,3 +307,23 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .day-due li.od strong { color: var(--red); }
 .day-speech { background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.92rem; }
 @media (max-width: 760px) { .day-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- manual editing ---------- */
+.draft-box.editable { cursor: pointer; }
+.draft-box.editable:hover { border-color: #b8e0da; background: #fbfefd; }
+.draft-box.editing { cursor: default; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.edit-hint { color: var(--muted); font-size: 0.85em; }
+.draft-box input[type="text"], .draft-box input[type="date"], .draft-box input[type="number"], .draft-box textarea, .me-grid input, .me-grid select {
+  font: inherit; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0.4rem 0.5rem; min-height: 38px; background: #fff; }
+.be-actions, .me-actions { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; margin-top: 0.4rem; }
+.be-actions { justify-content: flex-end; }
+.be-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.4rem; }
+.be-grid label, .me-grid label { font-size: 0.75rem; color: var(--muted); display: flex; flex-direction: column; gap: 0.15rem; }
+.med-row.editing { background: var(--accent-soft); }
+.med-edit td { background: #f6fbfa; border-bottom: 1px solid var(--line); padding: 0.6rem 0.4rem; }
+.me-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.45rem; }
+.me-grid label:first-child { grid-column: span 2; }
+.me-other { display: flex; gap: 0.3rem; margin-top: 0.2rem; }
+.add-row td { border-bottom: 0; padding-top: 0.5rem; }
+
+.replay { font-size: 0.85rem; }

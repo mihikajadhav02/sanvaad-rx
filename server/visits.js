@@ -4,7 +4,9 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { parseDoctor, parsePatient, parseYesNo } from './parser.js';
-import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.js';
+import { emptyDraft, applyActions, addComplaint, missingFields, medFieldsFromForm, FREQ_OPTIONS } from './draft.js';
+import { DRUGS } from './drugs.js';
+import { medicineLine } from './readback.js';
 import { checkSafety, canApprove } from './safety.js';
 import { changeReadback, fullReadback, cardSummary, FREQ_HINGLISH } from './readback.js';
 import { printName } from './drugs.js';
@@ -180,6 +182,91 @@ export function visitsRouter(store) {
     store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
+  });
+
+  // ---- drug list for the medicine-name autocomplete and strength dropdowns ----
+  r.get('/drugs', (_req, res) => {
+    res.json({
+      frequencies: FREQ_OPTIONS,
+      drugs: DRUGS.map((d) => ({ generic: d.generic, unit: d.unit, form: d.form, strengths: d.strengths, syrups: d.syrups || [], brands: d.brands || [] })),
+    });
+  });
+
+  // ---- manual edits (tap / type): same draft as voice; safety re-runs; readback text returned ----
+  const VITAL_FIELDS = { bp: /^\d{2,3}\/\d{2,3}$/, tempF: 'num', pulse: 'num', spo2: 'num', fastingSugar: 'num', ppSugar: 'num', randomSugar: 'num', weightKg: 'num' };
+  r.post('/visits/:id/edit', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed.' });
+    const p = db().patients[s.patientId];
+    const { op, medId = null, fields = {}, field, value } = req.body || {};
+    let actions = [];
+    let label = '';
+    const draftNow = s.draft;
+    if (op === 'med_update' || op === 'med_add') {
+      const existing = op === 'med_update' ? draftNow.medicines.find((m) => m.id === medId) : null;
+      if (op === 'med_update' && !existing) return res.status(404).json({ error: 'medicine not found' });
+      if (op === 'med_add' && !fields.name) return res.status(400).json({ error: 'Medicine name is required.' });
+      const { fields: f, errors } = medFieldsFromForm(fields, existing);
+      if (errors.length) return res.status(422).json({ error: errors.join(' ') });
+      if (op === 'med_update') {
+        actions = [{ type: 'set_med', medId, med: { ...f, ambiguous: f.ambiguous !== undefined ? f.ambiguous : existing.ambiguous } }];
+        const LBL = { name: 'medicine', brand: 'brand', strengthValue: 'strength', strengthUnit: 'strength', perMl: 'strength', doseValue: 'dose', doseUnit: 'dose', frequency: 'when', durationDays: 'days', food: 'food', form: 'form' };
+        label = `edited ${existing.generic}: ${[...new Set(Object.keys(fields).map((k) => LBL[k] || k))].join(', ')}`;
+      } else {
+        actions = [{ type: 'add_med', med: { brand: null, form: 'tablet', strength: null, strengthValue: null, strengthUnit: null, perMl: null, dose: null, doseValue: null, doseUnit: null, frequency: null, durationDays: null, food: null, notes: '', source: 'manual', ambiguous: null, ...f } }];
+        label = `added ${f.generic}`;
+      }
+    } else if (op === 'med_remove') {
+      const m = draftNow.medicines.find((x) => x.id === medId);
+      if (!m) return res.status(404).json({ error: 'medicine not found' });
+      actions = [{ type: 'remove_med', medId }];
+      label = `removed ${m.generic}`;
+    } else if (op !== 'set') {
+      return res.status(400).json({ error: 'unknown edit' });
+    }
+
+    s.history.push({ lineId: null, draftBefore: s.draft });
+    let draft = actions.length ? applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }).draft : structuredClone(draftNow);
+    let changes = [];
+    if (actions.length) ({ changes } = applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }));
+    if (op === 'set') {
+      const list = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean);
+      if (field === 'diagnosis') draft.diagnosis = String(value ?? '').trim() || null;
+      else if (field === 'findings') draft.findings = list(value);
+      else if (field === 'tests') draft.tests = list(value);
+      else if (field === 'advice') draft.advice = list(value).map((t) => ({ text: t, original: null }));
+      else if (field === 'followUp') {
+        const d = String(value || '');
+        if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(422).json({ error: 'Follow-up must be a date.' });
+        draft.followUp = d ? { days: Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${todayISO()}T00:00:00Z`)) / 86400000), date: d, spoken: null } : null;
+      } else if (field === 'vitals') {
+        const v = {};
+        for (const [k, rule] of Object.entries(VITAL_FIELDS)) {
+          const x = value?.[k];
+          if (x === undefined || x === null || x === '') continue;
+          if (rule === 'num') {
+            if (!(Number(x) > 0)) return res.status(422).json({ error: `${k} must be a number.` });
+            v[k] = Number(x);
+          } else if (!rule.test(String(x).trim())) return res.status(422).json({ error: 'BP must look like 120/80.' });
+          else v[k] = String(x).trim();
+        }
+        draft.vitals = v;
+      } else return res.status(400).json({ error: 'unknown field' });
+      label = `edited ${{ followUp: 'follow-up' }[field] || field}`;
+      changes = [{ kind: field === 'followUp' ? 'follow_up' : 'manual', field, date: draft.followUp?.date ?? null }];
+    }
+    s.draft = draft;
+    // Audit trail in the transcript; voice and manual edits share the same draft.
+    s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `✎ ${label}`, source: 'manual', at: new Date().toISOString(), effects: true });
+    s.history[s.history.length - 1].lineId = s.transcript.at(-1).id;
+    const after = checkSafety(s.draft, p);
+    rememberFlags(s, after);
+    const touched = changes.find((c) => c.medId && c.kind !== 'removed');
+    const med = touched && s.draft.medicines.find((m) => m.id === touched.medId);
+    store.logAccess('manual edit', p.id, label);
+    store.save();
+    res.json({ visit: view(s), changes, readback: med ? medicineLine(med) : null, focusMedId: med?.id || null });
   });
 
   // ---- final confirmation card (before anything is printed, downloaded or sent) ----

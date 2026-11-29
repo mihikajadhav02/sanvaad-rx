@@ -62,6 +62,13 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - about 60 OPD generics, with fuzzy matching that asks "Cefixime ya Cefuroxime?" instead of guessing.
 - **Voice corrections:** "Nahi, do baar", "Paracetamol hatao", "Amoxicillin hatao, Azithromycin 500 roz ek baar teen din", "650 nahi 500", "Follow-up 5 tarikh", "Phir se bolo", "Ye patient ne kaha tha".
   - Self-corrections inside a sentence ("650… nahi, 500", "Amoxicillin… nahi, Azithromycin") keep only the final value, and the readback says only that.
+- **Manual editing (tap), same draft as voice:**
+  - Tap a medicine row to edit it. The name has autocomplete from the drug list, covering generics and brands ("Dolo (Paracetamol)").
+  - Dropdowns: strength (the drug's usual strengths plus syrups and "Other…"), dose, when (1-0-0 … 1-1-1-1, SOS, Weekly), days (1, 3, 5, 7, 10, 14, 1 month, 3 months, Other…) and food (Before / After / Any). Brand is optional and editable.
+  - "+ Add medicine" at the bottom, and ✕ per row.
+  - Vitals, findings, diagnosis, tests, advice and follow-up (with a date picker) are click-to-edit.
+  - Every edit is saved at once, the safety rules re-run instantly, the new readback line is shown with ▶, and the edit is logged in the transcript.
+  - Voice corrections then apply to the medicine you just edited.
 - **Readback:** short Hinglish confirmation of each line. "Prescription banao" reads every medicine, pausing after each so you can correct it.
 - **Templates and repeats:**
   - "Acidity wala template lagao", "UTI template", "Viral fever template".
@@ -87,6 +94,11 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - A morning / afternoon / night dose chart (🌅 ☀️ 🌙) and Devanagari medicine names.
   - With a key it is spoken by OpenAI text-to-speech (`gpt-4o-mini-tts`, voice `marin`, labelled as AI-generated) and cached on disk, so the same line is never paid for twice.
   - Without a key, or if OpenAI fails, the browser voice is used. With no Marathi voice, a Hindi voice reads the text and the screen says so.
+  - **Autoplay-safe:**
+    - The first tap unlocks one shared audio player, and the embedded patient view plays through the workspace's player, so sample visits are audible in Firefox too.
+    - If a browser still blocks sound, a big **▶ Play explanation** button appears with "Your browser blocked sound: tap to play".
+    - The patient view shows "Generating voice…" while the audio is made, and a clear message if it fails.
+    - ▶ buttons sit next to the explanation, every medicine line and the doctor's readback (▶ Replay), so anything can be replayed.
 - **Teach-back:** one question about the most important medicine (an antibiotic first), e.g. *"अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?"*
   - Answer by voice or by tapping, in numbers or words in any of the three languages ("एकदा", "teen vela", "twice").
   - ✓ understood, or ✗ with the explanation repeated once and the question asked again. The result is saved on the visit.

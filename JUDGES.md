@@ -52,6 +52,8 @@ Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line
 
 You'll get an English complaint summary, and the original words are kept.
 
+**Edit by tap:** tap any medicine row to change the name (autocomplete), strength, dose, when, days, food or brand. Use "+ Add medicine" for a new one. Vitals, findings, diagnosis, tests, advice and the follow-up date are click-to-edit. Safety warnings update as you change a field: on Kamala, add *Brufen 400* and watch the bleeding-risk flag appear.
+
 ## 3. Safety checks to try
 
 - On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.
@@ -64,6 +66,7 @@ Red items block **confirmation** until removed or overridden with a reason. Noth
 ## Notes
 
 - **Voice without a key** works in Chrome or Edge. In Firefox, type or use the sample visits. With `OPENAI_API_KEY` in `.env`, voice works in any browser.
-- **Readback voices** for the doctor are the browser's own voices, so they vary by computer.
+- **Readback voices** for the doctor are the browser's own voices, so they vary by computer (▶ Replay repeats the last one).
+- **No sound?** If your browser blocks autoplay, the patient view shows a big **▶ Play explanation** button. Tap it.
 - **Patient voice:** with `OPENAI_API_KEY` set, explanations use an OpenAI voice (labelled AI-generated). Without a key, the browser's voice is used; with no Marathi voice, a Hindi voice reads the Devanagari text and the screen says so.
 - **Demos only:** the pharmacy order and WhatsApp sending are demos. Nothing goes to a real pharmacy, and WhatsApp opens with the message ready for a person to send.

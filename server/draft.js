@@ -1,6 +1,6 @@
 // Prescription draft: create one for a patient and apply parsed actions to it.
 // Pure functions (no I/O) so the same logic serves the API, the demo player and the tests.
-import { getDrug, normalizeFrequency, parseStrength } from './drugs.js';
+import { getDrug, normalizeFrequency, parseStrength, findDrugMentions } from './drugs.js';
 
 export function emptyDraft(patient = null) {
   return {
@@ -345,4 +345,73 @@ export function missingFields(med) {
   if (med.durationDays == null && med.frequency !== 'SOS') missing.push('duration');
   if (med.form === 'syrup' && !med.dose) missing.push('dose in ml');
   return missing;
+}
+
+// ---------------------------------------------------------------- manual edits (tap / type)
+export const FREQ_OPTIONS = ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', '1-1-1-1', 'SOS', 'Weekly'];
+const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
+
+/**
+ * Validate manual field values into the draft medicine shape. Unknown names are kept but flagged
+ * (ambiguous) so the doctor confirms them; invalid values are rejected with a message.
+ * Only fields present in `f` are returned (so an update touches just what was edited).
+ */
+export function medFieldsFromForm(f, existing = null) {
+  const out = {};
+  const errors = [];
+  if (f.name !== undefined) {
+    const name = String(f.name || '').trim();
+    if (!name) errors.push('Medicine name is required.');
+    else {
+      // "Dolo 650" or "Dolo (Paracetamol)" from the autocomplete resolve to the generic, keeping the brand.
+      const clean = name.replace(/\s*\(([^)]+)\)\s*$/, '');
+      const drug = getDrug(clean) || getDrug(name.replace(/^.*\(([^)]+)\)\s*$/, '$1')) || getDrug(clean.replace(/\s*[\d.]+\s*k?$/i, ''));
+      const fuzzy = drug ? null : findDrugMentions(`${clean.toLowerCase()} 1`)[0];
+      out.generic = drug?.generic || fuzzy?.drug.generic || clean;
+      out.ambiguous = drug ? null : fuzzy ? (fuzzy.ambiguous || (fuzzy.score < 1 ? [fuzzy.drug.generic] : null)) : [clean];
+      if (drug && drug.generic.toLowerCase() !== clean.toLowerCase() && f.brand === undefined) out.brand = clean; // a brand was picked
+      if (!existing || existing.generic !== out.generic) out.form = drug?.form || fuzzy?.drug.form || 'tablet';
+    }
+  }
+  if (f.brand !== undefined) out.brand = String(f.brand || '').trim() || null;
+  if (f.form !== undefined && f.form) out.form = String(f.form);
+  if (f.strengthValue !== undefined) {
+    if (f.strengthValue === null || f.strengthValue === '') Object.assign(out, { strength: null, strengthValue: null, strengthUnit: null, perMl: null });
+    else {
+      const v = Number(f.strengthValue);
+      if (!(v > 0 && v < 1e6)) errors.push('Strength must be a positive number.');
+      else {
+        const drug = getDrug(out.generic || existing?.generic);
+        const unit = ['mg', 'mcg', 'IU', 'g'].includes(f.strengthUnit) ? f.strengthUnit : drug?.unit || existing?.strengthUnit || 'mg';
+        const perMl = f.perMl != null && f.perMl !== '' ? Number(f.perMl) : null;
+        Object.assign(out, { strengthValue: v, strengthUnit: unit, perMl, strength: perMl ? `${fmtN(v)} mg/${fmtN(perMl)} ml` : `${fmtN(v)} ${unit}` });
+        if (perMl) out.form = 'syrup';
+      }
+    }
+  }
+  if (f.doseValue !== undefined) {
+    if (f.doseValue === null || f.doseValue === '') Object.assign(out, { dose: null, doseValue: null, doseUnit: null });
+    else {
+      const v = Number(f.doseValue);
+      const unit = f.doseUnit === 'ml' ? 'ml' : f.doseUnit === 'capsule' ? 'capsule' : 'tablet';
+      if (!(v > 0 && v <= 100)) errors.push('Dose must be a positive number.');
+      else Object.assign(out, { doseValue: v, doseUnit: unit, dose: `${fmtN(v)} ${unit}` });
+    }
+  }
+  if (f.frequency !== undefined) {
+    const v = f.frequency || null;
+    if (v && !FREQ_OPTIONS.includes(v) && !/^[0-9½]+(-[0-9½]+){2,3}$/.test(v)) errors.push(`Frequency "${v}" is not valid.`);
+    else out.frequency = v;
+  }
+  if (f.durationDays !== undefined) {
+    const v = f.durationDays === null || f.durationDays === '' ? null : Number(f.durationDays);
+    if (v !== null && !(Number.isInteger(v) && v >= 1 && v <= 3650)) errors.push('Duration must be a whole number of days.');
+    else out.durationDays = v;
+  }
+  if (f.food !== undefined) {
+    const v = f.food || null;
+    if (v && !['Before', 'After', 'Any'].includes(v)) errors.push('Food must be Before, After or Any.');
+    else out.food = v;
+  }
+  return { fields: out, errors };
 }

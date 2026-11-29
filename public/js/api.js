@@ -27,6 +27,8 @@ export const api = {
   confirm: (visitId, body) => request('POST', `/api/visits/${visitId}/confirm`, body),
   share: (visitId, lang) => request('GET', `/api/visits/${visitId}/share${lang ? `?lang=${lang}` : ''}`),
   daySummary: () => request('GET', '/api/day-summary'),
+  drugs: () => request('GET', '/api/drugs'),
+  edit: (visitId, body) => request('POST', `/api/visits/${visitId}/edit`, body),
   utterance: (visitId, body) => request('POST', `/api/visits/${visitId}/utterance`, body),
   consent: (visitId, body) => request('POST', `/api/visits/${visitId}/consent`, body),
   override: (visitId, body) => request('POST', `/api/visits/${visitId}/override`, body),

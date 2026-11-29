@@ -1,7 +1,7 @@
 // Patient view (/p/:visitId): dosing explanation in the patient's language, dose chart with
 // morning / afternoon / night icons, play aloud, teach-back. The doctor can turn the screen
 // towards the patient (embedded in the workspace) or open it on its own.
-import { speakPatient, stopPatientVoice } from './patient-voice.js';
+import { speakPatient, stopPatientVoice, playHere } from './patient-voice.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 
 const $ = (s) => document.querySelector(s);
@@ -53,7 +53,7 @@ function render() {
     .map(
       (it) => `<article class="med ${ex.teachback?.medId === it.medId ? 'tb-target' : ''}" data-med="${esc(it.medId)}">
         <div class="med-top"><h3>${esc(it.name)}${it.brand ? ` <span class="brand">(${esc(it.brand)})</span>` : ''}</h3>
-          <button type="button" class="say" data-say="${esc(it.medId)}" aria-label="${esc(ui.listen)}">🔊</button></div>
+          <button type="button" class="say" data-say="${esc(it.medId)}" aria-label="${esc(ui.listen)}" title="${esc(ui.listen)}">▶</button></div>
         ${chartHtml(it, ui)}
         <p class="line">${esc(it.text)}</p>
         ${it.food ? `<div class="food">${FOOD_ICON[it.food] || ''}</div>` : ''}
@@ -124,7 +124,8 @@ async function ask(text, source = 'typed') {
   }
   $('#pv-ask-a').className = `pv-ask-a ${r.answered ? 'ok' : 'doctor'}`;
   $('#pv-ask-a').textContent = r.answered ? `💬 ${r.answer}` : `📨 ${r.answer} (${ui.toDoctor})`;
-  const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts });
+  const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts, onState: onVoiceState });
+  if (info.blocked) showBlocked(info.url);
   setVoiceNote(info);
   return r;
 }
@@ -203,6 +204,48 @@ function setVoiceNote(info) {
   const ui = UI[state.ex.lang];
   const label = info.engine === 'openai' ? 'OpenAI (AI-generated)' : info.engine === 'browser' ? `${info.voice} (browser)` : '—';
   $('#pv-voice').textContent = `${ui.voice}: ${label}${info.note ? ` · ${info.note}` : ''}`;
+  $('#pv-voice').classList.toggle('err', Boolean(info.error));
+}
+
+const VOICE_STATE = {
+  mr: { generating: 'आवाज तयार होत आहे…', error: 'आवाज तयार झाला नाही' },
+  hi: { generating: 'आवाज़ तैयार हो रही है…', error: 'आवाज़ नहीं बन पाई' },
+  en: { generating: 'Generating voice…', error: 'Voice failed' },
+};
+function onVoiceState(st, msg) {
+  const L = VOICE_STATE[state.ex.lang] || VOICE_STATE.en;
+  const el = $('#pv-voice');
+  if (st === 'generating') {
+    el.textContent = `⏳ ${L.generating}`;
+    el.classList.remove('err');
+  } else if (st === 'error') {
+    el.textContent = `⚠️ ${L.error}: ${msg}`;
+    el.classList.add('err');
+  }
+}
+
+/** Sound was blocked: show the big button; a tap on this page always plays. */
+let blockedWaiters = [];
+function showBlocked(url) {
+  $('#pv-blocked').hidden = false;
+  $('#pv-blocked-play').onclick = async () => {
+    $('#pv-blocked').hidden = true;
+    const waiters = blockedWaiters;
+    blockedWaiters = [];
+    state.speaking = true;
+    render();
+    await playHere(url);
+    state.speaking = false;
+    render();
+    waiters.forEach((w) => w(true));
+  };
+}
+/** For sample visits: wait until the blocked audio is tapped (or give up after `ms`). */
+function waitForTap(ms) {
+  return new Promise((resolve) => {
+    blockedWaiters.push(resolve);
+    setTimeout(() => resolve(false), ms);
+  });
 }
 
 // ---------------------------------------------------------------- speech
@@ -210,7 +253,9 @@ async function say(text) {
   state.speaking = true;
   render();
   try {
-    const info = await speakPatient(text, state.ex.lang, { ttsProvider: state.ex.tts });
+    const info = await speakPatient(text, state.ex.lang, { ttsProvider: state.ex.tts, onState: onVoiceState });
+    if (info.blocked) showBlocked(info.url);
+    else $('#pv-blocked').hidden = true;
     setVoiceNote(info);
     return info;
   } finally {
@@ -385,7 +430,12 @@ async function init() {
 // Used by the workspace (sample visits) when this page is embedded.
 window.sanvaadPatient = {
   ready: init(),
-  playAll: () => playAll(),
+  /** Plays the explanation; if the browser blocks sound, shows ▶ and waits up to 12 s for a tap. */
+  playAll: async () => {
+    const info = await playAll();
+    if (info?.blocked) info.tapped = await waitForTap(12000);
+    return info;
+  },
   teachBack: (answer) => teachBack(answer),
   ask: async (text) => {
     $('#pv-ask').scrollIntoView({ behavior: 'smooth', block: 'center' });
