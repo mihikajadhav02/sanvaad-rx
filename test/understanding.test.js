@@ -171,3 +171,16 @@ test('latency routing: clean lines use the rules result at once; only risky line
     delete process.env.OPENAI_API_KEY;
   }
 });
+
+test('GPT shortened brand: keep the fuller form the rules parser read ("Thyronorm 50")', async () => {
+  process.env.OPENAI_API_KEY = 'sk-test-mocked-not-a-real-key-000000000000';
+  try {
+    const extract = async () => ({ data: { mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Levothyroxine', brand: 'Thyronorm', strength_value: 50, strength_unit: 'mcg', frequency: '1-0-0', food: 'Before' })] }, ms: 5, model: 'mock' });
+    const u = await understandDoctorLine('Thyronorm 50 subah upashi poti', emptyDraft(patient), ctx, { extract });
+    assert.equal(u.understanding, 'openai'); // no duration: not a clean line
+    const m = u.actions.find((a) => a.type === 'add_med').med;
+    assert.equal(m.brand, 'Thyronorm 50');
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
+});

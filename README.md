@@ -16,8 +16,8 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 145 tests, no keys needed
-npm run eval                  # accuracy eval (rules parser); add -- --openai to include OpenAI understanding
+npm test                      # 157 tests, no keys needed
+npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
 To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm start` and `docker compose` pick it up.
@@ -200,26 +200,26 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
 
 ## Accuracy eval
 
-`npm run eval` runs 60 sentences ([eval/cases.json](eval/cases.json)) covering:
-- Marathi in Roman and Devanagari, Hindi / Hinglish, and English;
-- self-corrections, brands, syrups, removals;
-- lines with no medicine;
-- unclear names that must be asked, not guessed.
+`npm run eval` scores two sets with the rules parser (no key). It prints the per-language accuracy and **wrong drugs saved**: medicines that ended up in the draft without being meant and without a confirmation flag. That number must be 0, and the command fails otherwise. `npm run eval -- --openai` also scores OpenAI understanding with your key (it costs money; run it rarely).
 
-It prints the per-language accuracy and **wrong drugs saved**: medicines that ended up in the draft without being meant and without a confirmation flag. That number must be 0, and the command fails otherwise. `npm run eval -- --openai` also scores OpenAI understanding with your key. Full results: [eval/RESULTS.md](eval/RESULTS.md).
+- **Main set:** 60 sentences ([eval/cases.json](eval/cases.json)) written while building the parser: Marathi in Roman and Devanagari, Hindi / Hinglish, English; self-corrections, brands, syrups, removals, lines with no medicine, unclear names that must be asked. Results: [eval/RESULTS.md](eval/RESULTS.md).
+- **Held-out set:** 20 sentences written by someone else ([test/eval/heldout.json](test/eval/heldout.json)). The first run was saved exactly as it came out, before any code change: [eval/RESULTS-heldout.md](eval/RESULTS-heldout.md).
 
-| Engine | Marathi | Hindi / Hinglish | English | All (exact) | Wrong drugs saved |
-|---|---|---|---|---|---|
-| Rules parser (no key) | 20/20 | 22/22 | 18/18 | 100% | **0** |
-| OpenAI understanding (+ rules fallback) | 20/20 | 22/22 | 18/18 | 100% | **0** |
+| Set · engine | Exact | Fields | Wrong drugs saved |
+|---|---|---|---|
+| Main · rules | 60/60 | 100% | **0** |
+| Main · OpenAI understanding | 60/60 | 100% | **0** |
+| Held-out · rules, **first run** | 16/20 | 94% | **1** (saved Cefuroxime from *"Cefixime ya cefuroxime... cefixime 200"*) |
+| Held-out · OpenAI, **first run** | 18/20 | 95% | 0 |
+| Held-out · rules, after general fixes | 20/20 | 100% | **0** |
+
+**The voice path, end to end.** Each of the 80 sentences was spoken by OpenAI's voice, transcribed, and run through the whole pipeline. That exposed dangerous gaps no typed sentence had: *"60,000 IU"* read as 60 IU, *"six fifty"* as 6 mg, *"साडे सहाशे"* as 600.5 mg, and *"सेफोक्सीम"* (a mishearing) saved as Cefixime without asking. All are fixed and covered by tests that use the actual transcripts. Look-alike / sound-alike drugs (Cefixime / Cefuroxime, the -floxacins, the -prazoles, …) now always ask on an inexact match. Transcription itself still mishears some names and numbers, which is why every line is read back and unclear names are asked, never guessed.
 
 *Honest caveats:*
-- I wrote these sentences while building the parser, so the eval is a **regression set, not an independent benchmark**. Sentences from real doctors would score lower; please add yours to `eval/cases.json`.
-- Building the eval exposed three bugs, all now fixed:
-  - "Remove the paracetamol" didn't remove it.
-  - "Losix 40" was silently matched to Furosemide; Latin-script near-misses now need ≥ 0.9 similarity or they're asked.
-  - GPT once substituted "Furosemide" for "Losix" on its own; every medicine GPT returns must now be anchored in the words actually said.
-- The OpenAI run is not deterministic; earlier runs scored 98%.
+- The main set is a **regression set, not an independent benchmark**. After its first run, the held-out set's gaps were fixed with general rules (night / SOS words, ORS and packets, "X ya Y" alternatives), so its "after" score is no longer on unseen sentences. Sentences from real doctors would score lower; please add yours.
+- The voice-path test used synthetic speech, which is cleaner than a busy OPD.
+- Earlier bugs found by the eval, all fixed: "Remove the paracetamol" didn't remove it; "Losix 40" was silently matched to Furosemide (Latin-script near-misses now need ≥ 0.9 similarity or they're asked); GPT once substituted Furosemide for "Losix" on its own (every medicine GPT returns must be anchored in the words actually said).
+- The OpenAI run is not deterministic.
 
 ## Safety rules (plain code in `server/safety.js`, never the LLM)
 

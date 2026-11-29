@@ -200,7 +200,8 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
       if (!rm) continue;
       if (a.med.strengthValue == null && rm.strengthValue != null) Object.assign(a.med, { strength: rm.strength, strengthValue: rm.strengthValue, strengthUnit: rm.strengthUnit, perMl: rm.perMl });
       for (const k of ['frequency', 'durationDays', 'food']) if (a.med[k] == null && rm[k] != null) a.med[k] = rm[k];
-      if (!a.med.brand && rm.brand) a.med.brand = rm.brand;
+      // Brand: keep the fuller spoken form ("Thyronorm 50", not "Thyronorm"), never a different brand.
+      if (rm.brand && (!a.med.brand || (rm.brand.toLowerCase().startsWith(a.med.brand.toLowerCase()) && rm.brand.length > a.med.brand.length))) a.med.brand = rm.brand;
     }
     return {
       actions: [...ruleActions.filter((a) => !MED_ACTIONS.has(a.type)), ...actions],

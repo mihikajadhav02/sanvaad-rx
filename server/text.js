@@ -33,6 +33,8 @@ export function normalize(text) {
   return String(text ?? '')
     .normalize('NFC')
     .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    // Digit grouping from transcripts: "60,000" / Indian "1,00,000" -> "60000" / "100000" (never "60, 0").
+    .replace(/(?<![\d.,])\d{1,3}(?:,\d{2})*,\d{3}(?![\d,])/g, (m) => m.replace(/,/g, ''))
     .replace(/[’‘`]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/[–—]/g, '-')
@@ -163,7 +165,11 @@ const NUM_WORDS = {
   // English
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11,
   twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, twenty: 20, thirty: 30, forty: 40, fifty: 50,
-  sixty: 60, ninety: 90,
+  sixty: 60, ninety: 90, zero: 0, seventeen: 17, eighteen: 18, nineteen: 19, seventy: 70, eighty: 80,
+  // English numbers as transcription writes them in Devanagari ("सिक्स फिफ्टी" = six fifty)
+  टेन: 10, ट्वेंटी: 20, ट्वेन्टी: 20, थर्टी: 30, फोर्टी: 40, फ़ोर्टी: 40, फिफ्टी: 50, फ़िफ़्टी: 50, फिफ़्टी: 50, सिक्सटी: 60, सिक्स्टी: 60,
+  सेवेंटी: 70, सेवन्टी: 70, एटी: 80, नाइंटी: 90, नाइन्टी: 90, थ्री: 3, फोर: 4, फ़ोर: 4, फाइव: 5, फ़ाइव: 5, फाईव: 5,
+  सिक्स: 6, सेवन: 7, सेव्हन: 7, नाइन: 9, ज़ीरो: 0, झीरो: 0, जीरो: 0,
   // Devanagari
   एक: 1, तीन: 3, चार: 4, पांच: 5, पाँच: 5, पाच: 5, छह: 6, छः: 6, छे: 6, सहा: 6, सात: 7, आठ: 8, नौ: 9, नऊ: 9,
   दस: 10, दहा: 10, ग्यारह: 11, अकरा: 11, बारह: 12, बारा: 12, तेरह: 13, तेरा: 13, चौदह: 14, चौदा: 14,
@@ -175,20 +181,20 @@ const CONDITIONAL_NUM = { do: 2, don: 2, दो: 2, दोन: 2, saath: 60, sat
 const FRACTIONS = { dhai: 2.5, adhai: 2.5, adich: 2.5, adhich: 2.5, dedh: 1.5, did: 1.5, ढाई: 2.5, अडीच: 2.5, डेढ़: 1.5, डेढ: 1.5, दीड: 1.5 };
 const PLUS_HALF = new Set(['saade', 'sade', 'saadhe', 'sadhe', 'साडे', 'साढ़े', 'साढे']);
 const MINUS_QUARTER = new Set(['paune', 'pone', 'पौने']);
-const MULTIPLIERS = { sau: 100, so: 100, hundred: 100, सौ: 100, hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, thousand: 1000, हजार: 1000, हज़ार: 1000 };
+const MULTIPLIERS = { sau: 100, so: 100, hundred: 100, सौ: 100, हंड्रेड: 100, थाउजेंड: 1000, थाउज़ेंड: 1000, hazaar: 1000, hazar: 1000, hajar: 1000, hajaar: 1000, thousand: 1000, हजार: 1000, हज़ार: 1000 };
 
 // Words that may follow a number (used to decide whether "do"/"don"/"saath" are numbers).
 const UNIT_STEMS = [
   'baar', 'bar', 'vel', 'times', 'time', 'din', 'day', 'divas', 'diwas', 'divs', 'haft', 'week', 'aathav', 'mahin', 'month',
   'sau', 'hazar', 'hazaar', 'hajar', 'goli', 'golya', 'tablet', 'tab', 'capsule', 'ml', 'mg', 'kilo', 'kg', 'tarikh', 'saal',
-  'sal', 'varsh', 'year', 'chamach', 'spoon', 'dafa', 'she',
+  'sal', 'varsh', 'year', 'chamach', 'spoon', 'dafa', 'she', 'packet', 'paket', 'pkt', 'sachet', 'pudi', 'pouch', 'पैकेट', 'पाकीट', 'पॅकेट', 'पुड',
   'बार', 'वेळ', 'दिन', 'दिवस', 'हफ्त', 'हफ़्त', 'आठवड', 'महिन', 'महीन', 'गोळ', 'गोली', 'सौ', 'हजार', 'हज़ार', 'किलो', 'तारीख', 'साल', 'वर्ष', 'चमच',
 ];
 const isUnitWord = (w) => !!w && UNIT_STEMS.some((u) => w.startsWith(u));
 
 /** Marathi hundreds as one word: "पाचशे" / "paachshe" = 500, "साडेसहाशे" / "sadesahashe" = 650. */
 function marathiHundreds(w) {
-  const m = /^(.+?)(?:शे|she)$/u.exec(w);
+  const m = /^(.+?)(?:शे|शो|she|sho)$/u.exec(w);
   if (!m) return null;
   let stem = m[1];
   let half = 0;
@@ -198,10 +204,21 @@ function marathiHundreds(w) {
       half = 0.5;
     }
   }
-  const map = { ...NUM_WORDS, ...CONDITIONAL_NUM, ...FRACTIONS, दोन: 2, don: 2, paach: 5, pach: 5, saha: 6, sahā: 6, adich: 2.5, did: 1.5 };
+  const map = { ...NUM_WORDS, ...CONDITIONAL_NUM, ...FRACTIONS, दोन: 2, don: 2, paach: 5, pach: 5, saha: 6, sahā: 6, adich: 2.5, did: 1.5, छ: 6, chha: 6 };
   const v = map[stem];
   return typeof v === 'number' && v < 10 ? (v + half) * 100 : null;
 }
+
+// English number words (Latin or Devanagari spelling), for strengths said the English way.
+const EN_UNIT = new Set(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'थ्री', 'फोर', 'फ़ोर', 'फाइव', 'फ़ाइव', 'फाईव', 'सिक्स', 'सेवन', 'सेव्हन', 'नाइन']);
+const EN_TENS = new Set(['ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety',
+  'टेन', 'ट्वेंटी', 'ट्वेन्टी', 'थर्टी', 'फोर्टी', 'फ़ोर्टी', 'फिफ्टी', 'फ़िफ़्टी', 'फिफ़्टी', 'सिक्सटी', 'सिक्स्टी', 'सेवेंटी', 'सेवन्टी', 'एटी', 'नाइंटी', 'नाइन्टी']);
+const EN_ROUND_TENS = new Set(['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety', 'ट्वेंटी', 'ट्वेन्टी', 'थर्टी', 'फोर्टी', 'फ़ोर्टी', 'फिफ्टी', 'फ़िफ़्टी', 'फिफ़्टी', 'सिक्सटी', 'सिक्स्टी', 'सेवेंटी', 'सेवन्टी', 'एटी', 'नाइंटी', 'नाइन्टी']);
+// Digit-by-digit ("six five zero" = 650): three or more digit words in a row.
+const DIGIT_WORD = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ज़ीरो: 0, झीरो: 0, जीरो: 0, वन: 1, टू: 2, थ्री: 3, फोर: 4, फ़ोर: 4, फाइव: 5, फ़ाइव: 5, फाईव: 5, सिक्स: 6, सेवन: 7, सेव्हन: 7, एट: 8, नाइन: 9 };
+const DIGIT_ALT = Object.keys(DIGIT_WORD).sort((a, b) => b.length - a.length).join('|');
+const RE_DIGIT_RUN = new RegExp(`(?<![\\p{L}\\p{M}])(?:(?:${DIGIT_ALT})[\\s-]+){2,}(?:${DIGIT_ALT})(?![\\p{L}\\p{M}])`, 'giu');
 
 function wordValue(w, next) {
   if (/^\d+(?:\.\d+)?$/.test(w)) return Number(w);
@@ -216,8 +233,10 @@ function wordValue(w, next) {
  * "दोन वेळा" -> "2 वेळा", "saath hazaar" -> "60000", "saade 6 ml" -> "6.5 ml".
  */
 export function numberize(text) {
+  // "six five zero" -> "650" (digit by digit), before word-by-word conversion.
+  const pre = String(text).replace(RE_DIGIT_RUN, (m) => m.split(/[\s-]+/).map((w) => DIGIT_WORD[w.toLowerCase()]).join(''));
   // Split into word tokens and separators; keep separators verbatim.
-  const parts = String(text).split(/([\s,;:!?।()]+)/);
+  const parts = pre.split(/([\s,;:!?।()]+)/);
   const words = []; // indices of word parts
   parts.forEach((p, i) => {
     if (p && !/^[\s,;:!?।()]+$/.test(p)) words.push(i);
@@ -238,7 +257,9 @@ export function numberize(text) {
       if ((PLUS_HALF.has(w) || MINUS_QUARTER.has(w)) && next !== undefined && joinedBySpace(j)) {
         const v = wordValue(next, lw(j + 2));
         if (v === null || current !== null) break;
-        current = v + (PLUS_HALF.has(w) ? 0.5 : -0.25);
+        // "साडे सहाशे" (half past six hundred) = 650, not 600.5.
+        const step = v >= 100 && v % 100 === 0 ? 50 : 0.5;
+        current = v + (PLUS_HALF.has(w) ? step : -step / 2);
         j += 2;
         used += 2;
       } else if (MULTIPLIERS[w] !== undefined && used > 0) {
@@ -248,8 +269,14 @@ export function numberize(text) {
         used++;
       } else {
         const v = wordValue(w, next);
-        if (v === null || current !== null) break;
-        current = v;
+        if (v === null) break;
+        if (current !== null) {
+          // English compounds only: "twenty five" = 25, "six fifty" = 650, "two fifty" = 250.
+          const prevWord = lw(j - 1);
+          if (EN_ROUND_TENS.has(prevWord) && EN_UNIT.has(w)) current += v;
+          else if (EN_UNIT.has(prevWord) && EN_TENS.has(w) && total === 0) current = current * 100 + v;
+          else break;
+        } else current = v;
         j++;
         used++;
       }

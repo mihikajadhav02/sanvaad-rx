@@ -1,0 +1,25 @@
+{
+  "_note": "Held-out set: 20 sentences written by someone other than the parser's author (30 Nov 2026). Do not tune them away. expect: fields that must match; null = not said, must stay empty; brand checked when given; unitsPerDay = dose x times a day (ORS). Default patient: 40-year-old, no allergies.",
+  "cases": [
+    { "lang": "en", "text": "Tab Dolo 650 SOS for fever, max 3 a day", "expect": [{ "generic": "Paracetamol", "strength": "650 mg", "brand": "Dolo 650", "frequency": "SOS", "durationDays": null, "food": null }] },
+    { "lang": "hi", "text": "Pan 40 subah khaali pet, chaudah din", "expect": [{ "generic": "Pantoprazole", "strength": "40 mg", "brand": "Pan 40", "frequency": "1-0-0", "durationDays": 14, "food": "Before" }] },
+    { "lang": "en", "text": "Azee 500 OD 3 days after food", "expect": [{ "generic": "Azithromycin", "strength": "500 mg", "brand": "Azee 500", "frequency": "1-0-0", "durationDays": 3, "food": "After" }] },
+    { "lang": "hi", "text": "Metformin 500 BD continue, teen mahine", "expect": [{ "generic": "Metformin", "strength": "500 mg", "frequency": "1-0-1", "durationDays": 90, "food": null }] },
+    { "lang": "mr", "text": "Cetirizine 10 raatri ek, paach divas", "expect": [{ "generic": "Cetirizine", "strength": "10 mg", "frequency": "0-0-1", "durationDays": 5, "food": null }] },
+    { "lang": "hi", "text": "Amlodipine 5 roz subah, ek mahina", "expect": [{ "generic": "Amlodipine", "strength": "5 mg", "frequency": "1-0-0", "durationDays": 30, "food": null }] },
+    { "lang": "hi", "text": "Paracetamol 500, nahi nahi, 650, din mein teen baar, teen din", "expect": [{ "generic": "Paracetamol", "strength": "650 mg", "frequency": "1-1-1", "durationDays": 3, "food": null }] },
+    { "lang": "en", "text": "Ibuprofen 400 BD five days, after food", "expect": [{ "generic": "Ibuprofen", "strength": "400 mg", "frequency": "1-0-1", "durationDays": 5, "food": "After" }] },
+    { "lang": "hi", "text": "Ondansetron 4 mg zarurat pade toh, ulti ke liye", "expect": [{ "generic": "Ondansetron", "strength": "4 mg", "frequency": "SOS", "durationDays": null, "food": null }] },
+    { "lang": "hi", "text": "Telma 40 ek goli subah, continue", "expect": [{ "generic": "Telmisartan", "strength": "40 mg", "brand": "Telma 40", "frequency": "1-0-0", "durationDays": null, "food": null }] },
+    { "lang": "mr", "text": "Thyronorm 50 subah upashi poti", "expect": [{ "generic": "Levothyroxine", "strength": "50 mcg", "brand": "Thyronorm 50", "frequency": "1-0-0", "durationDays": null, "food": "Before" }] },
+    { "lang": "mr", "text": "Augmentin 625 teen vela, paach divas", "expect": [{ "generic": "Amoxicillin + Clavulanic Acid", "strength": "625 mg", "brand": "Augmentin 625", "frequency": "1-1-1", "durationDays": 5, "food": null }] },
+    { "lang": "en", "text": "Montelukast 10 at night for two weeks", "expect": [{ "generic": "Montelukast", "strength": "10 mg", "frequency": "0-0-1", "durationDays": 14, "food": null }] },
+    { "lang": "en", "text": "Domperidone 10 before food twice a day, 5 days", "expect": [{ "generic": "Domperidone", "strength": "10 mg", "frequency": "1-0-1", "durationDays": 5, "food": "Before" }] },
+    { "lang": "hi", "text": "Vitamin D3 60000 hafte mein ek baar, aath hafte", "expect": [{ "generic": "Vitamin D3", "strength": "60000 IU", "frequency": "Weekly", "durationDays": 56, "food": null }] },
+    { "lang": "hi", "text": "ORS do packet roz, teen din", "expect": [{ "generic": "ORS", "unitsPerDay": 2, "durationDays": 3, "food": null }] },
+    { "lang": "mr", "text": "Ecosprin 75 dopahar jevnanantar continue", "expect": [{ "generic": "Aspirin", "strength": "75 mg", "brand": "Ecosprin 75", "frequency": "0-1-0", "durationDays": null, "food": "After" }] },
+    { "lang": "en", "text": "Atorvastatin 10, sorry, 20, raat ko", "expect": [{ "generic": "Atorvastatin", "strength": "20 mg", "frequency": "0-0-1", "durationDays": null, "food": null }] },
+    { "lang": "mr", "text": "पॅरासिटामॉल ६५० दिवसातून तीन वेळा, पाच दिवस", "expect": [{ "generic": "Paracetamol", "strength": "650 mg", "frequency": "1-1-1", "durationDays": 5, "food": null }] },
+    { "lang": "en", "text": "Cefixime ya cefuroxime... cefixime 200 BD seven days", "expect": [{ "generic": "Cefixime", "strength": "200 mg", "frequency": "1-0-1", "durationDays": 7, "food": null }] }
+  ]
+}

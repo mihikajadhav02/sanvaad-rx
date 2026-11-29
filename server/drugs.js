@@ -28,7 +28,7 @@ export const DRUGS = [
   { generic: 'Ampicillin', classes: ['penicillin', 'antibiotic'], unit: 'mg', form: 'capsule', strengths: [250, 500], maxSingle: 1000, maxDaily: 4000, brands: ['Roscillin'] },
   { generic: 'Cloxacillin', classes: ['penicillin', 'antibiotic'], unit: 'mg', form: 'capsule', strengths: [250, 500], maxSingle: 1000, maxDaily: 4000, brands: ['Klox'] },
   { generic: 'Azithromycin', classes: ['macrolide', 'antibiotic'], unit: 'mg', form: 'tablet', strengths: [250, 500], maxSingle: 500, maxDaily: 500,
-    peds: { minMgKg: 5, maxMgKg: 10, maxDosesPerDay: 1 }, syrups: ['200 mg/5 ml'], brands: ['Azee', 'Azithral', 'Zithromax'], spoken: ['azithro', 'अझिथ्रोमायसिन', 'अजिथ्रोमाइसिन'] },
+    peds: { minMgKg: 5, maxMgKg: 10, maxDosesPerDay: 1 }, syrups: ['200 mg/5 ml'], brands: ['Azee', 'Azithral', 'Zithromax'], spoken: ['azithro', 'azith', 'अझिथ्रोमायसिन', 'अजिथ्रोमाइसिन', 'अझिथ'] },
   { generic: 'Clarithromycin', classes: ['macrolide', 'antibiotic'], unit: 'mg', form: 'tablet', strengths: [250, 500], maxSingle: 500, maxDaily: 1000, brands: ['Claribid'] },
   { generic: 'Cefixime', classes: ['cephalosporin', 'antibiotic'], unit: 'mg', form: 'tablet', strengths: [100, 200, 400], maxSingle: 400, maxDaily: 400,
     peds: { minMgKg: 4, maxMgKg: 8, maxDosesPerDay: 2 }, brands: ['Taxim-O', 'Zifi'] },
@@ -44,7 +44,7 @@ export const DRUGS = [
   { generic: 'Albendazole', classes: ['anthelmintic'], unit: 'mg', form: 'tablet', strengths: [400], maxSingle: 400, maxDaily: 800, brands: ['Zentel'] },
 
   // ---- GI ----
-  { generic: 'Pantoprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [20, 40], maxSingle: 80, maxDaily: 80, brands: ['Pan', 'Pantocid', 'Pantop'], spoken: ['pantop', 'पॅन्टोप्राझोल', 'पैंटोप्राजोल'] },
+  { generic: 'Pantoprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [20, 40], maxSingle: 80, maxDaily: 80, brands: ['Pan', 'Pantocid', 'Pantop'], spoken: ['pantop', 'पॅन्टोप्राझोल', 'पैंटोप्राजोल', 'पॅन', 'पैन', 'पान'] },
   { generic: 'Omeprazole', classes: ['ppi'], unit: 'mg', form: 'capsule', strengths: [20, 40], maxSingle: 40, maxDaily: 80, brands: ['Omez'] },
   { generic: 'Esomeprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [20, 40], maxSingle: 40, maxDaily: 80, brands: ['Nexpro', 'Esoz'] },
   { generic: 'Rabeprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [10, 20], maxSingle: 20, maxDaily: 40, brands: ['Rablet', 'Razo'] },
@@ -89,6 +89,8 @@ export const DRUGS = [
 
   // ---- thyroid / supplements ----
   { generic: 'Levothyroxine', classes: ['thyroid'], unit: 'mcg', form: 'tablet', strengths: [25, 50, 75, 88, 100, 125], maxSingle: 300, maxDaily: 300, brands: ['Thyronorm', 'Eltroxin', 'Thyrox'], spoken: ['thyroxine'] },
+  // ORS: no strength (standard WHO composition); dosed in sachets / packets.
+  { generic: 'ORS', classes: ['ors'], unit: null, form: 'sachet', strengths: [], noStrength: true, maxSingle: null, maxDaily: null, brands: ['Electral', 'Electral ORS'], spoken: ['oral rehydration salts', 'oral rehydration solution', 'ओआरएस', 'ओ आर एस'] },
   { generic: 'Vitamin D3', classes: ['vitamin'], unit: 'IU', form: 'sachet', strengths: [1000, 60000], maxSingle: 60000, maxDaily: 60000,
     brands: ['Uprise D3', 'Calcirol', 'D-Rise'], spoken: ['cholecalciferol', 'vitamin d'] },
   { generic: 'Calcium + Vitamin D3', classes: ['supplement'], unit: 'mg', form: 'tablet', strengths: [500], maxSingle: 1000, maxDaily: 1500, brands: ['Shelcal', 'Calcimax'] },
@@ -97,7 +99,9 @@ export const DRUGS = [
   { generic: 'Methylcobalamin', classes: ['vitamin'], unit: 'mcg', form: 'tablet', strengths: [500, 1500], maxSingle: 1500, maxDaily: 1500, brands: ['Nurokind', 'Mecobal'], spoken: ['vitamin b12'] },
 ];
 
-const key = (s) => normalize(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// Keep combining marks (\p{M}): Devanagari vowel signs are marks, and dropping them turned
+// "पॅन्टोप्राझोल" into "प न ट प र झ ल", so Devanagari aliases never matched exactly.
+const key = (s) => normalize(s).replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 
 // Name index: every generic, brand and spoken alias -> drug.
 const NAME_INDEX = [];
@@ -157,6 +161,24 @@ const STOPWORDS = new Set(
  * or the best score is below threshold, the mention is marked ambiguous (never guessed).
  * Returns [{start, end, text, drug, brand, kind, score, ambiguous: [generic...] | null}]
  */
+// Look-alike / sound-alike groups (LASA): an inexact match on one of these must ask between the
+// siblings when another one also sounds close ("सेफोक्सीम" could be Cefixime or Cefuroxime).
+const LASA = [
+  ['Cefixime', 'Cefuroxime', 'Cefpodoxime'],
+  ['Ciprofloxacin', 'Ofloxacin', 'Levofloxacin'],
+  ['Cetirizine', 'Levocetirizine'],
+  ['Pantoprazole', 'Omeprazole', 'Esomeprazole', 'Rabeprazole'],
+  ['Glimepiride', 'Gliclazide'],
+  ['Sitagliptin', 'Vildagliptin'],
+  ['Atorvastatin', 'Rosuvastatin'],
+  ['Amoxicillin', 'Ampicillin'],
+  ['Diclofenac', 'Aceclofenac'],
+  ['Metoprolol', 'Atenolol'],
+];
+const LASA_OF = new Map(LASA.flatMap((g) => g.map((x) => [x, g])));
+export const LASA_SURE = 0.95; // inexact matches below this, with a sibling at >= LASA_SIBLING, are asked
+export const LASA_SIBLING = 0.7;
+
 export function findDrugMentions(clause, { fuzzy = true } = {}) {
   const text = clause;
   const tokens = [];
@@ -184,8 +206,8 @@ export function findDrugMentions(clause, { fuzzy = true } = {}) {
       }
       if (!ok) continue;
       const end = tokens[i + parts.length - 1].end;
-      // Very short brands ("Pan", "Mox") only count when a strength follows ("Pan 40").
-      if (entry.name.length <= 3 && !followedByNumber(end)) continue;
+      // Very short brands ("Pan", "Mox") only count when a strength follows ("Pan 40"); a generic such as "ORS" always counts.
+      if (entry.name.length <= 3 && entry.kind !== 'generic' && !followedByNumber(end)) continue;
       for (let j = 0; j < parts.length; j++) used.add(i + j);
       mentions.push({ start: tokens[i].start, end, text: text.slice(tokens[i].start, end), drug: entry.drug, kind: entry.kind, brand: entry.brand || null, score: 1, ambiguous: null });
       break;
@@ -219,7 +241,12 @@ export function findDrugMentions(clause, { fuzzy = true } = {}) {
       // close spelling variant (>= 0.9). Devanagari names are matched through transliteration, where an
       // identical consonant skeleton (0.86) is strong evidence.
       const minSure = DEVANAGARI.test(t.w) ? 0.8 : 0.9;
-      const ambiguous = close ? [best.drug.generic, second.drug.generic] : best.score < minSure ? [best.drug.generic] : null;
+      let ambiguous = close ? [best.drug.generic, second.drug.generic] : best.score < minSure ? [best.drug.generic] : null;
+      const group = LASA_OF.get(best.drug.generic);
+      if (group && best.score < LASA_SURE) {
+        const siblings = ranked.filter((r) => r.drug !== best.drug && group.includes(r.drug.generic) && r.score >= LASA_SIBLING).map((r) => r.drug.generic);
+        if (siblings.length) ambiguous = [...new Set([...(ambiguous || [best.drug.generic]), ...siblings])];
+      }
       mentions.push({
         start: t.start, end: t.end, text: t.w, drug: best.drug,
         kind: best.entry.kind, brand: best.entry.kind === 'brand' ? best.entry.brand : null,

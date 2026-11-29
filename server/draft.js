@@ -340,7 +340,7 @@ export function addComplaint(draftIn, complaint) {
 /** Fields the doctor must confirm (highlighted yellow; never filled in by guessing). */
 export function missingFields(med) {
   const missing = [];
-  if (!med.strength) missing.push('strength');
+  if (!med.strength && !getDrug(med.generic)?.noStrength) missing.push('strength'); // ORS has no strength
   if (!med.frequency) missing.push('frequency');
   if (med.durationDays == null && med.frequency !== 'SOS') missing.push('duration');
   if (med.form === 'syrup' && !med.dose) missing.push('dose in ml');

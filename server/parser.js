@@ -36,7 +36,9 @@ const WEEKLY = ['hafte mein 1 baar', 'hafte me 1 baar', 'hafte main 1 baar', 'ha
   'week mein 1 baar', 'aathvadyatun ekda', 'aathavdyatun ekda', 'athvadyatun ekda', 'aathvadyatun 1 da', 'aathvadyatun 1 vela',
   'आठवड्यातून एकदा', 'आठवड्यातून 1 वेळा', 'आठवड्यातून 1 दा', 'हफ्ते में 1 बार', 'हफ़्ते में 1 बार', 'हफ्ते मे 1 बार', 'weekly', 'once a week',
   '1 time a week', 'once weekly', 'har hafte', 'dar aathvadyala', 'दर आठवड्याला', 'हर हफ्ते'];
-const SOS = ['zarurat pe', 'zaroorat pe', 'zarurat par', 'zaroorat par', 'zarurat padne par', 'zaroorat padne par', 'jarurat pe', 'jarurat padne par',
+const SOS = ['zarurat pade toh', 'zarurat pade to', 'zaroorat pade toh', 'zaroorat pade to', 'jarurat pade toh', 'jarurat pade to', 'zarurat ho toh',
+  'zarurat ho to', 'zaroorat ho to', 'जरूरत पड़े तो', 'ज़रूरत पड़े तो', 'जरुरत पडे तो', 'jarurat padli tar', 'garaj padel tar', 'गरज पडली तर',
+  'zarurat pe', 'zaroorat pe', 'zarurat par', 'zaroorat par', 'zarurat padne par', 'zaroorat padne par', 'jarurat pe', 'jarurat padne par',
   'garaj lagli tar', 'garaj asel tar', 'garaj padli tar', 'garaj lagel tevha', 'गरज लागली तर', 'गरज असेल तर', 'ज़रूरत पड़ने पर', 'जरूरत पड़ने पर',
   'ज़रूरत पे', 'जरूरत पे', 'जरूरत पर', 'sos', 'as needed', 'if needed', 'when needed', 'when required', 'prn', 'dard hone par', 'dard ho to',
   'taap aala tar', 'bukhar aaye to', 'bukhaar aaye to', 'ताप आला तर', 'बुखार आए तो'];
@@ -52,7 +54,7 @@ const ENGLISH_FREQ = [
 const SLOT_WORDS = {
   morning: ['subah', 'subha', 'subeh', 'sakali', 'sakaali', 'sakal', 'सुबह', 'सकाळी', 'सकाळ', 'morning', 'in the morning'],
   afternoon: ['dopahar', 'dopehar', 'dupari', 'dupaari', 'dupar', 'दोपहर', 'दुपारी', 'दुपार', 'afternoon', 'lunch'],
-  night: ['raat', 'raat ko', 'ratri', 'ratree', 'रात', 'रात्री', 'रात्रि', 'रात को', 'night', 'at night', 'bedtime', 'sone se pehle',
+  night: ['raat', 'raat ko', 'ratri', 'ratree', 'raatri', 'raatree', 'rathri', 'रात', 'रात्री', 'रात्रि', 'रात को', 'night', 'at night', 'bedtime', 'sone se pehle',
     'zoptana', 'झोपताना', 'shaam', 'sham', 'शाम', 'sandhyakali', 'sandhyakal', 'संध्याकाळी', 'संध्याकाळ', 'evening'],
 };
 
@@ -272,6 +274,9 @@ export function extractDuration(s) {
 const reConc = /(\d+(?:\.\d+)?)\s*(?:mg|एमजी)?\s*(?:per|\/|प्रति|in|पर)\s*(\d+(?:\.\d+)?)\s*(?:ml|एमएल|मिली)/iu;
 const reMl = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:ml|एमएल|मिली|मिलि)${RB}`, 'iu');
 const reCountDose = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:goli|golya|tablet|tablets|tab|tabs|capsule|capsules|cap|caps|गोळी|गोळ्या|गोली|गोलियां)${RB}`, 'iu');
+const reSachetDose = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:sachets?|pudi|पुडी|पुड्या|packets?|paket|pkt|pouch|पैकेट|पाकीट|पॅकेट)${RB}`, 'iu');
+// "roz" / "daily" with nothing else about timing: once a day (a last resort, after slots and counts).
+const reDailyOnly = new RegExp(`${LB}(?:roz|rozana|roj|daily|every day|har roz|दररोज|रोज़|रोज)${RB}`, 'iu');
 const reHalfTab = new RegExp(`${LB}(?:aadhi|adhi|aadha|adha|half|ardhi|ardha|अर्धी|अर्धा|आधी|आधा)\\s*(?:goli|tablet|tab|गोळी|गोली)${RB}`, 'iu');
 const reUnitStrength = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(mg|mcg|microgram|iu|k|g|gm|gram|एमजी|मिग्रॅ)${RB}`, 'iu');
 const reBare = /(?<![\d.])(\d+(?:\.\d+)?)(?![\d.])/u;
@@ -281,7 +286,7 @@ const FORM_WORDS = [
   ['capsule', ['capsule', 'cap', 'कॅप्सूल', 'कैप्सूल']],
   ['drops', ['drops', 'drop', 'ड्रॉप्स']],
   ['injection', ['injection', 'inj', 'इंजेक्शन']],
-  ['sachet', ['sachet', 'pudi', 'पुडी']],
+  ['sachet', ['sachet', 'sachets', 'pudi', 'पुडी', 'packet', 'packets', 'paket', 'pkt', 'pouch', 'पैकेट', 'पाकीट', 'पॅकेट']],
 ];
 const FORM_RE = FORM_WORDS.map(([f, ps]) => [f, phraseRe(ps, 'iu')]);
 
@@ -300,6 +305,30 @@ export function parseDosing(clause, drug = null) {
   if (v) out.frequency = v;
   [v, s] = extractDuration(s);
   if (v) out.durationDays = v;
+  let dailyOnly = false;
+  if (!out.frequency) {
+    let dm;
+    [dm, s] = takeRe(s, reDailyOnly);
+    if (dm) {
+      out.frequency = '1-0-0';
+      dailyOnly = true;
+    }
+  }
+  // Sachets / packets are a dose count ("do packet" = 2 sachets), read before the form word is cut,
+  // so "1 packet" can never become a strength of "1 mg".
+  let sm;
+  [sm, s] = takeRe(s, reSachetDose);
+  if (sm) {
+    out.form = 'sachet';
+    out.doseValue = Number(sm[1]);
+    out.doseUnit = 'sachet';
+    // "do packet roz" (2 a day, nothing else said about timing): one sachet morning and night.
+    const n = out.doseValue;
+    if (dailyOnly && Number.isInteger(n) && n >= 2 && n <= 4 && COUNT_TO_PATTERN[n]) {
+      out.frequency = COUNT_TO_PATTERN[n];
+      out.doseValue = 1;
+    }
+  }
   for (const [f, re] of FORM_RE) {
     const m = re.exec(s);
     if (m) {
@@ -695,6 +724,17 @@ const SLOT_ALL = Object.values(SLOT_WORDS).flat();
 const reSlotFix = new RegExp(`${LB}(?:${alt(SLOT_ALL)})${RB}${SEP}${NEG}${SEP}((?:${alt(SLOT_ALL)})${RB})`, 'iu');
 const reFoodFix = new RegExp(`${LB}(?:${alt([...FOOD_AFTER, ...FOOD_BEFORE])})${RB}${SEP}${NEG}${SEP}((?:${alt([...FOOD_AFTER, ...FOOD_BEFORE])})${RB})`, 'iu');
 const reNegWord = new RegExp(`${LB}${NEG}`, 'iu');
+// "X ya Y", "X or Y", "X किंवा Y": two drug names offered as alternatives.
+const reAlt = /^[\s,.…?-]*(?:ya phir|या फिर|ya|or|athva|athwa|अथवा|किंवा|या)[\s,.…?-]*$/iu;
+/** A sentence that is only "X ya Y" (no dose): the decision comes in the next sentence. */
+function onlyAlternatives(sentence) {
+  const n = numberize(normalize(sentence));
+  if (/\d/.test(n)) return false;
+  const ms = findDrugMentions(n);
+  if (ms.length < 2) return false;
+  if (!/^[\s,.…?-]*$/.test(n.slice(0, ms[0].start)) || !/^[\s,.…?!।-]*$/.test(n.slice(ms.at(-1).end))) return false;
+  return ms.slice(1).every((m, i) => reAlt.test(n.slice(ms[i].end, m.start)));
+}
 const isTimeUnit = (u) => !!u && TIME_UNITS.includes(u.toLowerCase());
 
 /**
@@ -724,6 +764,29 @@ export function selfCorrect(sentence) {
       s = `${s.slice(0, m.index)}${m[1]}${s.slice(m.index + m[0].length)}`;
     }
   }
+  // Thinking aloud between alternatives: "Cefixime ya cefuroxime... cefixime 200 BD" means only the
+  // last, dosed mention counts. Both earlier names go (never saved), but only when one of them is
+  // said again later with no dosing in between.
+  const alternatives = [];
+  for (let guard = 0; guard < 3; guard++) {
+    const ms = findDrugMentions(s);
+    let cut = false;
+    for (let i = 0; i + 1 < ms.length && !cut; i++) {
+      if (!reAlt.test(s.slice(ms[i].end, ms[i + 1].start))) continue;
+      const pair = [ms[i].drug, ms[i + 1].drug];
+      const k = ms.findIndex((m, idx) => idx > i + 1 && pair.includes(m.drug));
+      if (k > 0 && !/\d/.test(s.slice(ms[i + 1].end, ms[k].start))) {
+        s = s.slice(0, ms[i].start) + s.slice(ms[k].start);
+        cut = true;
+      } else if (k < 0 && ms[i].drug !== ms[i + 1].drug) {
+        // Never resolved ("Cefixime ya cefuroxime 200"): one medicine, and the doctor is asked which.
+        alternatives.push([ms[i].drug.generic, ms[i + 1].drug.generic]);
+        s = s.slice(0, ms[i].end) + s.slice(ms[i + 1].end);
+        cut = true;
+      }
+    }
+    if (!cut) break;
+  }
   // Drug corrections: "amoxicillin, nahi, azithromycin 500 ..." drops amoxicillin and its details.
   const removed = [];
   for (let guard = 0; guard < 5; guard++) {
@@ -740,7 +803,7 @@ export function selfCorrect(sentence) {
     }
     if (!cutDone) break;
   }
-  return { text: s.replace(/\s{2,}/g, ' ').replace(/^[\s,;]+/, ''), removed };
+  return { text: s.replace(/\s{2,}/g, ' ').replace(/^[\s,;]+/, ''), removed, alternatives };
 }
 
 /**
@@ -751,7 +814,14 @@ export function parseDoctor(text, ctx = {}) {
   const actions = [];
   const reNegAfterQ = new RegExp(`[?？]+(?=[\\s,]*${NEG1})`, 'giu');
   const softened = String(text ?? '').replace(/\.{2,}|…/g, ', ').replace(/\s+[-–—]+\s+/g, ', ').replace(reNegAfterQ, ', ');
-  for (const sentenceRaw of splitSentences(softened)) {
+  // Transcripts put a full stop after "Cefixime या Cefuroxime." Keep it with the sentence that decides.
+  const sentences = [];
+  for (const sn of splitSentences(softened)) {
+    const prev = sentences.at(-1);
+    if (prev && onlyAlternatives(prev) && findDrugMentions(numberize(normalize(sn)))[0]?.start <= 1) sentences[sentences.length - 1] = `${prev.replace(/[.।!?]+\s*$/, '')}, ${sn}`;
+    else sentences.push(sn);
+  }
+  for (const sentenceRaw of sentences) {
     const np = parseNewPatient(sentenceRaw);
     if (np) {
       actions.push({ type: 'command', name: 'new_patient', patient: np, original: sentenceRaw });
@@ -777,6 +847,7 @@ export function parseDoctor(text, ctx = {}) {
     const sentence = corrected.text;
     // A medicine the speaker took back may already be in the draft (edit mode): remove it if so.
     for (const g of corrected.removed) actions.push({ type: 'remove_med', generic: g, soft: true });
+    const sentenceStart = actions.length;
     let lastMed = null; // last add_med in this sentence, for "Azithromycin 500 roz ek vela, teen divas"
     let lastRepeat = null; // "Pichli dawai continue karo, teen mahine"
     let lastCert = null; // "Do din ka medical certificate banao, aaram ke liye"
@@ -920,6 +991,11 @@ export function parseDoctor(text, ctx = {}) {
         continue;
       }
       actions.push({ type: 'note', text: clause });
+    }
+    // "Cefixime ya cefuroxime 200" never decided: ask which, never save either silently.
+    for (const pair of corrected.alternatives || []) {
+      const a = actions.slice(sentenceStart).reverse().find((x) => x.type === 'add_med' && x.med.generic === pair[0]);
+      if (a) a.med.ambiguous = [...new Set([...(a.med.ambiguous || []), ...pair])];
     }
   }
   return actions;
