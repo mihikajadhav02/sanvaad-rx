@@ -36,3 +36,16 @@ test('due dates from pending notes', () => {
   assert.equal(dueDate({ text: 'Lipid profile due Dec 2026' }, '2026-11-29'), '2026-12-01');
   assert.equal(dueDate({ due: '2026-12-04' }, '2026-11-29'), '2026-12-04');
 });
+
+test('time saved: an estimate against a handwritten prescription (2 min), never negative', async () => {
+  const { timeSaved } = await import('../server/day.js');
+  assert.equal(timeSaved([]), null);
+  const t = timeSaved([30000, 60000, 150000]); // 30 s, 60 s, 2.5 min
+  assert.deepEqual(t, { estimate: true, assumedSecPerRx: 120, visits: 3, savedMinutes: 2.5 }); // 90 + 60 + 0 s
+  process.env.HANDWRITTEN_RX_SECONDS = '180';
+  try {
+    assert.equal(timeSaved([60000]).savedMinutes, 2);
+  } finally {
+    delete process.env.HANDWRITTEN_RX_SECONDS;
+  }
+});

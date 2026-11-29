@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 177 tests, no keys needed
+npm test                      # 178 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -206,6 +206,8 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - **Reminder schedule** by morning / afternoon / night for every active medicine (today's and regular ones), with **▶ Play today's reminder** spoken in their language from fixed templates.
   - **Tracking:** plays of the explanation, medicine lines, reminders and voice-note downloads are counted. When a patient is seen within 2 days of a due follow-up, it counts as "returned on time".
 - **"Aaj ka summary"** (voice or the 📊 button), shown and spoken:
+  - **Time saved (estimate):** compares each visit's Rx timer (patient opened → confirmed) with an assumed 2 minutes for a handwritten prescription (`HANDWRITTEN_RX_SECONDS`); a slower visit counts as zero. Labelled *estimate* on screen and in speech, with the assumption stated.
+  - **Questions waiting for your answer** are listed by patient.
   - patients seen, average and fastest prescription time;
   - allergies caught and safety warnings (counted from every flag raised during each visit);
   - certificates, referrals and lab orders;

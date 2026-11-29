@@ -1488,6 +1488,7 @@ function openDaySummary(d) {
     <div class="day-grid">
       ${tile(s.seen, 'patients seen')}
       ${tile(secs(s.avgRxMs), 'average prescription time')}
+      ${tile(s.timeSaved ? `~${s.timeSaved.savedMinutes} min` : '–', 'saved today (estimate)', s.timeSaved?.savedMinutes ? 'green' : '')}
       ${tile(s.allergiesCaught, 'allergies caught', s.allergiesCaught ? 'red' : '')}
       ${tile(s.safetyWarnings, 'safety warnings', s.safetyWarnings ? 'amber' : '')}
       ${tile(s.certificates, 'certificates')}
@@ -1498,7 +1499,9 @@ function openDaySummary(d) {
       ${tile(s.followUps.due ? `${s.followUps.onTime}/${s.followUps.due}` : '–', 'follow-ups returned on time')}
     </div>
     ${s.fastest ? `<p class="small">Fastest visit: <strong>${esc(s.fastest.patient)}</strong> in ${esc(secs(s.fastest.ms))} (Rx timer).</p>` : ''}
-    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor · Pharmacy orders (demo): ${esc(s.orders)}</p>
+    ${s.timeSaved ? `<p class="small muted">Time saved is an <strong>estimate</strong>: it assumes a handwritten prescription takes about ${esc(Math.round(s.timeSaved.assumedSecPerRx / 60))} minutes and compares each visit's Rx timer (patient opened → confirmed) against that; a slower visit counts as zero, never negative.</p>` : ''}
+    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor${s.questions.answeredByDoctor ? `, ${esc(s.questions.answeredByDoctor)} answered by you` : ''} · Pharmacy orders (demo): ${esc(s.orders)}</p>
+    ${s.questions.unanswered?.length ? `<h3>Questions waiting for your answer</h3><ul class="day-due">${s.questions.unanswered.map((q) => `<li><strong>${esc(q.patient)}</strong>: “${esc(q.text)}”${q.en && q.en !== q.text ? ` <span class="tag">${esc(q.en)}</span>` : ''}</li>`).join('')}</ul>` : ''}
     <h3>Overdue and due this week</h3>
     ${s.due.length ? `<ul class="day-due">${s.due.map((x) => `<li class="${x.status === 'overdue' ? 'od' : ''}"><strong>${esc(x.patient)}</strong>: ${esc(x.text)} <span class="tag">${esc(x.status)} · ${esc(fmtDate(x.due))}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing overdue.</p>'}
     ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Teach-back</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${v.teachback == null ? '–' : v.teachback ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}

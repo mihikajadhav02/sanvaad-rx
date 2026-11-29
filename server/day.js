@@ -25,6 +25,16 @@ export function dueDate(item, today) {
 
 const NOT_WARNINGS = new Set(['allergy', 'missing', 'weight_needed', 'ambiguous']);
 
+/**
+ * Time saved: an ESTIMATE against a typical handwritten prescription (assumed 2 minutes, or
+ * HANDWRITTEN_RX_SECONDS). Per visit: max(0, assumed - Rx timer), so a slow visit never counts negative.
+ */
+export function timeSaved(durationsMs, assumedSec = Number(process.env.HANDWRITTEN_RX_SECONDS) > 0 ? Number(process.env.HANDWRITTEN_RX_SECONDS) : 120) {
+  if (!durationsMs.length) return null;
+  const savedSec = durationsMs.reduce((s, ms) => s + Math.max(0, assumedSec - ms / 1000), 0);
+  return { estimate: true, assumedSecPerRx: assumedSec, visits: durationsMs.length, savedMinutes: Math.round((savedSec / 60) * 10) / 10 };
+}
+
 export function computeDaySummary(db, today) {
   const visits = db.visits.filter((v) => v.date === today);
   const name = (id) => db.patients[id]?.name || id;
@@ -54,6 +64,7 @@ export function computeDaySummary(db, today) {
     date: today,
     seen: new Set(visits.map((v) => v.patientId)).size,
     avgRxMs: durations.length ? Math.round(durations.reduce((s, x) => s + x, 0) / durations.length) : null,
+    timeSaved: timeSaved(durations),
     fastest: fastest ? { patient: name(fastest.patientId), ms: fastest.durationMs } : null,
     allergiesCaught: visits.filter((v) => raised(v).some((f) => f.code === 'allergy')).length,
     safetyWarnings: visits.filter((v) => raised(v).some((f) => !NOT_WARNINGS.has(f.code) && (f.severity === 'red' || f.severity === 'amber'))).length,
@@ -90,6 +101,7 @@ export function daySummarySpeech(s) {
   if (!s.seen) return 'Aaj abhi tak koi prescription approve nahi hua.';
   const parts = [`Aaj ${s.seen} patient dekhe.`];
   if (s.avgRxMs != null) parts.push(`Average prescription time ${secs(s.avgRxMs)} second.`);
+  if (s.timeSaved?.savedMinutes) parts.push(`Andaazan ${s.timeSaved.savedMinutes} minute bache, haath se likhne ke ${Math.round(s.timeSaved.assumedSecPerRx / 60)} minute maan kar.`);
   parts.push(`${s.allergiesCaught} allergy pakdi, ${s.safetyWarnings} safety warning.`);
   const d = [s.certificates && `${s.certificates} certificate`, s.referrals && `${s.referrals} referral`, s.labOrders && `${s.labOrders} lab order`].filter(Boolean);
   if (d.length) parts.push(`${d.join(', ')}.`);

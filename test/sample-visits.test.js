@@ -141,7 +141,7 @@ test('after all six samples: "Aaj ka summary" matches the demo script', async ()
   const due = s.due.map((x) => `${x.patient.split(' ')[0]}:${x.text.split(' ')[0]}:${x.status}`);
   assert.ok(due.includes('Ramesh:HbA1c:overdue'), due.join(', '));
   assert.ok(due.includes('Kamala:Lipid:due soon'), due.join(', '));
-  assert.match(d.speech, /^Aaj 6 patient dekhe\. Average prescription time \d+ second\. 1 allergy pakdi, 2 safety warning\. 1 certificate, 1 referral, 2 lab order\./);
+  assert.match(d.speech, /^Aaj 6 patient dekhe\. Average prescription time \d+ second\. Andaazan [\d.]+ minute bache, haath se likhne ke 2 minute maan kar\. 1 allergy pakdi, 2 safety warning\. 1 certificate, 1 referral, 2 lab order\./);
   assert.match(d.speech, /Overdue: Ramesh ka HbA1c test/);
   const c = await post('/command', { text: 'Aaj ka summary' });
   assert.equal(c.daySummary.summary.seen, 6);
