@@ -8,6 +8,7 @@ import { getDrug, findDrugMentions } from './drugs.js';
 import { normalize, numberize, titleCase } from './text.js';
 import { providerStatus } from './config.js';
 import { extractMedicines } from './providers/openai-llm.js';
+import { allow, count, limits } from './usage.js';
 
 const MED_ACTIONS = new Set(['add_med', 'remove_med', 'update_med', 'change_value', 'set_value']);
 const PATTERN = /^[0-9½]+(-[0-9½]+){2,3}$/;
@@ -39,28 +40,49 @@ function resolveDrug(name, brand) {
  * Returns { actions, dropped: [why...] } — dropped lists values we refused (shown to the doctor as "please confirm").
  */
 export function llmToActions(data, draft, transcript) {
-  const said = numbersSaid(transcript);
+  const nums = numbersSaid(transcript);
   const text = normalize(transcript);
   const dropped = [];
   const actions = [];
   const byId = new Map(draft.medicines.map((m) => [m.id, m]));
+  // Every medicine must be anchored in what was said: the same matcher (with its "ask if unsure"
+  // rule) runs on the transcript. GPT may not turn "Losix" into Furosemide on its own.
+  const said = new Map();
+  for (const m of findDrugMentions(numberize(normalize(transcript)))) {
+    const prev = said.get(m.drug.generic);
+    if (!prev || (prev.ambiguous && !m.ambiguous)) said.set(m.drug.generic, m);
+  }
 
   for (const id of data.removed_ids || []) if (byId.has(id)) actions.push({ type: 'remove_med', medId: id, generic: byId.get(id).generic });
 
   for (const x of data.medicines || []) {
     const existing = x.ref_id && byId.get(x.ref_id);
-    const { drug, ambiguous } = resolveDrug(x.name, x.brand);
+    const resolved = resolveDrug(x.name, x.brand);
+    const { drug } = resolved;
+    let { ambiguous } = resolved;
+    if (drug && !(existing && existing.generic === drug.generic)) {
+      const m = said.get(drug.generic);
+      if (!m) {
+        ambiguous = [drug.generic];
+        dropped.push(`${drug.generic} (not clearly said: please confirm)`);
+      } else if (m.ambiguous) ambiguous = m.ambiguous;
+    }
     const unit = x.strength_unit === 'g' ? 'mg' : x.strength_unit || drug?.unit || 'mg';
     const sv = x.strength_value == null ? null : x.strength_unit === 'g' ? x.strength_value * 1000 : x.strength_value;
     // A number is accepted only if it was said, or it is unchanged from the current draft.
-    const ok = (v, old) => v == null || v === old || said.has(v);
-    const okDays = (d, old) => d == null || d === old || said.has(d) || said.has(d / 7) || said.has(d / 30);
+    const ok = (v, old) => v == null || v === old || nums.has(v);
+    const okDays = (d, old) => d == null || d === old || nums.has(d) || nums.has(d / 7) || nums.has(d / 30);
     const keep = (field, v, test, old) => {
       if (test) return v;
       dropped.push(`${field} ${v} for ${x.name} (not in what was said)`);
       return existing ? old : null;
     };
-    const strengthValue = keep('strength', sv, ok(sv, existing?.strengthValue) || (x.strength_unit === 'g' && said.has(x.strength_value)), existing?.strengthValue ?? null);
+    let strengthValue = keep('strength', sv, ok(sv, existing?.strengthValue) || (x.strength_unit === 'g' && nums.has(x.strength_value)), existing?.strengthValue ?? null);
+    // "Domstal 10": a number in a spoken brand is the strength when it is a usual strength of that drug.
+    if (strengthValue == null && x.brand && drug) {
+      const n = Number((/([\d.]+)\s*k?\s*$/i.exec(String(x.brand)) || [])[1]);
+      if (n && nums.has(n) && drug.strengths.includes(n)) strengthValue = n;
+    }
     const perMl = keep('per ml', x.per_ml, ok(x.per_ml, existing?.perMl), existing?.perMl ?? null);
     const doseMl = keep('dose', x.dose_ml, ok(x.dose_ml, existing?.doseUnit === 'ml' ? existing.doseValue : null), existing?.doseUnit === 'ml' ? existing.doseValue : null);
     const durationDays = keep('duration', x.duration_days, okDays(x.duration_days, existing?.durationDays), existing?.durationDays ?? null);
@@ -72,7 +94,7 @@ export function llmToActions(data, draft, transcript) {
     const brandSaid = brandBase && new RegExp(`(?<![\\p{L}\\p{N}])${brandBase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}])`, 'iu').test(text);
     const brand = brandSaid ? x.brand : existing?.brand ?? null;
     const form = x.form || existing?.form || (perMl ? 'syrup' : drug?.form) || 'tablet';
-    const doseValue = doseMl ?? (x.dose_count != null && said.has(x.dose_count) ? x.dose_count : x.dose_count === 0.5 ? 0.5 : null);
+    const doseValue = doseMl ?? (x.dose_count != null && nums.has(x.dose_count) ? x.dose_count : x.dose_count === 0.5 ? 0.5 : null);
     const doseUnit = doseMl != null ? 'ml' : doseValue != null ? (form === 'capsule' ? 'capsule' : 'tablet') : null;
     const med = {
       generic: drug?.generic || titleCase(x.name),
@@ -105,8 +127,10 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
   const result = { actions: ruleActions, understanding: 'rules', llmMs: null, fallback: null, dropped: [] };
   if (providerStatus().providers.understanding !== 'openai') return { ...result, fallback: 'key not set' };
   if (!wantsLLM(text, ruleActions)) return { ...result, fallback: 'no medicines in this line' };
+  if (!allow('llm')) return { ...result, fallback: `daily OpenAI understanding limit reached (${limits().llm})` };
   const t0 = performance.now();
   try {
+    count('llm');
     const out = await extract({ transcript: text, draft, timeoutMs });
     result.llmMs = Math.round(performance.now() - t0);
     if (!out.data.mentions_medicines && !(out.data.medicines || []).length && !(out.data.removed_ids || []).length) {
@@ -114,6 +138,17 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
       return { ...result, fallback: 'OpenAI saw no medicine change' };
     }
     const { actions, dropped } = llmToActions(out.data, draft, text);
+    // Cross-check: a field GPT left empty is filled from the rules parser's reading of the same line
+    // (same medicine). GPT's explicit values always win; only gaps are filled.
+    const ruleMeds = ruleActions.filter((a) => a.type === 'add_med' && !a.med.ambiguous).map((a) => a.med);
+    for (const a of actions) {
+      if (a.type !== 'add_med' && a.type !== 'set_med') continue;
+      const rm = ruleMeds.find((m) => m.generic === a.med.generic);
+      if (!rm) continue;
+      if (a.med.strengthValue == null && rm.strengthValue != null) Object.assign(a.med, { strength: rm.strength, strengthValue: rm.strengthValue, strengthUnit: rm.strengthUnit, perMl: rm.perMl });
+      for (const k of ['frequency', 'durationDays', 'food']) if (a.med[k] == null && rm[k] != null) a.med[k] = rm[k];
+      if (!a.med.brand && rm.brand) a.med.brand = rm.brand;
+    }
     return {
       actions: [...ruleActions.filter((a) => !MED_ACTIONS.has(a.type)), ...actions],
       understanding: 'openai',

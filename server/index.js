@@ -10,18 +10,20 @@ import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
 import { setCustomVocabulary } from './drugs.js';
+import { usageStatus, initUsage } from './usage.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 import { prescriptionPdf, pdfFilename } from './pdf.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
+  initUsage(store);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '1mb' }));
 
   const api = express.Router();
 
   api.get('/health', (_req, res) => {
-    res.json({ ok: true, ...providerStatus() });
+    res.json({ ok: true, ...providerStatus(), usage: usageStatus() });
   });
 
   // Doctor, clinic, templates list and today's queue (names and tokens only; no record reads).

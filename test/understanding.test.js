@@ -90,3 +90,40 @@ test('fallbacks: no key, GPT error, slow GPT, and lines without medicines', asyn
     delete process.env.OPENAI_API_KEY;
   }
 });
+
+test('GPT may not substitute a medicine that was not clearly said ("Losix" -> Furosemide is asked, not saved)', () => {
+  const { actions } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Furosemide', strength_value: 40, strength_unit: 'mg', frequency: '1-0-0' })] }, emptyDraft(patient), 'Losix 40 once daily');
+  const d = apply(emptyDraft(patient), actions);
+  assert.deepEqual(d.medicines[0].ambiguous, ['Furosemide']);
+  assert.ok(checkSafety(d, patient).some((f) => f.code === 'ambiguous' && f.blocking));
+  // A brand that was said anchors the generic: "Lasix 40" -> Furosemide, no question.
+  const ok = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Furosemide', brand: 'Lasix 40', strength_value: 40, strength_unit: 'mg' })] }, emptyDraft(patient), 'Lasix 40 once daily');
+  assert.equal(apply(emptyDraft(patient), ok.actions).medicines[0].ambiguous, null);
+});
+
+test('a medicine GPT adds that is not in the transcript at all is asked, not saved', () => {
+  const { actions, dropped } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Azithromycin', strength_value: 500, strength_unit: 'mg' })] }, emptyDraft(patient), 'antibiotic 500 roz ek baar');
+  assert.deepEqual(apply(emptyDraft(patient), actions).medicines[0].ambiguous, ['Azithromycin']);
+  assert.match(dropped.join(' '), /not clearly said/);
+});
+
+test('daily caps: understanding falls back to rules when DAILY_LLM_LIMIT is reached', async () => {
+  const { initUsage, usageStatus } = await import('../server/usage.js');
+  const fakeStore = { db: {}, save() {} };
+  initUsage(fakeStore);
+  process.env.OPENAI_API_KEY = 'sk-test-mocked-not-a-real-key-000000000000';
+  process.env.DAILY_LLM_LIMIT = '2';
+  try {
+    const extract = async () => ({ data: { mentions_medicines: true, removed_ids: [], medicines: [med({ strength_value: 500, strength_unit: 'mg' })] }, ms: 5, model: 'mock' });
+    const line = 'Paracetamol 500 teen baar';
+    assert.equal((await understandDoctorLine(line, emptyDraft(patient), ctx, { extract })).understanding, 'openai');
+    assert.equal((await understandDoctorLine(line, emptyDraft(patient), ctx, { extract })).understanding, 'openai');
+    const third = await understandDoctorLine(line, emptyDraft(patient), ctx, { extract });
+    assert.equal(third.understanding, 'rules');
+    assert.match(third.fallback, /daily OpenAI understanding limit reached \(2\)/);
+    assert.deepEqual(usageStatus().llm, { used: 2, limit: 2 });
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+    delete process.env.DAILY_LLM_LIMIT;
+  }
+});

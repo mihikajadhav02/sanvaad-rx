@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { config, getOpenAIKey } from '../config.js';
+import { allow, count, DailyLimitError } from '../usage.js';
 
 const URL = 'https://api.openai.com/v1/audio/speech';
 const TIMEOUT_MS = 30000;
@@ -36,6 +37,8 @@ export async function synthesize(text, lang = 'en') {
   const file = cachedPath(hash);
   if (fs.existsSync(file)) return { hash, cached: true, ms: 0 };
   if (inflight.has(hash)) return inflight.get(hash);
+  if (!allow('tts')) throw new DailyLimitError('tts'); // cached clips above are still served
+  count('tts');
   const job = (async () => {
     const t0 = performance.now();
     let res;

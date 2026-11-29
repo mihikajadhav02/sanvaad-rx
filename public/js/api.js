@@ -50,7 +50,7 @@ export const api = {
       body: blob,
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(data.error || `Transcription failed (${res.status})`), { status: res.status });
+    if (!res.ok) throw Object.assign(new Error(data.error || `Transcription failed (${res.status})`), { status: res.status, code: data.code || null });
     return data;
   },
 };

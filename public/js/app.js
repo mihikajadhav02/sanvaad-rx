@@ -128,7 +128,7 @@ function micError(err) {
 function sttFailed(err) {
   state.sttFailures++;
   const unreachable = !err.status; // fetch itself failed: the local server is down or restarting
-  const transient = !unreachable && (err.status === 429 || err.status >= 500);
+  const transient = !unreachable && err.code !== 'daily_limit' && (err.status === 429 || err.status >= 500);
   if (transient && state.sttFailures < 2) {
     toast(`Transcription failed: ${err.message}. Please repeat.`, true);
     return;
@@ -782,6 +782,12 @@ async function openSettings() {
        ${h.models ? `<div class="small">Models: STT ${esc(h.models.stt)}, LLM ${esc(h.models.llm)}, TTS ${esc(h.models.tts)} (${esc(h.models.ttsVoice)})</div>` : ''}`
     : 'Server unreachable.';
   $('#doctor-lang').value = state.doctorLang;
+  try {
+    const u = (await api.health()).usage;
+    $('#usage').textContent = ['stt', 'tts', 'llm'].map((k) => `${{ stt: 'Speech-to-text', tts: 'Voice', llm: 'Understanding' }[k]} ${u[k].used}${u[k].limit ? ` / ${u[k].limit}` : ''}`).join(' · ') + ` today${u.stt.limit || u.tts.limit || u.llm.limit ? ' (daily caps set)' : ' (no daily caps)'}`;
+  } catch {
+    $('#usage').textContent = '';
+  }
   $('#barge-in').checked = state.bargeIn;
   loadVocabulary();
   try {

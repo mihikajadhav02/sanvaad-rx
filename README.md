@@ -16,10 +16,13 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 90 tests, no keys needed
+npm test                      # 135 tests, no keys needed
+npm run eval                  # accuracy eval (rules parser); add -- --openai to include OpenAI understanding
 ```
 
 To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm start` and `docker compose` pick it up.
+
+**For a public link:** set `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT` and `DAILY_LLM_LIMIT` (see `.env.example`). When a cap is reached, that feature falls back exactly as with no key (browser speech or typing, browser voice, rules parser) until the next day. Cached voice clips don't count. Today's usage is shown in Settings and `/api/health`.
 
 ## Try it without a microphone
 
@@ -144,6 +147,29 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
 - **Timer and latency:**
   - The Rx timer runs from opening the patient to approval.
   - "heard in 1.2 s" shows the time from when the doctor stops speaking to the start of the readback, and is logged on the server.
+
+## Accuracy eval
+
+`npm run eval` runs 60 sentences ([eval/cases.json](eval/cases.json)) covering:
+- Marathi in Roman and Devanagari, Hindi / Hinglish, and English;
+- self-corrections, brands, syrups, removals;
+- lines with no medicine;
+- unclear names that must be asked, not guessed.
+
+It prints the per-language accuracy and **wrong drugs saved**: medicines that ended up in the draft without being meant and without a confirmation flag. That number must be 0, and the command fails otherwise. `npm run eval -- --openai` also scores OpenAI understanding with your key. Full results: [eval/RESULTS.md](eval/RESULTS.md).
+
+| Engine | Marathi | Hindi / Hinglish | English | All (exact) | Wrong drugs saved |
+|---|---|---|---|---|---|
+| Rules parser (no key) | 20/20 | 22/22 | 18/18 | 100% | **0** |
+| OpenAI understanding (+ rules fallback) | 20/20 | 22/22 | 18/18 | 100% | **0** |
+
+*Honest caveats:*
+- I wrote these sentences while building the parser, so the eval is a **regression set, not an independent benchmark**. Sentences from real doctors would score lower; please add yours to `eval/cases.json`.
+- Building the eval exposed three bugs, all now fixed:
+  - "Remove the paracetamol" didn't remove it.
+  - "Losix 40" was silently matched to Furosemide; Latin-script near-misses now need ≥ 0.9 similarity or they're asked.
+  - GPT once substituted "Furosemide" for "Losix" on its own; every medicine GPT returns must now be anchored in the words actually said.
+- The OpenAI run is not deterministic; earlier runs scored 98%.
 
 ## Safety rules (plain code in `server/safety.js`, never the LLM)
 

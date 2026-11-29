@@ -75,3 +75,4 @@ Red items block **confirmation** until removed or overridden with a reason. Noth
 - **No sound?** If your browser blocks autoplay, the patient view shows a big **▶ Play explanation** button. Tap it.
 - **Patient voice:** with `OPENAI_API_KEY` set, explanations use an OpenAI voice (labelled AI-generated). Without a key, the browser's voice is used; with no Marathi voice, a Hindi voice reads the Devanagari text and the screen says so.
 - **Demos only:** the pharmacy order and WhatsApp sending are demos. Nothing goes to a real pharmacy, and WhatsApp opens with the message ready for a person to send.
+- **Accuracy:** `npm run eval` scores 60 sentences in Marathi, Hindi / Hinglish and English, and prints "wrong drugs saved" (must be 0). See [eval/RESULTS.md](eval/RESULTS.md).

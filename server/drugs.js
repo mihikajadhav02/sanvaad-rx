@@ -215,7 +215,11 @@ export function findDrugMentions(clause, { fuzzy = true } = {}) {
       const second = ranked[1];
       const close = second && second.score >= 0.72 && best.score - second.score < 0.1;
       used.add(i);
-      const ambiguous = close ? [best.drug.generic, second.drug.generic] : best.score < 0.8 ? [best.drug.generic] : null;
+      // Never guess: a Latin-script near-miss ("Losix" ~ Lasix) must be confirmed unless it is a very
+      // close spelling variant (>= 0.9). Devanagari names are matched through transliteration, where an
+      // identical consonant skeleton (0.86) is strong evidence.
+      const minSure = DEVANAGARI.test(t.w) ? 0.8 : 0.9;
+      const ambiguous = close ? [best.drug.generic, second.drug.generic] : best.score < minSure ? [best.drug.generic] : null;
       mentions.push({
         start: t.start, end: t.end, text: t.w, drug: best.drug,
         kind: best.entry.kind, brand: best.entry.kind === 'brand' ? best.entry.brand : null,

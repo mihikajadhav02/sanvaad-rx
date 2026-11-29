@@ -47,6 +47,7 @@ Rules:
 - Return ONLY medicines this line adds or changes, with their final values. For a change, set ref_id to the existing id and copy unchanged fields from current_medicines. Removals ("hatao", "kadha", "remove", "band karo", "nako") go in removed_ids.
 - A correction with no medicine named ("nahi, do baar", "650 nahi 500") applies to focus_id, or to the medicine whose value matches.
 - Never invent anything. If strength, frequency, duration or food was not said (and is not in current_medicines for a change), use null.
+- A number right after a medicine or brand name is its strength: "Domstal 10" = Domperidone 10 mg, "Dolo 650" = Paracetamol 650 mg (brand "Dolo 650").
 - frequency: teen baar / teen vela / thrice / TDS = "1-1-1"; do baar / don vela / BD / subah-shaam / twice = "1-0-1"; ek baar / roz ek / OD / once / subah = "1-0-0"; dopahar = "0-1-0"; raat ko / ratri / at night / HS = "0-0-1"; char baar / QID = "1-1-1-1"; zarurat pe / SOS = "SOS"; hafte mein ek baar / weekly = "Weekly". Explicit patterns like 1-0-1 stay as said.
 - duration_days: din/divas/days as days; hafta/aathavda/week x7; mahina/month x30.
 - food: khaane ke baad / jevnanantar / after food = "After"; khaane se pehle / jevnapurvi / khaali pet / empty stomach = "Before".

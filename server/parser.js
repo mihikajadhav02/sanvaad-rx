@@ -66,7 +66,7 @@ const reDays = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(DAY_UNITS)})(?:pasun|s
 const reWeeks = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(WEEK_UNITS)})${RB}`, 'iu');
 const reMonths = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(MONTH_UNITS)})${RB}`, 'iu');
 
-const REMOVE_CUES = ['nahi chahiye', 'nahin chahiye', 'नहीं चाहिए', 'hatao', 'hata do', 'hatado', 'hata dijiye', 'hatayein', 'hatava', 'hatwa', 'hatva', 'kadha', 'kadhun taka', 'kadhun tak',
+const REMOVE_CUES = ['remove the', 'stop the', 'discontinue', 'nahi chahiye', 'nahin chahiye', 'नहीं चाहिए', 'hatao', 'hata do', 'hatado', 'hata dijiye', 'hatayein', 'hatava', 'hatwa', 'hatva', 'kadha', 'kadhun taka', 'kadhun tak',
   'band karo', 'band kara', 'band kar do', 'remove', 'delete', 'cancel', 'nako', 'mat do', 'mat dena', 'nikalo', 'nikal do', 'stop',
   'हटाओ', 'हटा दो', 'काढा', 'काढून टाका', 'बंद करो', 'बंद करा', 'नको', 'निकालो'];
 
@@ -830,9 +830,16 @@ export function parseDoctor(text, ctx = {}) {
         const prefix = clause.slice(0, mentions[0].start);
         const prefixVitals = parseVitals(prefix);
         if (prefixVitals) actions.push({ type: 'vitals', vitals: prefixVitals.vitals });
+        // "Remove the paracetamol", "stop Ibuprofen", "band karo Paracetamol": the cue comes first.
+        const prefixRemove = hasPhrase(prefix, REMOVE_CUES);
         mentions.forEach((mention, i) => {
           const end = i + 1 < mentions.length ? mentions[i + 1].start : clause.length;
           const segment = clause.slice(mention.start, end);
+          if (i === 0 && prefixRemove) {
+            actions.push({ type: 'remove_med', generic: mention.drug.generic, spoken: mention.text, ambiguous: mention.ambiguous });
+            lastMed = null;
+            return;
+          }
           const a = buildMedicine(mention, segment);
           actions.push(a);
           lastMed = a.type === 'add_med' ? a : null;

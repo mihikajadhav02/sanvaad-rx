@@ -15,6 +15,7 @@ import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
+import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
@@ -34,6 +35,7 @@ const MAX_LATENCY = 500;
 export function visitsRouter(store) {
   const r = express.Router();
   setCustomVocabulary(store.db.vocabulary || []);
+  initUsage(store);
   const db = () => store.db;
   const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
 
@@ -810,7 +812,12 @@ export function visitsRouter(store) {
     if (!Buffer.isBuffer(audio) || audio.length < 800) return res.status(400).json({ error: 'empty audio' });
     const speaker = req.query.speaker === 'patient' ? 'patient' : 'doctor';
     const lang = ['mr', 'hi', 'en'].includes(req.query.lang) ? req.query.lang : 'hi';
+    if (!allow('stt')) {
+      const e = new DailyLimitError('stt');
+      return res.status(429).json({ error: e.message, code: e.code, source: 'limit' });
+    }
     try {
+      count('stt');
       const out = await transcribe(audio, { mimeType: req.headers['content-type'] || 'audio/webm', speaker, lang });
       console.log(`[stt] ${out.ms} ms model=${out.model} (${out.attempt}) bytes=${audio.length} speaker=${speaker}`);
       res.json(out);
