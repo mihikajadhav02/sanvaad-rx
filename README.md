@@ -47,7 +47,14 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - **Browser speech** (Chrome/Edge, no key).
   - **Typing or Wispr Flow** everywhere.
   - Hold the mic (or Space) for push-to-talk.
-- **Understanding:** a rule-based parser for Roman and Devanagari Hinglish/Marathi/English:
+- **Understanding with OpenAI** (with a key): each doctor line that mentions medicines goes to GPT (`gpt-6-luna`, reasoning `none`, strict JSON schema) together with the current draft. GPT returns only the medicines that line adds, changes or removes, with corrections applied and the last value winning: "Paracetamol, 650? नहीं, actually 500." gives PARACETAMOL 500 mg.
+  - The result is validated: names must match the drug list (otherwise flagged to confirm), any number must actually have been said (an invented strength or duration becomes "please confirm"), and a brand is kept only if it was spoken.
+  - The same safety rules then run on the result.
+  - Vitals, tests, templates, documents and commands always use the rules parser.
+  - Falls back to the rules parser if there's no key, the call fails, or it takes over 4 s.
+  - The header chip shows "Understanding: OpenAI". The "heard in" breakdown shows which engine understood each line and how long the model took.
+  - A warm-up call at start-up avoids the slow first request.
+- **Understanding by rules** (always on; the no-key path and the fallback): a rule-based parser for Roman and Devanagari Hinglish/Marathi/English:
   - spoken numbers ("saade chhe sau", "पाचशे");
   - frequencies ("teen vela", "subah-shaam", "रात्री");
   - durations, food timing, vitals and tests;
@@ -147,7 +154,10 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 - **Demo integrations only:**
   - The pharmacy order and WhatsApp sending are demos: nothing is transmitted to a pharmacy, and WhatsApp opens with the message ready for a person to send.
   - Real WhatsApp Business API sending is out of scope.
-- **No OpenAI language model yet.** Understanding is rule-based. The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
+- **Latency with OpenAI understanding:**
+  - Measured: about 0.9 s transcription + about 1.4 s understanding (median model time 1.36 s, 90th percentile about 2 s).
+  - So "heard in" is about **2.5–3 s** with a key, over the 2 s target. The rules parser alone takes about 0.02 s.
+  - The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
 - **Voices:**
   - Without a key, quality depends on the browser's installed voices, and many systems have no Marathi voice.
   - With a key, `gpt-4o-mini-tts` is used. OpenAI has announced it will shut down on 6 Jan 2027; the suggested replacement uses its Realtime API instead.
@@ -167,7 +177,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
    - Real sending through the **WhatsApp Business API**: approved message templates, the PDF and voice note as media, delivery and read receipts, and patient opt-in and opt-out. Out of scope for this prototype.
    - Move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
 2. **Pharmacy:** real integrations (Jan Aushadhi and local chemists) with stock checks, patient-side payment, and a delivery status sent back to the patient.
-3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
+3. **Faster understanding:** use the rules result at once for clean lines, and send only lines with corrections or unclear names to GPT; or stream the model output. Either would bring "heard in" back under 2 s.
 4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
 
 ## Project layout
@@ -184,7 +194,8 @@ server/            Express API
   pdf.js           A4 prescription PDF (pdfkit)
   lang.js          patient-facing templates (mr / hi / en), consent, teach-back
   questions.js     patient questions answered from the prescription; WhatsApp message
-  providers/       OpenAI speech-to-text and text-to-speech (cached)
+  understanding.js OpenAI understanding for medicines: validation, fallback to rules
+  providers/       OpenAI speech-to-text, understanding (Responses API) and text-to-speech (cached)
 public/            browser app (plain ES modules, no build step)
 demo-data/         seed.json (doctor, 6 patients, templates, pharmacies), DEMO_PATIENTS.md
 test/              node:test suites (parser, safety, corrections, seed scenarios, visits, VAD)

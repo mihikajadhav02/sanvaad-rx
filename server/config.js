@@ -25,7 +25,10 @@ export const config = {
   models: {
     // gpt-transcribe: current recommended STT model (gpt-4o-transcribe / whisper-1 shut down 26 Feb 2027).
     stt: env('OPENAI_STT_MODEL', 'gpt-transcribe'),
-    llm: env('OPENAI_LLM_MODEL', 'gpt-4o-mini'),
+    // Understanding: gpt-6-luna is OpenAI's most efficient model for focused tasks; reasoning "none" for latency.
+    // (gpt-4o-mini / gpt-4.1-mini shut down 14 Jan 2027; gpt-5-mini / nano 11 Dec 2026.)
+    llm: env('OPENAI_LLM_MODEL', 'gpt-6-luna'),
+    llmReasoning: env('OPENAI_LLM_REASONING', 'none'),
     tts: env('OPENAI_TTS_MODEL', 'gpt-4o-mini-tts'), // /v1/audio/speech; shuts down 6 Jan 2027
     ttsVoice: env('OPENAI_TTS_VOICE', 'marin'), // OpenAI recommends marin or cedar
   },
@@ -48,7 +51,7 @@ export function hasOpenAIKey() {
 // Which OpenAI paths exist in the code. A provider shows as "openai" only when the key is set
 // AND the path is implemented, so the status chip never claims more than is actually running.
 // Phase 5 flips these to true as each provider lands.
-export const OPENAI_IMPLEMENTED = { voice: true, understanding: false, tts: true };
+export const OPENAI_IMPLEMENTED = { voice: true, understanding: true, tts: true };
 
 /** Provider status for /api/health and the header chip. No secret values. */
 export function providerStatus() {

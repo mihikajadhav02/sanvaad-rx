@@ -115,3 +115,19 @@ test('negation spelling variants seen in real transcripts', () => {
     assert.equal(say(`Paracetamol 650 ${neg} 500 teen baar paanch din`).draft.medicines[0].strength, '500 mg', neg);
   }
 });
+
+test('Phase 5: real transcripts with "?", "actually", "no", repeated "nahi"', () => {
+  const a = say('Paracetamol, 650? नहीं, actually 500.');
+  assert.deepEqual(a.draft.medicines.map((m) => [m.generic, m.strength]), [['Paracetamol', '500 mg']]);
+  assert.match(a.readback, /Paracetamol 500/);
+  assert.doesNotMatch(a.readback, /650/);
+  const b = say('Paracetamol 650... no, 500, three times a day, five days');
+  assert.deepEqual(pick(b.draft.medicines[0]), ['Paracetamol', '500 mg', '1-1-1', 5, null]);
+  const c = say('Amoxicillin, nahi nahi, Azithromycin 500 roz ek baar teen din');
+  assert.deepEqual(c.draft.medicines.map(pick), [['Azithromycin', '500 mg', '1-0-0', 3, null]]);
+  for (const w of ['I mean', 'sorry', 'nahi nahi', 'no no', 'नाही', 'actually']) {
+    assert.equal(say(`Paracetamol 650 ${w} 500 teen baar paanch din`).draft.medicines[0].strength, '500 mg', w);
+  }
+  // A real question mark that is not a correction keeps working as before.
+  assert.equal(say('Paracetamol 650 teen baar paanch din. Fever kab se?').draft.medicines[0].strength, '650 mg');
+});

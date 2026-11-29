@@ -628,8 +628,9 @@ function meaningful(s) {
 // ---------- self-corrections ("650 nahi, 500", "teen baar... nahi, do baar", "Amoxicillin... nahi, Azithromycin") ----------
 // Spellings vary between transcripts ("nahiin", "nahee", "nhi", "नहिं"): keep this list generous.
 export const NEG_WORDS = ['nahi', 'nahin', 'nahiin', 'nahii', 'nahee', 'nahim', 'nai', 'nhi', 'nahi ji', 'naahi', 'naahin', 'नहीं', 'नही', 'नहिं', 'नहि', 'नई', 'नाही', 'नाहीं',
-  'no', 'not', 'sorry', 'matlab', 'i mean', 'मतलब', 'correction', 'galat', 'गलत', 'chuk', 'चूक'];
-const NEG = `(?:${alt(NEG_WORDS)})${RB}`;
+  'no', 'not', 'actually', 'sorry', 'matlab', 'i mean', 'मतलब', 'correction', 'galat', 'गलत', 'chuk', 'चूक'];
+const NEG1 = `(?:${alt(NEG_WORDS)})${RB}`;
+const NEG = `${NEG1}(?:[\\s,;:.…-]*${NEG1})*`;
 const SEP = '[\\s,;:.…-]*';
 const TIME_UNITS = [...COUNT_UNITS, ...DAY_UNITS, ...WEEK_UNITS, ...MONTH_UNITS];
 const DOSE_UNITS = ['mg', 'ml', 'mcg', 'iu', 'k', 'एमजी', 'एमएल'];
@@ -692,7 +693,8 @@ export function selfCorrect(sentence) {
  */
 export function parseDoctor(text, ctx = {}) {
   const actions = [];
-  const softened = String(text ?? '').replace(/\.{2,}|…/g, ', ').replace(/\s+[-–—]+\s+/g, ', ');
+  const reNegAfterQ = new RegExp(`[?？]+(?=[\\s,]*${NEG1})`, 'giu');
+  const softened = String(text ?? '').replace(/\.{2,}|…/g, ', ').replace(/\s+[-–—]+\s+/g, ', ').replace(reNegAfterQ, ', ');
   for (const sentenceRaw of splitSentences(softened)) {
     const np = parseNewPatient(sentenceRaw);
     if (np) {
@@ -820,7 +822,8 @@ export function parseDoctor(text, ctx = {}) {
       }
 
       // Bare dosing: belongs to the medicine just named in this sentence, else to the focused one.
-      const d = parseDosing(clause);
+      // A bare number right after a medicine that has no strength yet is its strength ("Paracetamol, 500").
+      const d = parseDosing(clause, lastMed && lastMed.med.strengthValue == null ? getDrug(lastMed.med.generic) : null);
       const changes = dosingChanges(d);
       const onlyTimeWords = !/\d/.test(clause) && !d.food && changes.frequency && hasPhrase(clause, ADVICE_CUES);
       if (lastRepeat && lastRepeat.durationDays == null && changes.durationDays && Object.keys(changes).length === 1) {

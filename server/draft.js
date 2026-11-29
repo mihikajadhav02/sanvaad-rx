@@ -160,6 +160,22 @@ export function applyActions(draftIn, actions, ctx = {}) {
         }
         break;
       }
+      case 'set_med': {
+        // OpenAI understanding: final values for an existing medicine (validated by the caller).
+        const med = draft.medicines.find((m) => m.id === a.medId);
+        if (!med) {
+          changes.push({ kind: 'no_target', change: a });
+          break;
+        }
+        const fields = mergeMed(med, a.med);
+        if (a.med.generic && a.med.generic !== med.generic) {
+          med.generic = a.med.generic;
+          fields.push('generic');
+        }
+        draft.focusMedId = med.id;
+        changes.push({ kind: 'updated', medId: med.id, generic: med.generic, fields });
+        break;
+      }
       case 'set_value': {
         // "nahi, 500" right after a medicine: new strength (or ml dose for a syrup) of the focused medicine.
         const med = focusMed(draft);
@@ -181,7 +197,7 @@ export function applyActions(draftIn, actions, ctx = {}) {
         break;
       }
       case 'remove_med': {
-        const med = a.target === 'focus' ? focusMed(draft) : findMed(draft, a.generic);
+        const med = a.medId ? draft.medicines.find((m) => m.id === a.medId) : a.target === 'focus' ? focusMed(draft) : findMed(draft, a.generic);
         if (!med) {
           // "Amoxicillin... nahi, Azithromycin" while dictating: nothing to remove, nothing to report.
           if (!a.soft) changes.push({ kind: 'not_found', generic: a.generic });

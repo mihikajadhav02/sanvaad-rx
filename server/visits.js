@@ -12,6 +12,7 @@ import { pdfFilename } from './pdf.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay } from './parser.js';
+import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
@@ -103,7 +104,7 @@ export function visitsRouter(store) {
   });
 
   // One utterance from the doctor or the patient (spoken or typed).
-  r.post('/visits/:id/utterance', (req, res) => {
+  r.post('/visits/:id/utterance', async (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
     const t0 = performance.now();
@@ -140,7 +141,12 @@ export function visitsRouter(store) {
     } else {
       const before = checkSafety(s.draft, p);
       const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
-      const result = applyActions(draftIn, parseDoctor(line.text, ctxFor(p)), { ...ctxFor(p), mode: mode === 'edit' ? 'edit' : 'dictation' });
+      // OpenAI understanding for medicines when the key is set (validated), rules otherwise / as fallback.
+      const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
+      extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, dropped: u.dropped, model: u.model || null };
+      line.understanding = u.understanding;
+      if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (fallback: ${u.fallback})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
+      const result = applyActions(draftIn, u.actions, { ...ctxFor(p), mode: mode === 'edit' ? 'edit' : 'dictation' });
       changes = result.changes;
       commands = result.commands;
       if (changes.length) {
@@ -570,13 +576,13 @@ export function visitsRouter(store) {
   r.post('/metrics/latency', (req, res) => {
     const b = req.body || {};
     const n = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : null);
-    const entry = { at: new Date().toISOString(), totalMs: n(b.totalMs), sttMs: n(b.sttMs), uploadMs: n(b.uploadMs), parseMs: n(b.parseMs), ttsStartMs: n(b.ttsStartMs), endpointMs: n(b.endpointMs), engine: String(b.engine || '').slice(0, 20), kind: String(b.kind || '').slice(0, 20) };
+    const entry = { at: new Date().toISOString(), totalMs: n(b.totalMs), sttMs: n(b.sttMs), uploadMs: n(b.uploadMs), parseMs: n(b.parseMs), llmMs: n(b.llmMs), ttsStartMs: n(b.ttsStartMs), endpointMs: n(b.endpointMs), engine: String(b.engine || '').slice(0, 20), kind: String(b.kind || '').slice(0, 20), understanding: b.understanding === 'openai' ? 'openai' : 'rules' };
     if (entry.totalMs == null) return res.status(400).json({ error: 'totalMs required' });
     const m = db().metrics.latency;
     m.push(entry);
     if (m.length > MAX_LATENCY) m.splice(0, m.length - MAX_LATENCY);
     store.save();
-    console.log(`[latency] ${entry.totalMs} ms total (endpoint ${entry.endpointMs ?? '-'} · stt ${entry.sttMs ?? '-'} · parse ${entry.parseMs ?? '-'} · tts start ${entry.ttsStartMs ?? '-'}) engine=${entry.engine} ${entry.kind}`);
+    console.log(`[latency] ${entry.totalMs} ms total (endpoint ${entry.endpointMs ?? '-'} · stt ${entry.sttMs ?? '-'} · understanding ${entry.parseMs ?? '-'} ${entry.understanding}${entry.llmMs != null ? ` [model ${entry.llmMs}]` : ''} · tts start ${entry.ttsStartMs ?? '-'}) engine=${entry.engine} ${entry.kind}`);
     res.json({ ok: true });
   });
 

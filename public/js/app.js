@@ -227,15 +227,23 @@ async function handleText(text, speaker, timing, source) {
     showError(err);
     return { spoken: Promise.resolve() };
   }
-  if (timing) timing.parseMs = performance.now() - p0;
+  if (timing) {
+    timing.parseMs = performance.now() - p0;
+    timing.understanding = r.understanding || null;
+  }
   applyVisit(r.visit);
   const touched = [...r.changes].reverse().find((c) => c.medId && (c.kind === 'added' || c.kind === 'updated'));
   if (touched) state.focusMedId = touched.medId;
   renderTranscript();
   renderDraftView();
   const line = $('#last-change');
-  line.textContent = describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.';
+  const u = r.understanding;
+  const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
+    ? u.engine === 'openai' ? ` · understood by OpenAI (${(u.ms / 1000).toFixed(1)} s)` : ` · rules parser (${u.fallback})`
+    : '';
+  line.textContent = (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
   line.hidden = false;
+  if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
 
   // What to say back, in order: readback of this line, then command results.
   const sayParts = [];
@@ -349,16 +357,18 @@ function recordLatency(timing, readyAt, kind, ttsStartMs = null) {
     sttMs: timing.sttMs ?? null,
     queueMs: timing.queueMs ?? null,
     parseMs: timing.parseMs ?? null,
+    llmMs: timing.understanding?.engine === 'openai' ? timing.understanding.ms : null,
     ttsStartMs,
   };
+  const uEngine = timing.understanding ? (timing.understanding.engine === 'openai' ? 'OpenAI' : `rules${timing.understanding.fallback && timing.understanding.fallback !== 'key not set' ? `: ${timing.understanding.fallback}` : ''}`) : 'rules';
   const el = $('#latency');
   el.hidden = false;
   el.textContent = `${kind === 'readback' ? 'heard' : 'noted'} in ${(total / 1000).toFixed(1)} s`;
   el.classList.toggle('slow', total > 2000);
   const f = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(2)} s`);
-  el.title = `${timing.engine === 'openai' ? 'OpenAI' : 'Browser'} speech · pause detection ${f(parts.endpointMs)} · ${timing.engine === 'openai' ? 'upload + transcription' : 'recognition'} ${f(parts.sttMs)} · ${parts.queueMs > 50 ? `waited for previous line ${f(parts.queueMs)} · ` : ''}understanding ${f(parts.parseMs)} · voice start ${f(parts.ttsStartMs)}`;
+  el.title = `${timing.engine === 'openai' ? 'OpenAI' : 'Browser'} speech · pause detection ${f(parts.endpointMs)} · ${timing.engine === 'openai' ? 'upload + transcription' : 'recognition'} ${f(parts.sttMs)} · ${parts.queueMs > 50 ? `waited for previous line ${f(parts.queueMs)} · ` : ''}understanding ${f(parts.parseMs)} (${uEngine}${parts.llmMs != null ? `, model ${f(parts.llmMs)}` : ''}) · voice start ${f(parts.ttsStartMs)}`;
   console.info(`[latency] ${Math.round(total)} ms ${kind}`, Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v == null ? null : Math.round(v)])));
-  api.latency({ totalMs: total, ...parts, engine: timing.engine, kind }).catch(() => {});
+  api.latency({ totalMs: total, ...parts, engine: timing.engine, kind, understanding: timing.understanding?.engine || 'rules' }).catch(() => {});
 }
 
 /** Full readback: one medicine at a time, with a short listening gap after each for corrections. */
@@ -719,8 +729,8 @@ async function openSettings() {
     const m = await api.metrics();
     $('#latency-stats').innerHTML = m.count
       ? `Median <strong>${(m.medianMs / 1000).toFixed(2)} s</strong> · 90th percentile ${(m.p90Ms / 1000).toFixed(2)} s · ${m.under2s}% under 2 s (${m.count} measured)
-         <div class="log-wrap" style="max-height:140px;margin-top:0.4rem"><table class="log"><thead><tr><th>Time</th><th>Total</th><th>Engine</th><th>Pause</th><th>STT</th><th>Parse</th><th>Voice</th></tr></thead><tbody>
-         ${m.recent.map((x) => `<tr><td>${esc(fmtTime(x.at))}</td><td>${(x.totalMs / 1000).toFixed(2)} s</td><td>${esc(x.engine)}</td><td>${x.endpointMs ?? '–'}</td><td>${x.sttMs ?? '–'}</td><td>${x.parseMs ?? '–'}</td><td>${x.ttsStartMs ?? '–'}</td></tr>`).join('')}
+         <div class="log-wrap" style="max-height:140px;margin-top:0.4rem"><table class="log"><thead><tr><th>Time</th><th>Total</th><th>Engine</th><th>Pause</th><th>STT</th><th>Understanding</th><th>Voice</th></tr></thead><tbody>
+         ${m.recent.map((x) => `<tr><td>${esc(fmtTime(x.at))}</td><td>${(x.totalMs / 1000).toFixed(2)} s</td><td>${esc(x.engine)}</td><td>${x.endpointMs ?? '–'}</td><td>${x.sttMs ?? '–'}</td><td>${x.parseMs ?? '–'} ${esc(x.understanding === 'openai' ? '(OpenAI)' : '(rules)')}</td><td>${x.ttsStartMs ?? '–'}</td></tr>`).join('')}
          </tbody></table></div>`
       : 'No measurements yet. Speak a medicine line to measure.';
     const log = await api.accessLog();

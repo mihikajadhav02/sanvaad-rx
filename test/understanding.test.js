@@ -1,0 +1,92 @@
+// OpenAI understanding: validation of GPT output and the fallbacks. No network: the extractor is mocked.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { llmToActions, understandDoctorLine, numbersSaid, wantsLLM } from '../server/understanding.js';
+import { emptyDraft, applyActions } from '../server/draft.js';
+import { parseDoctor } from '../server/parser.js';
+import { checkSafety } from '../server/safety.js';
+
+process.env.SANVAAD_SKIP_DOTENV = '1';
+const patient = { name: 'Ramesh Patil', age: 58, allergies: [{ name: 'Penicillin' }], currentMeds: [] };
+const ctx = { patient, templates: [], today: '2026-11-29' };
+const med = (o) => ({ ref_id: null, name: 'Paracetamol', brand: null, form: null, strength_value: null, strength_unit: null, per_ml: null, dose_ml: null, dose_count: null, frequency: null, duration_days: null, food: null, ...o });
+const apply = (draft, actions, mode = 'dictation') => applyActions(draft, actions, { ...ctx, mode }).draft;
+const pick = (m) => [m.generic, m.strength, m.frequency, m.durationDays, m.food];
+
+test('numbers said, in digits and words', () => {
+  assert.deepEqual([...numbersSaid('Paracetamol, 650? नहीं, actually 500, teen baar, paanch din')].sort((a, b) => a - b), [3, 5, 500, 650]);
+});
+
+test('GPT output becomes the same draft the rules would build (last value wins)', () => {
+  const { actions } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ strength_value: 500, strength_unit: 'mg', frequency: '1-1-1', duration_days: 5 })] }, emptyDraft(patient), 'Paracetamol 650... no, 500, three times a day, five days');
+  assert.deepEqual(pick(apply(emptyDraft(patient), actions).medicines[0]), ['Paracetamol', '500 mg', '1-1-1', 5, null]);
+});
+
+test('invented numbers are refused (become "please confirm"), never used', () => {
+  const { actions, dropped } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ strength_value: 1000, strength_unit: 'mg', frequency: '1-0-1', duration_days: 7 })] }, emptyDraft(patient), 'Paracetamol do baar');
+  const d = apply(emptyDraft(patient), actions);
+  assert.equal(d.medicines[0].strength, null);
+  assert.equal(d.medicines[0].durationDays, null);
+  assert.equal(dropped.length, 2);
+  assert.ok(checkSafety(d, patient).some((f) => f.code === 'missing'));
+});
+
+test('weeks and months are accepted from what was said; brands only if said', () => {
+  const { actions } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Pantoprazole', brand: 'Pan 40', strength_value: 40, strength_unit: 'mg', frequency: '1-0-0', duration_days: 14, food: 'Before' })] }, emptyDraft(patient), 'Pantoprazole 40 subah khaali pet do hafte');
+  const m = apply(emptyDraft(patient), actions).medicines[0];
+  assert.deepEqual(pick(m), ['Pantoprazole', '40 mg', '1-0-0', 14, 'Before']);
+  assert.equal(m.brand, null); // "Pan" was not said
+});
+
+test('removal by id and changes to an existing medicine; the same safety rules run on the result', () => {
+  const start = apply(emptyDraft(patient), parseDoctor('Amoxicillin 500 teen baar paanch din. Paracetamol 650 teen baar paanch din'));
+  assert.ok(checkSafety(start, patient).some((f) => f.code === 'allergy'));
+  const [amox, para] = start.medicines;
+  const { actions } = llmToActions({ mentions_medicines: true, removed_ids: [amox.id], medicines: [med({ ref_id: para.id, strength_value: 650, strength_unit: 'mg', frequency: '1-0-1', duration_days: 5 }), med({ name: 'Azithromycin', strength_value: 500, strength_unit: 'mg', frequency: '1-0-0', duration_days: 3 })] }, start, 'Amoxicillin hatao. Paracetamol do baar. Azithromycin 500 roz ek baar teen din');
+  const d = apply(start, actions, 'edit');
+  // The replacement takes the removed medicine's place (row 1).
+  assert.deepEqual(d.medicines.map(pick), [['Azithromycin', '500 mg', '1-0-0', 3, null], ['Paracetamol', '650 mg', '1-0-1', 5, null]]);
+  assert.equal(checkSafety(d, patient).filter((f) => f.severity === 'red').length, 0);
+  // And if GPT suggests a penicillin, the allergy rule still fires.
+  const bad = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Augmentin', strength_value: 625, strength_unit: 'mg', frequency: '1-0-1', duration_days: 5 })] }, emptyDraft(patient), 'Augmentin 625 do baar paanch din');
+  assert.ok(checkSafety(apply(emptyDraft(patient), bad.actions), patient).some((f) => f.code === 'allergy'));
+});
+
+test('unknown medicine names are not guessed: they are flagged to confirm', () => {
+  const { actions } = llmToActions({ mentions_medicines: true, removed_ids: [], medicines: [med({ name: 'Zorbacillin', strength_value: 500, strength_unit: 'mg' })] }, emptyDraft(patient), 'Zorbacillin 500');
+  const d = apply(emptyDraft(patient), actions);
+  assert.ok(checkSafety(d, patient).some((f) => f.code === 'ambiguous' && f.blocking));
+});
+
+test('fallbacks: no key, GPT error, slow GPT, and lines without medicines', async () => {
+  const draft = emptyDraft(patient);
+  const line = 'Paracetamol, 650? नहीं, actually 500.';
+  delete process.env.OPENAI_API_KEY;
+  let u = await understandDoctorLine(line, draft, ctx);
+  assert.equal(u.understanding, 'rules');
+  assert.equal(u.fallback, 'key not set');
+  assert.equal(apply(draft, u.actions).medicines[0].strength, '500 mg'); // the rules parser handles it too
+
+  process.env.OPENAI_API_KEY = 'sk-test-mocked-not-a-real-key-000000000000';
+  try {
+    u = await understandDoctorLine(line, draft, ctx, { extract: async () => { throw new Error('OpenAI 429 rate_limit_exceeded'); } });
+    assert.equal(u.understanding, 'rules');
+    assert.match(u.fallback, /429/);
+    assert.equal(apply(draft, u.actions).medicines[0].strength, '500 mg');
+
+    u = await understandDoctorLine(line, draft, ctx, { timeoutMs: 50, extract: ({ timeoutMs }) => new Promise((_, rej) => setTimeout(() => rej(new Error(`OpenAI took over ${timeoutMs / 1000} s`)), timeoutMs)) });
+    assert.match(u.fallback, /took over/);
+
+    u = await understandDoctorLine(line, draft, ctx, { extract: async () => ({ data: { mentions_medicines: true, removed_ids: [], medicines: [med({ strength_value: 500, strength_unit: 'mg' })] }, ms: 900, model: 'mock' }) });
+    assert.equal(u.understanding, 'openai');
+    assert.equal(apply(draft, u.actions).medicines[0].strength, '500 mg');
+
+    let called = false;
+    u = await understandDoctorLine('BP 132/84, temperature 100.4', draft, ctx, { extract: async () => { called = true; return {}; } });
+    assert.equal(called, false);
+    assert.equal(u.understanding, 'rules');
+    assert.ok(!wantsLLM('Acidity wala template lagao', parseDoctor('Acidity wala template lagao', { templates: [{ id: 'acidity', name: 'Acidity', trigger: ['acidity template'] }] })));
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
+});

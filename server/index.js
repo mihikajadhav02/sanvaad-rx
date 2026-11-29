@@ -207,6 +207,14 @@ if (isMain) {
       `Providers: voice=${s.providers.voice} understanding=${s.providers.understanding} tts=${s.providers.tts} (OPENAI_API_KEY ${s.keys.OPENAI_API_KEY})`,
     );
   });
+  // Warm up OpenAI understanding: the first request with a new JSON schema is slow (over 4 s here),
+  // so pay that once at start-up instead of on the doctor's first line.
+  if (providerStatus().providers.understanding === 'openai') {
+    import('./providers/openai-llm.js').then(({ extractMedicines }) =>
+      extractMedicines({ transcript: 'Paracetamol 650 teen baar paanch din', draft: { medicines: [], focusMedId: null }, timeoutMs: 15000 })
+        .then((r) => console.log(`Understanding warm-up done (${r.ms} ms, ${r.model}).`))
+        .catch((e) => console.warn(`Understanding warm-up failed: ${e.message} (the rules parser will be used until OpenAI answers).`)));
+  }
   server.on('error', (err) => {
     if (err.code === 'EADDRINUSE') {
       console.error(`Port ${config.port} is already in use (another Sanvaad Rx or app is running). Stop it, or start with PORT=<other port> npm start.`);
