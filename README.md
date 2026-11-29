@@ -281,20 +281,32 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 ## Project layout
 
 ```
-server/            Express API
+server/            Express API (index.js: routes, print / PDF, error pages, start-up checks)
+  config.js        settings from the environment (keys, models, PORT, DATA_DIR, PUBLIC_URL)
   parser.js        Hinglish / Marathi / Devanagari parser, self-corrections
-  drugs.js         drug list, brands, fuzzy matching
-  safety.js        safety rules
-  draft.js         applying parsed actions and voice edits to a draft
-  visits.js        visit sessions, consent, readback, approval, speech-to-text
+  drugs.js         drug list, brands, fuzzy matching, the doctor's own vocabulary
+  safety.js        safety rules (allergy, child dose, elderly, interactions, pregnancy, ...)
+  draft.js         applying parsed actions and voice / tap edits to a draft
+  understanding.js OpenAI understanding for medicines: routing, validation, fallback to rules
+  visits.js        visit sessions, consent, readback, confirmation, patient view API, caps
+  readback.js      spoken readback of each line and the full prescription
   record.js        writes an approved visit into the health record
-  print.js         A4 prescription, certificate, referral letter, lab order
-  pdf.js           A4 prescription PDF (pdfkit)
-  lang.js          patient-facing templates (mr / hi / en), consent, teach-back
+  healthcard.js    the six-box health card
+  aftercare.js     refill alerts, reminder schedule, follow-up attendance
+  day.js           "Aaj ka summary"
+  pharmacy.js      pharmacy demo (pincode, choice, order)
   questions.js     patient questions answered from the prescription; WhatsApp message
-  understanding.js OpenAI understanding for medicines: validation, fallback to rules
-  providers/       OpenAI speech-to-text, understanding (Responses API) and text-to-speech (cached)
+  labphoto.js      checks values read from a lab report photo
+  lang.js          patient-facing templates (mr / hi / en), consent, teach-back
+  print.js, pdf.js A4 prescription, certificate, referral letter, lab order; PDF (pdfkit)
+  usage.js         daily caps on paid OpenAI calls
+  store.js         JSON store with atomic writes, access log
+  demo.js, text.js sample-visit scripts; text normalisation and spoken numbers
+  providers/       OpenAI speech-to-text, understanding, text-to-speech (cached) and vision
 public/            browser app (plain ES modules, no build step)
 demo-data/         seed.json (doctor, 6 patients, templates, pharmacies), DEMO_PATIENTS.md
-test/              node:test suites (parser, safety, corrections, seed scenarios, visits, VAD)
+eval/              accuracy eval: cases.json, run.mjs, RESULTS.md
+test/              node:test suites (parser, safety, corrections, seed scenarios, visits, VAD,
+                   understanding, aftercare, lab photo, deployment settings)
+Dockerfile, docker-compose.yml   one image for local Docker and Railway
 ```
