@@ -91,7 +91,8 @@ function page(title, body, { draft = false } = {}) {
   @media print { .toolbar { display: none; } .sheet { padding: 0; } }
 </style></head><body>
 <div class="toolbar"><button type="button" onclick="window.print()">Print</button><span>${draft ? 'Draft preview: approve before handing it over.' : 'A4 · black and white'}</span></div>
-<div class="sheet">${draft ? '<div class="draft"><span>DRAFT · NOT APPROVED</span></div>' : ''}${body}</div></body></html>`;
+<div class="sheet">${draft ? '<div class="draft"><span>DRAFT · NOT APPROVED</span></div>' : ''}${body}</div>
+<script>if (window.self !== window.top) document.querySelector('.toolbar').remove();</script></body></html>`;
 }
 
 /** Prescription for a visit session (draft or approved). */
