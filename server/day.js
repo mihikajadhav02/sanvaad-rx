@@ -61,7 +61,13 @@ export function computeDaySummary(db, today) {
     referrals: docs.filter((d) => d.kind === 'referral').length,
     labOrders: visits.filter((v) => (v.draft.tests || []).length).length,
     teachback: { asked: tb.length, understood: tb.filter((v) => v.teachback.passed).length },
-    questions: { answered: questions.filter((q) => q.answered && q.intent !== 'pharmacy').length, toDoctor: questions.filter((q) => !q.answered).length },
+    questions: {
+      answered: questions.filter((q) => q.answered && q.intent !== 'pharmacy').length,
+      toDoctor: questions.filter((q) => !q.answered).length,
+      answeredByDoctor: questions.filter((q) => q.status === 'doctor').length,
+      // Every question still waiting for the doctor, from any day: the doctor's to-do list.
+      unanswered: Object.values(db.sessions || {}).flatMap((s) => (s.questions || []).filter((q) => q.status === 'pending').map((q) => ({ patient: name(s.patientId), patientId: s.patientId, visitId: s.id, id: q.id, text: q.text, en: q.enAI || q.en || null, at: q.at }))),
+    },
     // `at` is a UTC timestamp: compare its local (clinic) date, or orders placed 00:00–05:30 IST count as yesterday.
     orders: (db.orders || []).filter((o) => o.at && todayISO(new Date(o.at)) === today).length,
     voiceNotes: {
@@ -90,6 +96,8 @@ export function daySummarySpeech(s) {
   if (s.teachback.asked) parts.push(`Teach-back: ${s.teachback.asked} mein se ${s.teachback.understood} ne samjha.`);
   if (s.voiceNotes.patients) parts.push(`${s.voiceNotes.patients} patient ne voice note suna.`);
   if (s.followUps.due) parts.push(`Follow-up: ${s.followUps.due} mein se ${s.followUps.onTime} time pe aaye.`);
+  const open = s.questions?.unanswered || [];
+  if (open.length) parts.push(`${open.length} patient ${open.length === 1 ? 'sawaal' : 'sawaal'} ka jawab baaki hai: ${[...new Set(open.map((x) => x.patient.split(' ')[0]))].join(', ')}.`);
   const overdue = s.due.filter((x) => x.status === 'overdue');
   const soon = s.due.filter((x) => x.status === 'due soon');
   if (overdue.length) parts.push(`Overdue: ${overdue.map((x) => `${x.patient.split(' ')[0]} ka ${x.text.split(/ (ordered|due)/)[0]}`).join(', ')}.`);

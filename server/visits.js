@@ -19,7 +19,8 @@ import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
 import { validateLabValues, LAB_LABEL } from './labphoto.js';
 import { understandDoctorLine } from './understanding.js';
-import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
+import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
+import { translateForDoctor } from './providers/openai-llm.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
@@ -132,6 +133,13 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const { speaker = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
+    // "Jawab: khaane ke baad" / "Answer: yes": the doctor answers the patient's oldest open question.
+    const jawab = speaker === 'doctor' ? /^\s*(?:jawab|jawaab|javab|answer|uttar|उत्तर|जवाब|जबाब)(?:\s+(?:do|dena|de|is|hai))?\s*[:,\-–]?\s*(.+)$/iu.exec(text) : null;
+    const openQ = jawab ? (s.questions || []).find((q) => q.status === 'pending' && (!req.body?.questionId || q.id === req.body.questionId)) : null;
+    if (jawab && openQ) {
+      const out = answerByDoctor(s, db().patients[s.patientId], openQ, jawab[1], source);
+      return res.json({ visit: view(s), line: null, changes: out.changes, commands: [], readback: null, answeredQuestion: out.question, patientSay: out.say, card: buildHealthCard(db().patients[s.patientId]), timings: { parseMs: Math.round(performance.now() - t0) } });
+    }
     if (s.status === 'approved' && speaker !== 'patient') {
       // Approved: only commands ("print karo", "bhejo", "agla patient") are allowed, no edits.
       const acts = parseDoctor(text, ctxFor(p));
@@ -207,6 +215,15 @@ export function visitsRouter(store) {
           p.language = lang;
           s.langDetected = true;
         }
+      }
+      if (isQuestion(line.text)) {
+        // A question, not a complaint: it goes straight to the doctor's screen with an English gist.
+        extra.question = recordQuestion(s, p, line.text, { source, prefer: p.language });
+        line.question = extra.question.id;
+        line.effects = false;
+        s.transcript.push(line);
+        store.save();
+        return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, question: extra.question, ...(extra.languageChanged ? { languageChanged: extra.languageChanged } : {}), timings: { parseMs: Math.round(performance.now() - t0) } });
       }
       const complaint = parsePatient(line.text);
       s.history.push({ lineId: line.id, draftBefore: s.draft });
@@ -660,25 +677,132 @@ export function visitsRouter(store) {
   });
 
   // ---- the patient's own question, answered only from this prescription ----
+  // ---- patient questions: patient -> (prescription or doctor) -> patient, in the patient's language ----
+  const newQid = () => `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const ANSWER_HEAD = { mr: 'डॉक्टरांचं उत्तर', hi: 'डॉक्टर का जवाब', hg: 'Doctor ka jawab', en: 'The doctor’s answer' };
+
+  /** Doctor-facing only, with a key: a short English translation, filled in after the reply. */
+  function translateLater(entry) {
+    if (providerStatus().providers.understanding !== 'openai' || !allow('llm')) return;
+    if (/^[\x00-\x7f]+$/.test(entry.text) && entry.en) return; // Roman script with a gist: readable already
+    count('llm');
+    translateForDoctor(entry.text)
+      .then((t) => {
+        if (t) {
+          entry.enAI = t;
+          store.save();
+        }
+      })
+      .catch((e) => console.warn(`[questions] translation for the doctor failed: ${e.message}`));
+  }
+
+  /** Record a patient's question. Answered from the approved prescription if possible, else it goes to the doctor. */
+  function recordQuestion(s, p, text, { source = 'typed', prefer = null } = {}) {
+    const L = answerLang(text, prefer || p.language);
+    const out = isOrderRequest(text)
+      ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
+      : s.status === 'approved' ? answerQuestion(s.draft, text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
+    const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
+    if (!out.answered) {
+      // During the visit the draft may already hold the answer: offered to the doctor as a suggestion.
+      if (s.status !== 'approved') {
+        const sug = answerQuestion(s.draft, text, { lang: 'en' });
+        if (sug.medIds?.length) entry.medIds = sug.medIds;
+        if (sug.answered) entry.suggested = sug.answer;
+      }
+      (p.pending ||= []).push({ type: 'question', text: `Patient asked: “${text}”`, date: todayISO(), visitId: s.id, questionId: entry.id });
+      translateLater(entry);
+    }
+    (s.questions ||= []).push(entry);
+    store.logAccess(out.answered ? 'patient question answered' : 'patient question sent to doctor', p.id, out.intent);
+    return entry;
+  }
+
+  /**
+   * The doctor answers (voice or text). During the visit an answer may fill a field of an existing
+   * medicine (e.g. food), never add or remove one; safety re-runs. The patient then hears and reads
+   * the answer in their language (fixed templates, or the doctor's own words).
+   */
+  function answerByDoctor(s, p, q, text, source = 'typed') {
+    const t = String(text || '').trim().slice(0, 500);
+    let changes = [];
+    if (s.status !== 'approved') {
+      const targets = (q.medIds || []).map((id) => s.draft.medicines.find((m) => m.id === id)).filter(Boolean);
+      const food = parseFoodAnswer(t);
+      let acts = [];
+      if (food && targets.length) acts = targets.map((m) => ({ type: 'set_med', medId: m.id, med: { food } }));
+      else acts = parseDoctor(t, ctxFor(p)).filter((a) => ['update_med', 'change_value', 'set_value'].includes(a.type));
+      if (acts.length && s.draft.medicines.length) {
+        const focus = targets[0]?.id || null;
+        const r2 = applyActions(focus ? { ...s.draft, focusMedId: focus } : s.draft, acts, { ...ctxFor(p), mode: 'edit' });
+        if (r2.changes.length) {
+          s.history.push({ lineId: q.id, draftBefore: s.draft });
+          s.draft = r2.draft;
+          changes = r2.changes;
+          rememberFlags(s, checkSafety(s.draft, p));
+        }
+      }
+    }
+    const reply = patientReply({ question: q.text, doctorText: t, draft: s.draft, lang: q.lang });
+    Object.assign(q, { status: 'doctor', doctor: { text: t, at: new Date().toISOString(), source }, reply, fieldChanges: changes.length });
+    p.pending = (p.pending || []).filter((x) => !(x.type === 'question' && (x.questionId === q.id || (!x.questionId && x.visitId === s.id && x.text.includes(q.text)))));
+    store.logAccess('doctor answered a patient question', p.id, `${reply.kind}${changes.length ? ', prescription updated' : ''}`);
+    store.save();
+    return { question: q, changes, say: reply };
+  }
+
   r.post('/visits/:id/question', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
     const p = db().patients[s.patientId];
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) return res.status(400).json({ error: 'question text required' });
-    const L = answerLang(text);
-    const out = isOrderRequest(text)
-      ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
-      : s.status === 'approved' ? answerQuestion(s.draft, text) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
-    const entry = { at: new Date().toISOString(), text, ...out, source: req.body?.source || 'typed' };
-    (s.questions ||= []).push(entry);
-    if (!out.answered) {
-      // Unanswered: the doctor sees it in the health card's Pending box.
-      (p.pending ||= []).push({ type: 'question', text: `Patient asked: “${text}”`, date: todayISO(), visitId: s.id });
-    }
-    store.logAccess(out.answered ? 'patient question answered' : 'patient question sent to doctor', p.id, out.intent);
+    const prefer = ['mr', 'hi', 'en'].includes(req.body?.lang) ? req.body.lang : null; // the page's language
+    const entry = recordQuestion(s, p, text, { source: req.body?.source || 'typed', prefer });
     store.save();
-    res.json({ ...entry, ttsLang: out.lang }); // 'hg' = Hinglish in Roman script
+    res.json({ ...entry, ttsLang: entry.lang }); // 'hg' = Hinglish in Roman script
+  });
+
+  // The doctor's answer to one question.
+  r.post('/visits/:id/questions/:qid/answer', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const q = (s.questions || []).find((x) => x.id === req.params.qid);
+    if (!q) return res.status(404).json({ error: 'question not found' });
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: 'answer text required' });
+    const out = answerByDoctor(s, p, q, text, req.body?.source || 'typed');
+    res.json({ ...out, visit: view(s), card: buildHealthCard(p) });
+  });
+
+  // The patient's page: their questions and the answers, with a WhatsApp link in their language.
+  r.get('/visits/:id/questions', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const phone = shareTargets(p)[0]?.phone || null;
+    const items = (s.questions || []).filter((q) => q.intent !== 'pharmacy').map((q) => {
+      const answer = q.reply?.text || (q.answered ? q.answer : null);
+      const lang = q.reply?.lang || q.lang;
+      const msg = answer ? `❓ ${q.text}\n${ANSWER_HEAD[lang] || ANSWER_HEAD.en}: ${answer}` : null;
+      return { id: q.id, at: q.at, text: q.text, status: q.status, answer, lang, by: q.reply ? 'doctor' : q.answered ? 'prescription' : null, waUrl: msg && phone ? `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(msg)}` : msg ? `https://wa.me/?text=${encodeURIComponent(msg)}` : null };
+    });
+    res.json({ questions: items });
+  });
+
+  // The doctor's inbox: every unanswered question, newest last, across all visits.
+  r.get('/questions/inbox', (_req, res) => {
+    const items = [];
+    for (const s of Object.values(db().sessions)) {
+      for (const q of s.questions || []) {
+        if (q.status !== 'pending') continue;
+        const p = db().patients[s.patientId];
+        items.push({ visitId: s.id, patientId: s.patientId, patientName: p?.name || '?', token: db().queue.tokens?.[s.patientId] ?? null, id: q.id, at: q.at, text: q.text, en: q.enAI || q.en || null, lang: q.lang, suggested: q.suggested || null, duringVisit: !!q.duringVisit, visitApproved: s.status === 'approved' });
+      }
+    }
+    items.sort((a, b) => a.at.localeCompare(b.at));
+    res.json({ count: items.length, questions: items });
   });
 
   // ---- after the visit: refill alerts, reminder schedule, voice-note plays ----

@@ -110,12 +110,45 @@ async function loadShare() {
   renderShare();
 }
 
+// ---------------------------------------------------------------- your questions and the doctor's answers
+const QS = {
+  mr: { title: 'तुमचे प्रश्न', waiting: 'डॉक्टरांच्या उत्तराची वाट पाहत आहोत…', doctor: 'डॉक्टरांचं उत्तर', rx: 'औषधपत्रातून', play: '▶ ऐका', wa: 'WhatsApp वर पाठवा' },
+  hi: { title: 'आपके सवाल', waiting: 'डॉक्टर के जवाब का इंतज़ार…', doctor: 'डॉक्टर का जवाब', rx: 'पर्चे से', play: '▶ सुनिए', wa: 'WhatsApp पर भेजें' },
+  en: { title: 'Your questions', waiting: 'Waiting for the doctor’s answer…', doctor: 'Doctor’s answer', rx: 'From your prescription', play: '▶ Listen', wa: 'Send on WhatsApp' },
+};
+let qsTimer = null;
+const seenAnswers = new Set();
+async function loadQuestions() {
+  let r;
+  try {
+    r = await getJSON(`/api/visits/${visitId}/questions`);
+  } catch {
+    return;
+  }
+  const t = QS[state.ex?.lang] || QS.en;
+  const items = r.questions || [];
+  $('#pv-qs').innerHTML = items.length ? `<h3>${t.title}</h3>${items.map((q) => `<div class="pv-q ${q.answer ? 'done' : 'wait'}">
+      <div class="pv-q-text">❓ ${esc(q.text)}</div>
+      ${q.answer ? `<div class="pv-q-ans"><span class="pv-q-by">${q.by === 'doctor' ? t.doctor : t.rx}</span> 💬 ${esc(q.answer)}</div>
+        <div class="pv-q-row"><button type="button" class="pv-btn-link" data-q-play="${esc(q.id)}">${t.play}</button>${q.waUrl ? `<a class="pv-wa" href="${esc(q.waUrl)}" target="_blank" rel="noopener">🟢 ${t.wa}</a>` : ''}</div>`
+        : `<div class="pv-q-wait">⏳ ${t.waiting}</div>`}
+    </div>`).join('')}` : '';
+  state.questions = items;
+  const newlyAnswered = items.filter((q) => q.by === 'doctor' && q.answer && !seenAnswers.has(q.id));
+  newlyAnswered.forEach((q) => seenAnswers.add(q.id));
+  // Keep checking while the doctor still has to answer.
+  clearTimeout(qsTimer);
+  if (items.some((q) => !q.answer)) qsTimer = setTimeout(loadQuestions, 15000);
+  return newlyAnswered;
+}
+
 /** The patient's question: answered only from this prescription, else sent to the doctor. */
 async function ask(text, source = 'typed') {
   const ui = UI[state.ex.lang];
   $('#pv-ask-q').textContent = `❓ ${text}`;
   $('#pv-ask-a').textContent = '…';
-  const r = await getJSON(`/api/visits/${visitId}/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, source }) });
+  const r = await getJSON(`/api/visits/${visitId}/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, source, lang: state.ex.lang }) });
+  loadQuestions();
   if (r.intent === 'pharmacy') {
     $('#pv-ask-a').className = 'pv-ask-a ok';
     $('#pv-ask-a').textContent = `🛒 ${r.answer}`;
@@ -401,6 +434,7 @@ async function load(lang) {
   render();
   loadShare();
   loadCare();
+  loadQuestions();
 }
 
 /** Nothing to show: say why, in all three languages, without the player or language switch. */
@@ -444,6 +478,13 @@ async function init() {
     if (b) submitAnswer({ count: Number(b.dataset.count), text: b.textContent, source: 'tap' });
   });
   $('#pv-rem-play').addEventListener('click', () => state.care && say(state.care.reminder, 'reminder'));
+  $('#pv-qs').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-q-play]');
+    const q = b && (state.questions || []).find((x) => x.id === b.dataset.qPlay);
+    if (!q?.answer) return;
+    const info = await speakPatient(q.answer, q.lang === 'hg' ? 'hi' : q.lang, { ttsProvider: state.ex.tts, onState: onVoiceState });
+    if (info.blocked) showBlocked(info.url);
+  });
   $('#pv-refill').addEventListener('click', async (e) => {
     if (e.target.closest('[data-refill-say]')) return say(state.care.refills.filter((r) => r.alert).map((r) => r.say).join(' '));
     if (e.target.closest('[data-refill-go]')) return startRefill();

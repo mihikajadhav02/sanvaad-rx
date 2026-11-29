@@ -110,3 +110,13 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
   .pv-ask form, .pv-ask .row { flex-wrap: wrap; }
   .pv-input { min-height: 56px; font-size: 1.1rem; }
 }
+
+/* Your questions and the doctor's answers */
+.pv-qs h3 { margin: 1rem 0 0.4rem; font-size: 1.05rem; }
+.pv-q { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 0.6rem 0.8rem; margin-bottom: 0.5rem; }
+.pv-q.wait { border-style: dashed; }
+.pv-q-text { font-size: 1rem; color: var(--muted); }
+.pv-q-ans { font-size: 1.15rem; font-weight: 600; margin-top: 0.25rem; }
+.pv-q-by { display: inline-block; font-size: 0.75rem; font-weight: 700; color: #3730a3; background: #eef2ff; border-radius: 999px; padding: 0.05rem 0.5rem; margin-right: 0.3rem; vertical-align: middle; }
+.pv-q-wait { margin-top: 0.25rem; color: #92400e; }
+.pv-q-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }

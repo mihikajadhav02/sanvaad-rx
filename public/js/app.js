@@ -7,7 +7,7 @@ import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
 import { createDemoPlayer } from './demo.js';
-import { exposeAudioHost, unlockAudio } from './patient-voice.js';
+import { exposeAudioHost, unlockAudio, speakPatient } from './patient-voice.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
@@ -222,6 +222,17 @@ function setInterim(t) {
 // ---------------------------------------------------------------- utterances
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
+  // The doctor tapped 🎤 on a patient's question: this line is the answer.
+  if (state.answerFor && speaker === 'doctor') {
+    const { visitId, qid } = state.answerFor;
+    state.answerFor = null;
+    try {
+      await sendAnswer(visitId, qid, text, source === 'voice' ? 'voice' : source);
+    } catch (err) {
+      showError(err);
+    }
+    return { spoken: Promise.resolve() };
+  }
   if (state.confirm.open && !state.confirm.confirmed && speaker === 'doctor') {
     // The card is waiting for an answer: yes confirms, no goes back; anything else is an edit.
     const answered = await answerConfirm(text, source === 'voice' ? state.engine : source, timing);
@@ -263,6 +274,16 @@ async function handleText(text, speaker, timing, source) {
     timing.understanding = r.understanding || null;
   }
   applyVisit(r.visit);
+  if (r.question || r.answeredQuestion) {
+    // A patient's question (straight to the card above the draft) or "Jawab: …" answered.
+    refreshInbox();
+    if (r.question) toast(`Patient asked: “${r.question.text}”${r.question.en && r.question.en !== r.question.text ? ` (${r.question.en})` : ''}`);
+    if (r.answeredQuestion && r.patientSay) {
+      if (r.card) state.card = r.card;
+      toast(`Answer sent to the patient: “${r.patientSay.text}”`);
+      speakPatient(r.patientSay.text, r.patientSay.lang === 'hg' ? 'hi' : r.patientSay.lang, { ttsProvider: state.health?.providers.tts || 'browser' }).catch(() => {});
+    }
+  }
   const touched = [...r.changes].reverse().find((c) => c.medId && (c.kind === 'added' || c.kind === 'updated'));
   if (touched) state.focusMedId = touched.medId;
   renderTranscript();
@@ -277,7 +298,7 @@ async function handleText(text, speaker, timing, source) {
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
     ? u.engine === 'openai' ? ` · understood by OpenAI${u.reason ? ` (${u.reason})` : ''}, ${(u.ms / 1000).toFixed(1)} s` : ` · rules parser (${u.fallback})`
     : '';
-  line.textContent = (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
+  line.textContent = r.question ? 'Patient question: shown above for your answer.' : r.answeredQuestion ? 'Answer sent to the patient.' : (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
   line.hidden = false;
   if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
   if (r.lowConfidence) line.textContent = `Not heard clearly (${r.lowConfidence}): “${text}”. Phir se boliye. The draft is unchanged.`;
@@ -677,6 +698,7 @@ function renderSampleButtons() {
 }
 
 function renderAll() {
+  renderVisitQuestions();
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
@@ -1773,12 +1795,115 @@ function installDebugHook() {
   };
 }
 
+// ---------------------------------------------------------------- patient questions (doctor side)
+const Q_LANG = { mr: 'मराठी', hi: 'हिंदी', hg: 'Hinglish', en: 'English' };
+
+function questionCard(q, { showPatient = false } = {}) {
+  return `<div class="qcard${showPatient ? ' inbox-item' : ''}" data-qid="${esc(q.id)}" data-visit="${esc(q.visitId)}">
+    <div class="q-who">${showPatient ? `${esc(q.patientName)}${q.token != null ? ` · token ${esc(q.token)}` : ''} · ` : ''}Patient asked${q.duringVisit && !q.visitApproved ? ' (during the visit)' : ''} · ${esc(Q_LANG[q.lang] || q.lang)} · ${esc(fmtTime(q.at))}</div>
+    <div class="q-text">“${esc(q.text)}”</div>
+    <div class="q-en">${q.en ? `English: ${esc(q.en)}` : '<span class="muted">English translation needs the OpenAI key; the question is shown as asked.</span>'}</div>
+    ${q.suggested ? `<div class="q-sug">From the draft: ${esc(q.suggested)}</div>` : ''}
+    <div class="q-row">
+      <input type="text" data-q-input placeholder="Your answer, e.g. khaane ke baad / nahi / 5 din tak daaru nahi" aria-label="Answer for ${esc(q.text)}">
+      <button type="button" class="btn btn-secondary btn-sm" data-q-mic title="Answer by voice">🎤</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-q-quick="haan">Haan</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-q-quick="nahi">Nahi</button>
+      <button type="button" class="btn btn-primary btn-sm" data-q-send>Send</button>
+    </div>
+  </div>`;
+}
+
+async function refreshInbox() {
+  try {
+    const r = await api.inbox();
+    state.inbox = r.questions;
+  } catch {
+    return;
+  }
+  const badge = $('#inbox-count');
+  badge.textContent = String(state.inbox.length);
+  badge.hidden = !state.inbox.length;
+  $('#btn-inbox').setAttribute('aria-label', `Patient questions: ${state.inbox.length} waiting`);
+  renderVisitQuestions();
+  if ($('#inbox-dialog').open) renderInbox();
+}
+
+function renderVisitQuestions() {
+  const box = $('#visit-questions');
+  const mine = (state.inbox || []).filter((q) => q.visitId === state.visit?.id);
+  box.hidden = !mine.length;
+  box.innerHTML = mine.map((q) => questionCard(q)).join('');
+}
+
+function renderInbox() {
+  const items = state.inbox || [];
+  $('#inbox-body').innerHTML = items.length ? items.map((q) => questionCard(q, { showPatient: true })).join('') : '<p class="muted">No questions waiting. 🎉</p>';
+}
+
+/** Send the doctor's answer; during the visit the patient hears it now, in their language. */
+async function sendAnswer(visitId, qid, text, source = 'typed') {
+  if (!text.trim()) return toast('Type or say an answer first.', true);
+  const r = await api.answerQuestion(visitId, qid, { text, source });
+  if (state.visit?.id === visitId && r.visit) {
+    applyVisit(r.visit);
+    if (r.card) state.card = r.card;
+    renderAll();
+  }
+  toast(`Answer sent to the patient: “${r.say.text}”${r.changes?.length ? ' · prescription updated' : ''}`);
+  if (state.visit?.id === visitId && state.visit.status !== 'approved') {
+    // The patient is in the room: say it in their language (patient voice, not the doctor's readback voice).
+    speakPatient(r.say.text, r.say.lang === 'hg' ? 'hi' : r.say.lang, { ttsProvider: state.health?.providers.tts || 'browser' }).catch(() => {});
+  }
+  state.answerFor = null;
+  await refreshInbox();
+  return r;
+}
+
+function wireQuestions() {
+  const onClick = (e) => {
+    const card = e.target.closest('.qcard');
+    if (!card) return;
+    const { qid, visit } = card.dataset;
+    const input = card.querySelector('[data-q-input]');
+    if (e.target.closest('[data-q-send]')) sendAnswer(visit, qid, input.value).catch(showError);
+    else if (e.target.closest('[data-q-quick]')) sendAnswer(visit, qid, e.target.closest('[data-q-quick]').dataset.qQuick, 'tap').catch(showError);
+    else if (e.target.closest('[data-q-mic]')) {
+      // The next thing the doctor says is the answer to this question.
+      state.answerFor = { visitId: visit, qid };
+      toast('Speak your answer now.');
+      if (state.visit?.id === visit) {
+        setSpeaker('doctor');
+        startListening();
+      } else toast('Open that patient to answer by voice, or type the answer.', true);
+    }
+  };
+  const onKey = (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('[data-q-input]')) return;
+    e.preventDefault();
+    const card = e.target.closest('.qcard');
+    sendAnswer(card.dataset.visit, card.dataset.qid, e.target.value).catch(showError);
+  };
+  for (const root of [$('#visit-questions'), $('#inbox-body')]) {
+    root.addEventListener('click', onClick);
+    root.addEventListener('keydown', onKey);
+  }
+  $('#btn-inbox').addEventListener('click', async () => {
+    await refreshInbox();
+    renderInbox();
+    $('#inbox-dialog').showModal();
+  });
+  $('#btn-inbox-close').addEventListener('click', () => $('#inbox-dialog').close());
+  setInterval(() => refreshInbox(), 15000); // questions from patients' phones arrive any time
+}
+
 async function init() {
   // On a shared link (anything but this computer), say plainly that the data is fictional and public.
   $('#demo-banner').hidden = isLocalHost(location.hostname) && !new URLSearchParams(location.search).has('demoBanner');
   exposeAudioHost(); // the embedded patient view plays through this page's (unlocked) audio player
   installDebugHook();
   wire();
+  wireQuestions();
   try {
     state.health = await api.health();
   } catch {
@@ -1792,6 +1917,7 @@ async function init() {
     fillDrugList();
   }).catch(() => {});
   await refreshState();
+  refreshInbox();
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.queue.some((q) => q.id === openId)) await openPatient(openId);
 }

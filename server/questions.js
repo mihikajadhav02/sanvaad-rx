@@ -3,7 +3,7 @@
 // Also: the WhatsApp message (text + dose chart) for sharing.
 import { normalize, numberize, hasPhrase, DEVANAGARI } from './text.js';
 import { findDrugMentions } from './drugs.js';
-import { detectLanguage } from './parser.js';
+import { detectLanguage, detectLanguageConfident } from './parser.js';
 import { explainMedicine, medName, durationPhrase, doseChart, buildExplanation, numWord, dateWords } from './lang.js';
 
 // Hinglish (Roman Hindi) answers for questions asked in Roman script, e.g. "khaane se pehle ya baad mein?"
@@ -36,13 +36,90 @@ const INTENTS = {
 /** Language to answer in: Devanagari Marathi/Hindi, English, or Hinglish for Roman-script Hindi. */
 const EN_WORDS = new Set(['the', 'is', 'are', 'do', 'does', 'i', 'can', 'should', 'take', 'what', 'how', 'when', 'my', 'this', 'it', 'or', 'and', 'before', 'after', 'food', 'many', 'days', 'times', 'long', 'with', 'of', 'for', 'have', 'will']);
 
-export function answerLang(text) {
+/**
+ * `prefer` = the language the patient chose on their page (or their record): it only breaks ties
+ * for Devanagari text, where Marathi and Hindi share words. A question gets its answer in the
+ * language it was asked in.
+ */
+export function answerLang(text, prefer = null) {
   const l = detectLanguage(text);
-  if (DEVANAGARI.test(text)) return l;
+  if (DEVANAGARI.test(text)) {
+    const conf = detectLanguageConfident(text);
+    if (conf) return conf;
+    // One clear marker is enough for a short question; the patient's own language only breaks a true tie.
+    const t = normalize(text);
+    const hi = hasPhrase(t, ['है', 'हैं', 'क्या', 'कब', 'यह', 'ये', 'कितने', 'कितनी', 'नहीं', 'में', 'लेनी', 'सकता', 'सकती', 'चलेगा', 'के बाद', 'से पहले', 'खाने', 'दवाई', 'दवा']);
+    const mr = hasPhrase(t, ['आहे', 'काय', 'कधी', 'किती', 'नाही', 'मध्ये', 'घ्यायची', 'घ्यायचं', 'चालेल', 'शकतो', 'शकते', 'ही गोळी']) || /ळ/u.test(t);
+    if (hi && !mr) return 'hi';
+    if (mr && !hi) return 'mr';
+    return ['mr', 'hi'].includes(prefer) ? prefer : l;
+  }
+  // Roman-script Marathi ("he goli kadhi ghyaychi?") is answered in Marathi, never in Hindi.
+  if (l === 'mr') return 'mr';
   if (l === 'hi') return 'hg';
   // Roman script with no English function words ("Daaru pi sakti hoon?") is Hinglish.
   const words = String(text).toLowerCase().match(/[a-z]+/g) || [];
   return words.some((w) => EN_WORDS.has(w)) ? 'en' : 'hg';
+}
+
+/** Is a patient's line a question (to route to the doctor during the visit)? */
+const Q_WORDS = ['kya', 'kab', 'kaise', 'kitne', 'kitni', 'kitna', 'kyun', 'kyon', 'kaun', 'kahan', 'sakta', 'sakti', 'sakte', 'chalega', 'chalegi', 'leni hai', 'lena hai',
+  'kay', 'kadhi', 'kiti', 'kasa', 'kashi', 'kase', 'kuthe', 'chalel', 'ghyaychi', 'ghyaycha', 'ghyayche', 'shakto', 'shakte',
+  'can i', 'should i', 'when', 'how', 'what', 'why', 'is it', 'do i', 'will it', 'can we',
+  'क्या', 'कब', 'कैसे', 'कितने', 'कितनी', 'कितना', 'क्यों', 'कौन', 'कहाँ', 'सकता', 'सकती', 'चलेगा', 'चलेगी', 'काय', 'कधी', 'किती', 'कसा', 'कशी', 'कुठे', 'चालेल', 'घ्यायची', 'शकतो', 'शकते'];
+export function isQuestion(text) {
+  const t = String(text || '').trim();
+  if (!t) return false;
+  if (/[?？]\s*$/.test(t)) return true;
+  return hasPhrase(normalize(t), Q_WORDS);
+}
+
+// English gist for the doctor, from fixed patterns (no AI needed). With a key, a GPT translation
+// may replace it on the doctor's screen; the patient never sees machine-translated text.
+const GIST = [
+  [['daaru', 'sharab', 'alcohol', 'शराब', 'दारू', 'peg', 'beer'], 'Can I drink alcohol while taking this?'],
+  [['side effect', 'दुष्परिणाम', 'साइड इफेक्ट', 'nuksan', 'नुकसान', 'traas', 'त्रास'], 'Are there side effects?'],
+  [['bhool', 'bhul', 'visar', 'miss', 'chhut', 'भूल', 'विसर'], 'What if I miss a dose?'],
+  [['pregnan', 'garbh', 'गर्भ', 'pet se'], 'Is this safe in pregnancy?'],
+  [['drive', 'gaadi', 'गाड़ी', 'गाडी'], 'Can I drive while taking this?'],
+  [['band kar', 'stop taking', 'chhod', 'बंद कर', 'सोड'], 'Can I stop taking it?'],
+  [['saath mein', 'together with', 'ekatra', 'एकत्र', 'साथ में'], 'Can I take it together with another medicine?'],
+  [['kis liye', 'kashasathi', 'what is it for', 'किसलिए', 'कशासाठी'], 'What is this medicine for?'],
+  [['nahana', 'nahaana', 'aanghol', 'आंघोळ', 'नहाना', 'bath'], 'Can I take a bath?'],
+  [['khana', 'kya khaun', 'kay khau', 'diet', 'काय खाऊ', 'क्या खाऊं'], 'What can I eat?'],
+];
+const INTENT_GIST = { food: 'Before or after food?', times: 'How many times a day?', duration: 'For how many days?', when: 'When should I take it?' };
+export function questionGist(text) {
+  const s = numberize(normalize(text));
+  for (const [words, en] of GIST) if (hasPhrase(s, words)) return en;
+  for (const k of ['food', 'times', 'duration', 'when']) if (hasPhrase(s, INTENTS[k])) return INTENT_GIST[k];
+  // Roman-script English is already readable; otherwise say plainly that there is no translation.
+  return /^[\x00-\x7f]+$/.test(String(text)) ? String(text) : null;
+}
+
+// The doctor's answer, said back to the patient in their language with fixed templates.
+const YES = { mr: 'हो, चालेल.', hi: 'हाँ, ठीक है।', hg: 'Haan, theek hai.', en: 'Yes, that is fine.' };
+const NO = { mr: 'नाही, नको.', hi: 'नहीं, मत लीजिए।', hg: 'Nahi, mat lijiye.', en: 'No, please don’t.' };
+const DOCTOR_SAYS = { mr: (t) => `डॉक्टर म्हणतात: ${t}`, hi: (t) => `डॉक्टर कहते हैं: ${t}`, hg: (t) => `Doctor kehte hain: ${t}`, en: (t) => `The doctor says: ${t}` };
+const RE_YES = /^(?:haan|ha|han|ho|hoy|yes|ji haan|chalega|chalel|theek hai|ok|okay|हाँ|हां|हो|होय|चलेगा|चालेल|ठीक है)[\s.!,]*$/iu;
+const RE_NO = /^(?:nahi|nahin|na|no|nako|mat|bilkul nahi|नहीं|नाही|नको|मत|बिल्कुल नहीं)[\s.!,]*$/iu;
+
+/**
+ * Turn the doctor's answer into what the patient hears and reads (their language, fixed templates):
+ * 1) the answer changed the prescription (e.g. food) -> the prescription's own answer to the question;
+ * 2) a plain yes / no -> fixed sentence;
+ * 3) anything else -> "The doctor says: <the doctor's words>" (never machine-translated).
+ */
+export function patientReply({ question, doctorText, draft, lang }) {
+  const L = ['mr', 'hi', 'hg', 'en'].includes(lang) ? lang : 'en';
+  if (draft) {
+    const fromRx = answerQuestion(draft, question, { lang: L });
+    if (fromRx.answered) return { text: fromRx.answer, lang: L, kind: 'prescription' };
+  }
+  const t = String(doctorText || '').trim();
+  if (RE_YES.test(t)) return { text: YES[L], lang: L, kind: 'yes' };
+  if (RE_NO.test(t)) return { text: NO[L], lang: L, kind: 'no' };
+  return { text: DOCTOR_SAYS[L](t), lang: L, kind: 'doctor-words' };
 }
 
 function hgLine(m) {
@@ -57,8 +134,8 @@ function hgLine(m) {
  * Answer a patient's question from their approved prescription.
  * Returns { answered, intent, lang, answer, medIds }.
  */
-export function answerQuestion(draft, text) {
-  const lang = answerLang(text);
+export function answerQuestion(draft, text, { lang: forced = null, prefer = null } = {}) {
+  const lang = forced || answerLang(text, prefer);
   const L = lang === 'hg' ? 'hi' : lang;
   const s = numberize(normalize(text));
   const escalate = (intent) => ({ answered: false, intent, lang, answer: ESCALATE[lang], medIds: [] });

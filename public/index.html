@@ -21,6 +21,7 @@
         <span class="timer-value" id="timer-value">--:--</span>
       </div>
       <div class="status-chip" id="status-chip" title="Active providers">Checking providers…</div>
+      <button class="btn btn-ghost btn-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">📨 Questions <span class="badge" id="inbox-count" hidden>0</span></button>
       <button class="btn btn-ghost" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
     </div>
   </header>
@@ -120,6 +121,7 @@
             </div>
           </div>
           <div id="approved-banner" class="approved-banner" hidden></div>
+          <div id="visit-questions" class="visit-questions" aria-live="polite" hidden></div>
           <div id="last-change" class="last-change" aria-live="polite" hidden></div>
           <div id="draft"></div>
         </div>
@@ -160,6 +162,17 @@
         <button type="button" class="btn btn-secondary" id="btn-lab-cancel">Cancel</button>
         <button type="button" class="btn btn-primary" id="btn-lab-save">Save checked values</button>
       </div>
+    </div>
+  </dialog>
+
+  <dialog id="inbox-dialog" class="dialog" aria-labelledby="inbox-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="inbox-title">Patient questions</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-inbox-close" aria-label="Close">✕</button>
+      </div>
+      <p class="small muted">Questions the prescription can't answer. Answer by typing, the 🎤, or say <em>"Jawab: …"</em>. The patient sees and hears your answer in their language on their page.</p>
+      <div id="inbox-body"></div>
     </div>
   </dialog>
 

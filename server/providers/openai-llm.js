@@ -111,3 +111,30 @@ export async function extractMedicines({ transcript, draft, timeoutMs = 4000 }) 
   console.log(`[llm] ${ms} ms model=${json.model || config.models.llm} meds=${data.medicines?.length ?? 0} removed=${data.removed_ids?.length ?? 0} reasoning_tokens=${json.usage?.output_tokens_details?.reasoning_tokens ?? '-'}`);
   return { data, ms, model: json.model || config.models.llm };
 }
+
+/**
+ * Doctor-facing only: a patient's question in plain English (one short line). The patient never
+ * sees this text; their answers use fixed templates or the doctor's own words.
+ */
+export async function translateForDoctor(text, { timeoutMs = 6000 } = {}) {
+  const key = getOpenAIKey();
+  if (!key) throw Object.assign(new Error('OpenAI key not set'), { status: 503 });
+  const body = {
+    model: config.models.llm,
+    instructions: 'Translate the patient\'s question (Marathi, Hindi, Hinglish or English) into one short, plain English question for their doctor. Keep medicine names as said. Output only the translation.',
+    input: String(text).slice(0, 500),
+    max_output_tokens: 120,
+    store: false,
+  };
+  if (!reasoningUnsupported && config.models.llmReasoning) body.reasoning = { effort: config.models.llmReasoning };
+  let res;
+  try {
+    res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw Object.assign(new Error(e.name === 'TimeoutError' ? 'OpenAI timeout' : 'network error'), { status: 504 });
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(`OpenAI ${res.status}: ${String(json?.error?.message || '').replace(/\bsk-[\w*.-]+/g, '[key]').slice(0, 200)}`), { status: res.status });
+  const out = json.output_text || (json.output || []).flatMap((o) => o.content || []).find((c) => c.type === 'output_text')?.text || '';
+  return out.trim().replace(/^"|"$/g, '').slice(0, 300);
+}

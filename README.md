@@ -16,7 +16,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 157 tests, no keys needed
+npm test                      # 161 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -152,10 +152,12 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - `wa.me` links for the patient and each family member who gets messages (Ramesh's son, Aarav's mother).
   - With a key, an MP3 voice note to download.
   - **Real WhatsApp Business API sending is out of scope:** the app only prepares the message and opens WhatsApp (or the share sheet), and a person presses Send. See the roadmap.
-- **The patient's own question:** asked by voice or typing in the patient view, e.g. *"Ye goli khaane se pehle leni hai ya baad mein?"* → *"Nitrofurantoin khaane ke baad leni hai."*
-  - Answered only from this patient's approved prescription, using fixed templates for food timing, how many times, how many days, and when.
-  - Answered in the language of the question (Marathi, Hindi, Hinglish or English).
-  - Anything else ("daaru pi sakta hoon?", "ye goli kis liye hai?") gets *"Yeh sawaal main doctor ko bhej deti hoon"* and is added to the health card's Pending box.
+- **The patient's own question, and the doctor's answer** (a loop, always in the patient's language):
+  - Asked on the patient page (voice or typing) or said during the visit, e.g. *"Ye goli khaane se pehle leni hai ya baad mein?"* → *"Nitrofurantoin khaane ke baad leni hai."* Questions the approved prescription answers are answered at once, from fixed templates, in the language they were asked in (Roman-script Marathi gets a Marathi answer, never Hindi).
+  - **Anything else goes to the doctor:** during the visit it appears straight away above the draft with an English gist (with a key, a short GPT translation for the doctor only), and after the visit in **📨 Questions** with a count badge.
+  - **The doctor answers** by typing, a 🎤, Haan / Nahi, or by saying *"Jawab: khaane ke baad"*. If the answer fills a field of an existing medicine (e.g. food), the draft updates and safety re-runs; an answer can never add or remove a medicine, and an approved prescription is never edited from an answer.
+  - **The patient gets the answer in their language:** the prescription's own answer when a field changed, a fixed "yes" / "no" sentence, or *"डॉक्टर म्हणतात: …"* with the doctor's own words (never machine-translated). During the visit it is spoken aloud; on the patient page it appears under **Your questions** with ▶ and **Send on WhatsApp**.
+  - Unanswered questions stay in the health card's **Pending** box and are listed in **Aaj ka summary**.
 - **Lab report photo** (📷 Lab report; with a key): upload a photo, or capture one on a phone.
   - OpenAI (`gpt-6.1-terra`, image input, strict JSON) reads BP, fasting / PP / random sugar, HbA1c, TSH and lipids.
   - Values are range-checked and shown marked **"from report photo, check values"** with what was printed. The doctor unticks or edits anything wrong, and only confirmed values go into today's vitals (marked with their source). HbA1c and LDL get trend lines on the health card.

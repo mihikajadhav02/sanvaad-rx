@@ -1095,7 +1095,9 @@ export function parseYesNo(text) {
 }
 
 const MR_MARKERS = ['aahe', 'ahe', 'aahet', 'zale', 'jhale', 'divas', 'vela', 'kadha', 'sanga', 'ghya', 'dukhto', 'dukhtat', 'dukhte', 'khokla', 'ratri', 'pasun',
-  'jevan', 'kela', 'theva', 'kara', 'nako', 'naka', 'majha', 'maza', 'tumhi', 'aamhi', 'khup', 'yeto', 'yete', 'hota', 'hoti', 'sagla', 'fakt', 'kadhi', 'gudghe', 'ghasa'];
+  'jevan', 'kela', 'theva', 'kara', 'nako', 'naka', 'majha', 'maza', 'tumhi', 'aamhi', 'khup', 'yeto', 'yete', 'hota', 'hoti', 'sagla', 'fakt', 'kadhi', 'gudghe', 'ghasa',
+  // Marathi question words ("he goli kadhi ghyaychi?", "kiti divas?", "chalel ka?")
+  'ghyaychi', 'ghyaycha', 'ghyayche', 'ghyaychya', 'jevnachya', 'jevnanantar', 'jevnapurvi', 'nantar', 'kiti', 'kay', 'kasa', 'kashi', 'kuthe', 'chalel', 'pahije', 'shakto', 'shakte', 'aahet'];
 const MR_DEVA = ['आहे', 'नाही', 'आहेत', 'झाले', 'दिवस', 'वेळा', 'काढा', 'सांगा', 'घ्या', 'दुखतो', 'दुखतात', 'खोकला', 'रात्री', 'पासून', 'जेवण', 'केला', 'ठेवा', 'करा', 'नको', 'माझा', 'तुम्ही', 'खूप', 'येतो', 'होता', 'सगळं', 'फक्त'];
 const HI_MARKERS = ['hai', 'hain', 'mein', 'se', 'ko', 'karo', 'baar', 'nahi', 'kya', 'ye', 'yeh', 'raha', 'rahi', 'ho', 'aur', 'ka', 'ki', 'ke', 'jaana', 'padta', 'leni', 'sahab', 'khaane', 'dawai', 'hafte', 'pehle'];
 const HI_DEVA = ['है', 'हैं', 'में', 'से', 'को', 'करो', 'बार', 'नहीं', 'क्या', 'ये', 'रहा', 'रही', 'और', 'का', 'की', 'के'];
