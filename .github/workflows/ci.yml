@@ -1,0 +1,25 @@
+# Tests and the accuracy eval on every push, with no API keys (nothing here can spend money).
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TZ: Asia/Kolkata
+      SANVAAD_SKIP_DOTENV: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests (no keys)
+        run: npm test
+      - name: Accuracy eval (main + held-out; fails if any wrong drug is saved)
+        run: npm run eval

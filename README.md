@@ -1,5 +1,7 @@
 # Sanvaad Rx
 
+[![CI](https://github.com/mihikajadhav02/sanvaad-rx/actions/workflows/ci.yml/badge.svg)](https://github.com/mihikajadhav02/sanvaad-rx/actions/workflows/ci.yml)
+
 **Voice-first prescriptions for busy Indian OPDs.** The doctor speaks the consultation in Marathi, Hindi, Hinglish or English. Sanvaad Rx drafts a structured prescription, reads it back, takes corrections by voice, catches safety problems (allergies, child doses, risky combinations) and prints a clean A4 prescription with generic names in capitals. Each patient keeps a one-screen health card for their next visit.
 
 Prototype. All patients, numbers and records in this repo are fictional.
@@ -214,7 +216,7 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
 
 ## Accuracy eval
 
-`npm run eval` scores two sets with the rules parser (no key). It prints the per-language accuracy and **wrong drugs saved**: medicines that ended up in the draft without being meant and without a confirmation flag. That number must be 0, and the command fails otherwise. `npm run eval -- --openai` also scores OpenAI understanding with your key (it costs money; run it rarely).
+`npm run eval` scores two sets with the rules parser (no key); CI runs it, with `npm test`, on every push. It prints the per-language accuracy and **wrong drugs saved**: medicines that ended up in the draft without being meant and without a confirmation flag. That number must be 0, and the command fails otherwise. `npm run eval -- --openai` also scores OpenAI understanding with your key (it costs money; run it rarely).
 
 - **Main set:** 60 sentences ([eval/cases.json](eval/cases.json)) written while building the parser: Marathi in Roman and Devanagari, Hindi / Hinglish, English; self-corrections, brands, syrups, removals, lines with no medicine, unclear names that must be asked. Results: [eval/RESULTS.md](eval/RESULTS.md).
 - **Held-out set:** 20 sentences written by someone else ([test/eval/heldout.json](test/eval/heldout.json)). The first run was saved exactly as it came out, before any code change: [eval/RESULTS-heldout.md](eval/RESULTS-heldout.md).
