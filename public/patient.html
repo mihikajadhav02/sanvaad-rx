@@ -41,6 +41,23 @@
       <div class="pv-tb-result" id="pv-tb-result"></div>
     </section>
 
+    <section class="pv-ask" id="pv-ask" hidden>
+      <h2 id="pv-ask-title"></h2>
+      <div class="pv-ask-row">
+        <button type="button" class="pv-mic" id="pv-ask-mic" aria-label="Ask by voice">🎤</button>
+        <input type="text" id="pv-ask-input" class="pv-input" autocomplete="off" />
+        <button type="button" class="pv-btn" id="pv-ask-send">➤</button>
+      </div>
+      <div class="pv-ask-q small" id="pv-ask-q"></div>
+      <div class="pv-ask-a" id="pv-ask-a" aria-live="polite"></div>
+    </section>
+
+    <section class="pv-share" id="pv-share" hidden>
+      <h2 id="pv-share-title"></h2>
+      <div class="pv-share-links" id="pv-share-links"></div>
+      <details><summary id="pv-share-preview"></summary><pre id="pv-share-msg"></pre></details>
+    </section>
+
     <section class="pv-extra" id="pv-extra"></section>
   </main>
   <footer class="pv-foot small" id="pv-foot"></footer>

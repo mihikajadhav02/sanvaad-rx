@@ -11,13 +11,13 @@ const params = new URLSearchParams(location.search);
 if (params.get('embed') === '1') document.body.classList.add('embedded');
 
 const UI = {
-  mr: { listen: 'ऐका', listening: 'बोलत आहे…', morning: 'सकाळ', afternoon: 'दुपार', night: 'रात्र', tbTitle: 'समजलं का?', answer: 'उत्तर बोला', times: (n) => `${n} वेळा`, ok: 'समजलं ✓', notYet: 'अजून नीट समजलं नाही ✗', heard: 'ऐकलं', draft: 'हे औषधपत्र अजून डॉक्टरांनी मंजूर केलेलं नाही.', voice: 'आवाज' },
-  hi: { listen: 'सुनिए', listening: 'बोल रहे हैं…', morning: 'सुबह', afternoon: 'दोपहर', night: 'रात', tbTitle: 'समझ आया?', answer: 'जवाब बोलिए', times: (n) => `${n} बार`, ok: 'समझ आया ✓', notYet: 'अभी ठीक से नहीं समझा ✗', heard: 'सुना', draft: 'यह पर्चा अभी डॉक्टर ने मंज़ूर नहीं किया है।', voice: 'आवाज़' },
-  en: { listen: 'Listen', listening: 'Speaking…', morning: 'Morning', afternoon: 'Afternoon', night: 'Night', tbTitle: 'Did that make sense?', answer: 'Say your answer', times: (n) => `${n} time${n === 1 ? '' : 's'}`, ok: 'Understood ✓', notYet: 'Not quite yet ✗', heard: 'Heard', draft: 'The doctor has not approved this prescription yet.', voice: 'Voice' },
+  mr: { listen: 'ऐका', listening: 'बोलत आहे…', morning: 'सकाळ', afternoon: 'दुपार', night: 'रात्र', tbTitle: 'समजलं का?', answer: 'उत्तर बोला', times: (n) => `${n} वेळा`, ok: 'समजलं ✓', notYet: 'अजून नीट समजलं नाही ✗', heard: 'ऐकलं', draft: 'हे औषधपत्र अजून डॉक्टरांनी मंजूर केलेलं नाही.', voice: 'आवाज', ask: 'काही प्रश्न आहे?', askPh: 'उदा. ही गोळी जेवणापूर्वी की जेवणानंतर?', share: 'WhatsApp वर पाठवा', preview: 'संदेश पहा', voiceNote: 'आवाज संदेश (MP3)', toDoctor: 'डॉक्टरांकडे पाठवला' },
+  hi: { listen: 'सुनिए', listening: 'बोल रहे हैं…', morning: 'सुबह', afternoon: 'दोपहर', night: 'रात', tbTitle: 'समझ आया?', answer: 'जवाब बोलिए', times: (n) => `${n} बार`, ok: 'समझ आया ✓', notYet: 'अभी ठीक से नहीं समझा ✗', heard: 'सुना', draft: 'यह पर्चा अभी डॉक्टर ने मंज़ूर नहीं किया है।', voice: 'आवाज़', ask: 'कोई सवाल है?', askPh: 'जैसे: यह गोली खाने से पहले या बाद में?', share: 'WhatsApp पर भेजें', preview: 'संदेश देखें', voiceNote: 'आवाज़ संदेश (MP3)', toDoctor: 'डॉक्टर को भेजा गया' },
+  en: { listen: 'Listen', listening: 'Speaking…', morning: 'Morning', afternoon: 'Afternoon', night: 'Night', tbTitle: 'Did that make sense?', answer: 'Say your answer', times: (n) => `${n} time${n === 1 ? '' : 's'}`, ok: 'Understood ✓', notYet: 'Not quite yet ✗', heard: 'Heard', draft: 'The doctor has not approved this prescription yet.', voice: 'Voice', ask: 'Any question?', askPh: 'e.g. Before or after food?', share: 'Send on WhatsApp', preview: 'See the message', voiceNote: 'Voice note (MP3)', toDoctor: 'sent to the doctor' },
 };
 const FOOD_ICON = { After: '🍽️ ✓', Before: '⏳🍽️', Any: '🍽️' };
 
-const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false };
+const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null };
 let engine = null;
 
 async function getJSON(url, opts) {
@@ -60,6 +60,15 @@ function render() {
   $('#pv-tail').innerHTML = ex.tail.map((t) => `<p>${esc(t)}</p>`).join('');
   $('#pv-foot').textContent = `${ex.aiVoiceNote} · Sanvaad Rx · demo data`;
 
+  $('#pv-ask').hidden = !ex.items.length;
+  $('#pv-ask-title').textContent = ui.ask;
+  $('#pv-ask-input').placeholder = ui.askPh;
+  $('#pv-ask-mic').hidden = !engine;
+  $('#pv-share').hidden = !ex.items.length;
+  $('#pv-share-title').textContent = ui.share;
+  $('#pv-share-preview').textContent = ui.preview;
+  renderShare();
+
   const tb = ex.teachback;
   $('#pv-tb').hidden = !tb;
   if (tb) {
@@ -70,6 +79,43 @@ function render() {
     $('#pv-tb-mic').title = ui.answer;
     renderResult();
   }
+}
+
+function renderShare() {
+  const sh = state.share;
+  const ui = UI[state.ex.lang];
+  if (!sh) {
+    $('#pv-share-links').innerHTML = '<span class="small">…</span>';
+    return;
+  }
+  const REL = { patient: '', son: ' (son)', daughter: ' (daughter)', mother: ' (mother)', father: ' (father)', wife: ' (wife)', husband: ' (husband)' };
+  $('#pv-share-links').innerHTML = [
+    ...sh.links.map((l) => `<a class="pv-wa" href="${esc(l.url)}" target="_blank" rel="noopener">🟢 WhatsApp · ${esc(l.name)}${esc(REL[l.relation] ?? ` (${l.relation})`)}</a>`),
+    sh.voiceNote?.url ? `<a class="pv-btn-link" href="${esc(sh.voiceNote.url)}" download="${esc(sh.voiceNote.filename)}">⬇ ${esc(ui.voiceNote)}</a>` : '',
+  ].join('');
+  $('#pv-share-msg').textContent = sh.message;
+}
+
+async function loadShare() {
+  try {
+    state.share = await getJSON(`/api/visits/${visitId}/share?lang=${state.ex.lang}`);
+  } catch {
+    state.share = null;
+  }
+  renderShare();
+}
+
+/** The patient's question: answered only from this prescription, else sent to the doctor. */
+async function ask(text, source = 'typed') {
+  const ui = UI[state.ex.lang];
+  $('#pv-ask-q').textContent = `❓ ${text}`;
+  $('#pv-ask-a').textContent = '…';
+  const r = await getJSON(`/api/visits/${visitId}/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, source }) });
+  $('#pv-ask-a').className = `pv-ask-a ${r.answered ? 'ok' : 'doctor'}`;
+  $('#pv-ask-a').textContent = r.answered ? `💬 ${r.answer}` : `📨 ${r.answer} (${ui.toDoctor})`;
+  const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts });
+  setVoiceNote(info);
+  return r;
 }
 
 function renderResult() {
@@ -144,6 +190,11 @@ async function teachBack(simulatedAnswer = null) {
 
 function setupEngine() {
   const onText = async (text) => {
+    if (state.listenFor === 'question') {
+      $('#pv-ask-input').value = text;
+      await ask(text, 'voice');
+      return;
+    }
     $('#pv-tb-status').textContent = `🎤 “${text}”`;
     await submitAnswer({ text, source: 'voice' });
   };
@@ -152,7 +203,7 @@ function setupEngine() {
       onSegment: async (seg) => {
         $('#pv-tb-status').textContent = '…';
         try {
-          const res = await fetch(`/api/stt?speaker=patient&lang=${state.ex.lang}`, { method: 'POST', headers: { 'Content-Type': seg.blob.type || 'audio/webm' }, body: seg.blob });
+          const res = await fetch(`/api/stt?speaker=patient&lang=${state.listenFor === 'question' ? state.ex.patient.language : state.ex.lang}`, { method: 'POST', headers: { 'Content-Type': seg.blob.type || 'audio/webm' }, body: seg.blob });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'transcription failed');
           if (data.text) await onText(data.text);
@@ -177,7 +228,9 @@ function setupEngine() {
 async function load(lang) {
   state.ex = await getJSON(`/api/visits/${visitId}/explain${lang ? `?lang=${lang}` : ''}`);
   state.lang = state.ex.lang;
+  state.share = null;
   render();
+  loadShare();
 }
 
 async function init() {
@@ -208,9 +261,28 @@ async function init() {
     const b = e.target.closest('[data-count]');
     if (b) submitAnswer({ count: Number(b.dataset.count), text: b.textContent, source: 'tap' });
   });
+  $('#pv-ask-send').addEventListener('click', () => {
+    const t = $('#pv-ask-input').value.trim();
+    if (t) ask(t, 'typed');
+  });
+  $('#pv-ask-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#pv-ask-send').click();
+  });
+  $('#pv-ask-mic').addEventListener('click', async () => {
+    if (!engine) return;
+    if (engine.active) return engine.stop();
+    state.listenFor = 'question';
+    $('#pv-ask-q').textContent = '🎤 …';
+    try {
+      await engine.listenOnce(`${state.ex.patient.language}-IN`);
+    } catch (e) {
+      $('#pv-ask-q').textContent = e.message;
+    }
+  });
   $('#pv-tb-mic').addEventListener('click', async () => {
     if (!engine) return;
     if (engine.active) return engine.stop();
+    state.listenFor = 'teachback';
     await say(state.ex.teachback.question);
     $('#pv-tb-status').textContent = '🎤 …';
     try {
@@ -226,6 +298,15 @@ window.sanvaadPatient = {
   ready: init(),
   playAll: () => playAll(),
   teachBack: (answer) => teachBack(answer),
+  ask: async (text) => {
+    $('#pv-ask').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    for (const ch of text) {
+      $('#pv-ask-input').value += ch;
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    return ask(text, 'sample');
+  },
+  showShare: () => $('#pv-share').scrollIntoView({ behavior: 'smooth', block: 'center' }),
   get explanation() {
     return state.ex;
   },

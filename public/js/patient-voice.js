@@ -3,7 +3,7 @@
 // Always reports which voice was used so the screen can say so.
 import { speak as browserSpeak, pickVoice, stopSpeaking as stopBrowser, hasBrowserVoices } from './tts.js';
 
-const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
+const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN', hg: 'en-IN' }; // hg: Hinglish in Roman script
 const urlCache = new Map();
 let audio = null;
 let openaiOk = null; // null = unknown, false after a failure (then browser for the session)

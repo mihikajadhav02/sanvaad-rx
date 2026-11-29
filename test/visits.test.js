@@ -171,3 +171,24 @@ test('patient explanation, teach-back (retry once), TTS without key, patient vie
   const page = await fetch(`${base}/p/${id}`);
   assert.match(await page.text(), /\/js\/patient\.js/);
 });
+
+test('question endpoint: answered after approval, otherwise sent to the doctor; share links', async () => {
+  const a = await post('/visits/open/p-priya', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'UTI template lagao. Paanch din baad follow-up.' });
+  const early = await post(`/visits/${id}/question`, { text: 'Ye goli khaane se pehle leni hai ya baad mein?' });
+  assert.equal(early.answered, false); // not approved yet: the doctor answers
+  await post(`/visits/${id}/approve`);
+  const q = await post(`/visits/${id}/question`, { text: 'Ye goli khaane se pehle leni hai ya baad mein?', source: 'voice' });
+  assert.equal(q.answer, 'Nitrofurantoin khaane ke baad leni hai.');
+  assert.equal(q.ttsLang, 'hg');
+  const out = await post(`/visits/${id}/question`, { text: 'Daaru pi sakti hoon?' });
+  assert.equal(out.answer, 'Yeh sawaal main doctor ko bhej deti hoon.');
+  const p = await (await fetch(`${base}/api/patients/p-priya`)).json();
+  assert.ok(p.card.pending.some((x) => x.kind === 'question' && /Daaru/.test(x.text)));
+  const share = await (await fetch(`${base}/api/visits/${id}/share`)).json();
+  assert.equal(share.lang, 'en');
+  assert.match(share.message, /^Hello Priya, your medicines from Deshpande Family Clinic:/);
+  assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
+  assert.equal(share.voiceNote, null); // no key
+});

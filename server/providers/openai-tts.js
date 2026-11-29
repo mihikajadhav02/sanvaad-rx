@@ -13,6 +13,7 @@ const INSTRUCTIONS = {
   mr: 'Speak in Marathi with a natural Maharashtrian accent. Speak slowly and clearly, warm and reassuring, for an elderly patient at a clinic. Pause briefly between medicines. Read numbers clearly.',
   hi: 'Speak in Hindi with a natural Indian accent. Speak slowly and clearly, warm and reassuring, for an elderly patient at a clinic. Pause briefly between medicines. Read numbers clearly.',
   en: 'Speak Indian English slowly and clearly, warm and reassuring, for a patient at a clinic. Pause briefly between medicines.',
+  hg: 'The text is Hindi written in Roman script (Hinglish). Speak it as natural Hindi with an Indian accent, slowly and clearly, warm and reassuring.',
   doctor: 'Speak short Hinglish confirmations quickly and clearly, in a neutral Indian accent.',
 };
 

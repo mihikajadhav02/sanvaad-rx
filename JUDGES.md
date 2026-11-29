@@ -13,9 +13,9 @@ Click **▶** next to a patient in the left queue. The visit types itself and ru
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
 | ▶ **15 Sunita** | "Pichli dawai continue karo, teen mahine" repeats her medicines for 90 days in one sentence. TSH and Vitamin D are ordered. |
-| ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. |
+| ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. She asks *"Ye goli khaane se pehle leni hai ya baad mein?"* and the answer comes only from her prescription: *"khaane ke baad"*. Then the WhatsApp share. |
 
-Every sample ends with the **patient view**: the explanation in the patient's language, then teach-back. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice").
+Every sample ends with the **patient view**: the explanation in the patient's language, teach-back, and **WhatsApp share** links for the patient and family. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice"). In **Any question?**, try `khaane se pehle ya baad?`, `ही गोळी कधी घ्यायची?` or `kitne din leni hai?`, which are answered from the prescription. Then try `daaru pi sakta hoon?`, which is sent to the doctor and appears in the health card's Pending box.
 
 Afterwards, open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
 
@@ -64,4 +64,4 @@ Red items block **Approve** until removed or overridden with a reason.
 - **Voice without a key** works in Chrome or Edge. In Firefox, type or use the sample visits. With `OPENAI_API_KEY` in `.env`, voice works in any browser.
 - **Readback voices** for the doctor are the browser's own voices, so they vary by computer.
 - **Patient voice:** with `OPENAI_API_KEY` set, explanations use an OpenAI voice (labelled AI-generated). Without a key, the browser's voice is used; with no Marathi voice, a Hindi voice reads the Devanagari text and the screen says so.
-- **Not built yet:** WhatsApp share, the patient's own questions, pharmacy and the day summary.
+- **Not built yet:** pharmacy, referral letter and lab order printing, and the day summary.

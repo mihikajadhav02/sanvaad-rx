@@ -10,6 +10,7 @@ import { changeReadback, fullReadback, cardSummary } from './readback.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay } from './parser.js';
+import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone } from './questions.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath } from './providers/openai-tts.js';
 import fs from 'node:fs';
@@ -292,10 +293,51 @@ export function visitsRouter(store) {
     });
   });
 
+  // ---- the patient's own question, answered only from this prescription ----
+  r.post('/visits/:id/question', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const text = String(req.body?.text || '').trim().slice(0, 500);
+    if (!text) return res.status(400).json({ error: 'question text required' });
+    const out = s.status === 'approved' ? answerQuestion(s.draft, text) : { answered: false, intent: 'not-approved', lang: 'hg', answer: ESCALATE.hg, medIds: [] };
+    const entry = { at: new Date().toISOString(), text, ...out, source: req.body?.source || 'typed' };
+    (s.questions ||= []).push(entry);
+    if (!out.answered) {
+      // Unanswered: the doctor sees it in the health card's Pending box.
+      (p.pending ||= []).push({ type: 'question', text: `Patient asked: “${text}”`, date: todayISO(), visitId: s.id });
+    }
+    store.logAccess(out.answered ? 'patient question answered' : 'patient question sent to doctor', p.id, out.intent);
+    store.save();
+    res.json({ ...entry, ttsLang: out.lang }); // 'hg' = Hinglish in Roman script
+  });
+
+  // ---- WhatsApp share: message in the patient's language + wa.me links (+ MP3 voice note with a key) ----
+  r.get('/visits/:id/share', async (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
+    const message = shareMessage(s.draft, p, db().doctor.clinic, lang);
+    const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
+    let voiceNote = null;
+    if (providerStatus().providers.tts === 'openai' && s.draft.medicines.length) {
+      try {
+        const out = await synthesize(buildExplanation(s.draft, p, lang).fullText, lang);
+        voiceNote = { url: `/api/tts/${out.hash}.mp3`, filename: `${p.name.split(' ')[0]}-medicines-${lang}.mp3` };
+      } catch (e) {
+        voiceNote = { error: e.message };
+      }
+    }
+    store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
+    store.save();
+    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved' });
+  });
+
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----
   r.post('/tts', async (req, res) => {
     const text = String(req.body?.text || '').trim();
-    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    const lang = [...LANGS, 'hg'].includes(req.body?.lang) ? req.body.lang : 'en';
     if (!text) return res.status(400).json({ error: 'text required' });
     if (providerStatus().providers.tts !== 'openai') return res.status(503).json({ error: 'OpenAI key not set', fallback: 'browser' });
     try {

@@ -32,7 +32,9 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
    - "Theek hai" to approve;
    - the A4 print preview;
    - the explanation to the patient in Marathi, Hindi or English;
-   - teach-back.
+   - teach-back;
+   - Priya's own question;
+   - the WhatsApp share.
 3. Or type your own lines: pick **Doctor** or **Patient**, type a sentence and press Enter. Each typed line goes through the same parser as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.
@@ -71,6 +73,14 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
 - **Teach-back:** one question about the most important medicine (an antibiotic first), e.g. *"अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?"*
   - Answer by voice or by tapping, in numbers or words in any of the three languages ("एकदा", "teen vela", "twice").
   - ✓ understood, or ✗ with the explanation repeated once and the question asked again. The result is saved on the visit.
+- **WhatsApp share:** the explanation and a text dose chart in the patient's language.
+  - A `wa.me` link for the patient and each family member who gets messages (Ramesh's son, Aarav's mother).
+  - With a key, an MP3 voice note to download.
+  - Real WhatsApp Business sending is out of scope.
+- **The patient's own question:** asked by voice or typing in the patient view, e.g. *"Ye goli khaane se pehle leni hai ya baad mein?"* → *"Nitrofurantoin khaane ke baad leni hai."*
+  - Answered only from this patient's approved prescription, using fixed templates for food timing, how many times, how many days, and when.
+  - Answered in the language of the question (Marathi, Hindi, Hinglish or English).
+  - Anything else ("daaru pi sakta hoon?", "ye goli kis liye hai?") gets *"Yeh sawaal main doctor ko bhej deti hoon"* and is added to the health card's Pending box.
 - **Print:** A4, black and white:
   - letterhead with the registration number;
   - allergies in bold;
@@ -112,8 +122,6 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 ## Honest limitations
 
 - **Phase 4 isn't finished.** Not built yet:
-  - WhatsApp share;
-  - answering the patient's questions from their prescription;
   - referral letter and lab order printing (they are captured in the draft but not printable yet);
   - the pharmacy demo;
   - the end-of-day summary.
@@ -133,7 +141,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 
 ## Roadmap
 
-1. **Patient side:** WhatsApp share with an MP3 voice note; voice questions answered only from the patient's own prescription; text-to-speech moved to the Realtime API before `gpt-4o-mini-tts` shuts down.
+1. **Patient side:** real WhatsApp Business sending; move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
 2. **Documents and day:** referral letter, lab order, pharmacy demo (patient picks by voice), "Aaj ka summary".
 3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
 4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
@@ -150,6 +158,7 @@ server/            Express API
   record.js        writes an approved visit into the health record
   print.js         A4 prescription and certificate
   lang.js          patient-facing templates (mr / hi / en), consent, teach-back
+  questions.js     patient questions answered from the prescription; WhatsApp message
   providers/       OpenAI speech-to-text and text-to-speech (cached)
 public/            browser app (plain ES modules, no build step)
 demo-data/         seed.json (doctor, 6 patients, templates, pharmacies), DEMO_PATIENTS.md

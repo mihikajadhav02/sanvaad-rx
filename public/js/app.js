@@ -1027,7 +1027,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : []), 'Explain to patient', 'Teach-back'],
+  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
   afterApproval: async (patient, t) => {
     t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
     openPrint('rx');
@@ -1054,6 +1054,16 @@ const demo = createDemoPlayer({
         t.check();
         await t.sleep(1500);
       }
+      if (patient.demo.patientAsks) {
+        t.step('Patient asks', `“${patient.demo.patientAsks}” · answered only from her prescription`);
+        await pv.ask(patient.demo.patientAsks);
+        t.check();
+        await t.sleep(2000);
+      }
+      const fam = (patient.family || []).filter((f) => f.getsMessages).map((f) => `${f.name.split(' ')[0]} (${f.relation})`);
+      t.step('WhatsApp share', `to ${patient.name.split(' ')[0]}${fam.length ? ` and ${fam.join(', ')}` : ''}${state.health?.providers.tts === 'openai' ? ' · with MP3 voice note' : ''}`);
+      pv.showShare();
+      await t.sleep(3000);
     }
     await closePatientView();
   },
