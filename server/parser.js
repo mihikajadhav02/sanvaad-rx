@@ -921,6 +921,21 @@ export function parsePatient(text) {
   return { original, symptoms, duration, summaryEn, language: detectLanguage(original) };
 }
 
+// ---------- teach-back ----------
+/**
+ * How many times a day the patient says they will take the medicine, from an answer in any of the
+ * three languages: "teen vela", "दिवसातून तीन वेळा", "सुबह और रात", "twice", "3". Null if unclear.
+ */
+export function parseTimesPerDay(text) {
+  const s = ` ${numberize(normalize(text))} `;
+  const [pattern] = extractFrequency(s);
+  if (pattern && /^[\d½.]+(-[\d½.]+){2,3}$/.test(pattern)) {
+    return pattern.split('-').reduce((n, x) => n + (x === '0' ? 0 : 1), 0);
+  }
+  const m = /(?<![\d.])([1-6])(?![\d.])/.exec(s);
+  return m ? Number(m[1]) : null;
+}
+
 // ---------- consent / language ----------
 const YES = ['हो', 'होय', 'हां', 'हाँ', 'हा', 'ho', 'hoy', 'haan', 'han', 'haa', 'ha', 'ji', 'jee', 'ji haan', 'theek hai', 'thik hai', 'theek aahe', 'thik aahe',
   'ठीक आहे', 'ठीक है', 'yes', 'yeah', 'yep', 'ok', 'okay', 'chalega', 'chalel', 'चालेल', 'चलेगा', 'sure', 'kar lo', 'kara', 'zaroor', 'jarur', 'जरूर', 'हरकत नाही', 'harkat nahi'];

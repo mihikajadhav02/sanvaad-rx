@@ -161,7 +161,7 @@ export function createApp({ store = createStore() } = {}) {
   });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
   // Patient view deep link (Phase 4) and any other client route fall back to the SPA shell.
-  app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));
+  app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'patient.html')));
 
   // Never leak internals (or anything from env) in error responses.
   // eslint-disable-next-line no-unused-vars

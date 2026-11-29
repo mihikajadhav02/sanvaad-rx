@@ -22,6 +22,7 @@ export const api = {
   safety: (body) => request('POST', '/api/safety', body),
   openVisit: (patientId, body = {}) => request('POST', `/api/visits/open/${encodeURIComponent(patientId)}`, body),
   command: (body) => request('POST', '/api/command', body),
+  getVisit: (visitId) => request('GET', `/api/visits/${visitId}`),
   utterance: (visitId, body) => request('POST', `/api/visits/${visitId}/utterance`, body),
   consent: (visitId, body) => request('POST', `/api/visits/${visitId}/consent`, body),
   override: (visitId, body) => request('POST', `/api/visits/${visitId}/override`, body),

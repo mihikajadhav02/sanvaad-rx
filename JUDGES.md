@@ -8,12 +8,14 @@ Click **▶** next to a patient in the left queue. The visit types itself and ru
 
 | Click | What to look for |
 |---|---|
-| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. Approve, then the A4 print (`PARACETAMOL 650 mg`). His diabetes and BP medicines stay on the health card. |
+| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. Approve, then the A4 print, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
 | ▶ **12 Aarav** (7 y, 22 kg) | Paracetamol 650 mg is flagged **red: "22 kg → 220–330 mg per dose"**. The correction to syrup 6.5 ml is accepted. His mother gives consent. |
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
 | ▶ **15 Sunita** | "Pichli dawai continue karo, teen mahine" repeats her medicines for 90 days in one sentence. TSH and Vitamin D are ordered. |
 | ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. |
+
+Every sample ends with the **patient view**: the explanation in the patient's language, then teach-back. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice").
 
 Afterwards, open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
 
@@ -60,5 +62,6 @@ Red items block **Approve** until removed or overridden with a reason.
 ## Notes
 
 - **Voice without a key** works in Chrome or Edge. In Firefox, type or use the sample visits. With `OPENAI_API_KEY` in `.env`, voice works in any browser.
-- **Readback voices** are the browser's own voices, so they vary by computer.
-- **Not built yet:** the patient explanation and teach-back, WhatsApp share, pharmacy and the day summary.
+- **Readback voices** for the doctor are the browser's own voices, so they vary by computer.
+- **Patient voice:** with `OPENAI_API_KEY` set, explanations use an OpenAI voice (labelled AI-generated). Without a key, the browser's voice is used; with no Marathi voice, a Hindi voice reads the Devanagari text and the screen says so.
+- **Not built yet:** WhatsApp share, the patient's own questions, pharmacy and the day summary.

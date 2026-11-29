@@ -1,0 +1,48 @@
+/* Patient view: large type, readable at arm's length, Devanagari friendly. */
+:root { --ink: #1b2a2f; --muted: #5f6f74; --line: #dde4e5; --accent: #0f766e; --soft: #e6f4f2; --red: #b42318; --green: #15803d; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Mangal', sans-serif; color: var(--ink); background: #f7faf9; font-size: 19px; line-height: 1.5; }
+.small { font-size: 0.8rem; color: var(--muted); }
+.pv-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.9rem 1.2rem; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.pv-clinic { font-size: 0.85rem; color: var(--muted); }
+.pv-name { margin: 0; font-size: 1.6rem; }
+.pv-langs { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.pv-langs button { font: inherit; font-size: 1rem; border: 0; background: #fff; padding: 0.55rem 0.9rem; min-height: 48px; cursor: pointer; }
+.pv-langs button.active { background: var(--accent); color: #fff; }
+.pv-main { max-width: 860px; margin: 0 auto; padding: 1rem 1.2rem 2rem; }
+.pv-draft { background: #fef3e2; color: #b45309; padding: 0.6rem 0.9rem; border-radius: 10px; margin-bottom: 0.8rem; }
+.pv-play-row { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; margin: 0.4rem 0 1rem; }
+.pv-play { font: inherit; font-size: 1.35rem; font-weight: 700; background: var(--accent); color: #fff; border: 0; border-radius: 16px; padding: 0.8rem 1.6rem; min-height: 64px; cursor: pointer; box-shadow: 0 3px 10px rgb(15 118 110 / 25%); }
+.pv-intro { font-size: 1.15rem; margin: 0.6rem 0; }
+.pv-meds { display: grid; gap: 0.8rem; }
+.med { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem 1rem; }
+.med.tb-target { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
+.med-top { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
+.med h3 { margin: 0; font-size: 1.3rem; }
+.brand { font-weight: 400; color: var(--muted); font-size: 1rem; }
+.say { font-size: 1.4rem; border: 1px solid var(--line); background: #fff; border-radius: 12px; width: 52px; height: 52px; cursor: pointer; }
+.chart { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.7rem 0; }
+.chart.sos { display: block; background: #fef3e2; border-radius: 12px; padding: 0.6rem; }
+.slot { border-radius: 12px; padding: 0.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.95rem; }
+.slot .ico { font-size: 2rem; line-height: 1.1; }
+.slot.on { background: var(--soft); border: 2px solid var(--accent); }
+.slot.off { background: #f2f4f4; opacity: 0.45; border: 2px dashed #c9d2d3; }
+.slot.note { grid-column: 1 / -1; background: #f2f4f4; }
+.line { margin: 0.3rem 0 0; font-size: 1.1rem; }
+.food { font-size: 1.3rem; margin-top: 0.2rem; }
+.pv-tail { margin-top: 0.8rem; font-size: 1.05rem; }
+.pv-tb { margin-top: 1.2rem; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 16px; padding: 1rem; }
+.pv-tb h2 { margin: 0 0 0.3rem; font-size: 1.2rem; color: #3730a3; }
+.pv-tb-q { font-size: 1.25rem; margin: 0.2rem 0 0.7rem; }
+.pv-tb-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.pv-mic { font-size: 1.8rem; width: 72px; height: 72px; border-radius: 50%; border: 0; background: #3730a3; color: #fff; cursor: pointer; box-shadow: 0 0 0 calc(var(--level, 0) * 14px) rgb(55 48 163 / 20%); }
+.pv-mic.on { background: #b42318; }
+.pv-tb-nums { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+.pv-tb-nums button { font: inherit; font-size: 1.05rem; border: 1px solid #c7d2fe; background: #fff; border-radius: 12px; padding: 0.5rem 0.9rem; min-height: 52px; cursor: pointer; }
+.pv-tb-status { margin-top: 0.5rem; min-height: 1.3em; }
+.pv-tb-result { margin-top: 0.4rem; font-size: 1.2rem; font-weight: 700; }
+.pv-tb-result.pass { color: var(--green); }
+.pv-tb-result.fail { color: var(--red); }
+.pv-foot { text-align: center; padding: 1rem; }
+body.embedded .pv-head { position: sticky; top: 0; z-index: 2; }
+button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }

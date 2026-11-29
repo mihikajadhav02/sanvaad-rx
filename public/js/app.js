@@ -489,7 +489,8 @@ function renderStatusChip() {
   }
   const p = state.health.providers;
   const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : state.engine === 'unavailable' ? 'unavailable' : 'typing only';
-  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
+  const ttsLabel = p.tts === 'openai' ? 'OpenAI (patient) + browser (readback)' : PROVIDER_LABEL[p.tts];
+  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${ttsLabel}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
   const keySet = state.health.keys.OPENAI_API_KEY === 'set';
   chip.title = [
@@ -617,7 +618,9 @@ function renderDraftView() {
   ab.hidden = !locked;
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
-    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}. Say “print karo” to print, or “agla patient” for the next patient.`;
+    const tb = v.teachback;
+    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next: 🧑 Patient view to explain the medicines.';
+    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}.${tbText} Say “print karo” to print, or “agla patient” for the next patient.`;
   }
 }
 
@@ -757,6 +760,11 @@ function wire() {
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-print').addEventListener('click', () => openPrint('rx'));
+  $('#btn-patient-view').addEventListener('click', () => openPatientView());
+  $('#btn-patient-close').addEventListener('click', () => closePatientView());
+  $('#patient-dialog').addEventListener('close', () => {
+    if ($('#patient-frame').src !== 'about:blank') closePatientView();
+  });
   $('#btn-print-close').addEventListener('click', () => $('#print-dialog').close());
   $('#btn-print-now').addEventListener('click', () => $('#print-frame').contentWindow?.print());
   $('#print-tabs').addEventListener('click', (e) => {
@@ -941,6 +949,47 @@ function openPrint(which = 'rx') {
   if (!dlg.open) dlg.showModal();
 }
 
+// ---------------------------------------------------------------- patient view (explanation + teach-back)
+/** Open the patient view in a dialog. Resolves with the embedded page's API once loaded. */
+function openPatientView() {
+  const v = state.visit;
+  if (!v) return Promise.resolve(null);
+  stopListening(); // the patient view may use the microphone for teach-back
+  stopSpeaking();
+  const url = `/p/${v.id}?embed=1`;
+  $('#patient-open-tab').href = `/p/${v.id}`;
+  const frame = $('#patient-frame');
+  const loaded = new Promise((resolve) => {
+    frame.onload = async () => {
+      const api2 = frame.contentWindow?.sanvaadPatient;
+      if (api2) await api2.ready.catch(() => {});
+      resolve(api2 || null);
+    };
+  });
+  frame.src = url;
+  const dlg = $('#patient-dialog');
+  if (!dlg.open) dlg.showModal();
+  return loaded;
+}
+
+async function closePatientView() {
+  const frame = $('#patient-frame');
+  try {
+    frame.contentWindow?.sanvaadPatient && frame.contentWindow.document.querySelectorAll('audio').forEach((a) => a.pause());
+  } catch {
+    /* ignore */
+  }
+  frame.src = 'about:blank';
+  $('#patient-dialog').close();
+  if (state.visit) {
+    const r = await api.getVisit(state.visit.id).catch(() => null);
+    if (r) {
+      applyVisit(r.visit);
+      renderDraftView();
+    }
+  }
+}
+
 // ---------------------------------------------------------------- sample visits
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
@@ -978,7 +1027,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : [])],
+  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : []), 'Explain to patient', 'Teach-back'],
   afterApproval: async (patient, t) => {
     t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
     openPrint('rx');
@@ -990,6 +1039,23 @@ const demo = createDemoPlayer({
       await t.sleep(3500);
     }
     $('#print-dialog').close();
+
+    const LN = { mr: 'Marathi', hi: 'Hindi', en: 'English' };
+    t.step('Explain to patient', `${LN[patient.language] || ''} · fixed templates · dose chart`);
+    const pv = await openPatientView();
+    t.check();
+    if (pv) {
+      await pv.playAll();
+      t.check();
+      const tb = pv.explanation?.teachback;
+      if (tb) {
+        t.step('Teach-back', `asks: “${tb.question}”`);
+        await pv.teachBack(tb.sampleAnswer);
+        t.check();
+        await t.sleep(1500);
+      }
+    }
+    await closePatientView();
   },
 });
 

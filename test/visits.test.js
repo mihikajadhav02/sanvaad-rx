@@ -137,3 +137,37 @@ test('patient summary, new patient, STT without key, latency metrics', async () 
   assert.equal(m.count, 2);
   assert.equal(m.under2s, 50);
 });
+
+test('patient explanation, teach-back (retry once), TTS without key, patient view page', async () => {
+  const a = await post('/visits/open/p-ramesh', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'Dolo 650 teen vela paach divas jevnanantar. Azithromycin 500 roz ek vela teen divas. Paach divsanni follow-up.' });
+  const ex = await (await fetch(`${base}/api/visits/${id}/explain`)).json();
+  assert.equal(ex.lang, 'mr');
+  assert.equal(ex.items[0].text, 'पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस.');
+  assert.match(ex.fullText, /^तुमची औषधं: /);
+  assert.match(ex.fullText, /तुमची नेहमीची औषधं पण चालू ठेवा\./);
+  assert.match(ex.fullText, /डिसेंबरला पुन्हा दाखवायला या\./);
+  assert.equal(ex.teachback.question, 'अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?');
+  assert.equal(ex.teachback.sampleAnswer, 'दिवसातून एक वेळा.');
+  assert.equal(ex.tts, 'browser');
+  const hi = await (await fetch(`${base}/api/visits/${id}/explain?lang=hi`)).json();
+  assert.match(hi.items[1].text, /^अज़िथ्रोमाइसिन: सुबह एक गोली/);
+
+  const wrong = await post(`/visits/${id}/teachback`, { text: 'तीन वेळा', source: 'voice' });
+  assert.equal(wrong.passed, false);
+  assert.equal(wrong.retry, true);
+  assert.match(wrong.say, /^थोडं परत ऐका\. अझिथ्रोमायसिन/);
+  const right = await post(`/visits/${id}/teachback`, { text: 'दिवसातून एकदा', source: 'voice' });
+  assert.equal(right.passed, true);
+  assert.equal(right.say, 'बरोबर! दिवसातून एक वेळा.');
+  const v = await (await fetch(`${base}/api/visits/${id}`)).json();
+  assert.equal(v.visit.teachback.attempts.length, 2);
+  assert.equal(v.visit.teachback.passed, true);
+
+  const tts = await post('/tts', { text: 'नमस्कार', lang: 'mr' });
+  assert.equal(tts.status, 503);
+  assert.equal(tts.error, 'OpenAI key not set');
+  const page = await fetch(`${base}/p/${id}`);
+  assert.match(await page.text(), /\/js\/patient\.js/);
+});

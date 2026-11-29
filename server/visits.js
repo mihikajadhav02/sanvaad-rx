@@ -8,10 +8,14 @@ import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.j
 import { checkSafety, canApprove } from './safety.js';
 import { changeReadback, fullReadback, cardSummary } from './readback.js';
 import { buildHealthCard } from './healthcard.js';
-import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver } from './lang.js';
+import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
+import { parseTimesPerDay } from './parser.js';
+import { dosesPerDay } from './drugs.js';
+import { synthesize, cachedPath } from './providers/openai-tts.js';
+import fs from 'node:fs';
 import { todayISO } from './store.js';
 import { applyVisitToRecord } from './record.js';
-import { hasOpenAIKey, providerStatus } from './config.js';
+import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
 
 const MAX_HISTORY = 30;
@@ -31,7 +35,7 @@ export function visitsRouter(store) {
       id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null,
       consent: s.consent, doctorOnly: s.consent?.answer === 'no',
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
-      transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags),
+      transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
     };
   }
@@ -223,6 +227,89 @@ export function visitsRouter(store) {
     const result = approve(s);
     store.save();
     res.status(result.ok ? 200 : 409).json({ visit: view(s), approval: result });
+  });
+
+  // ---- patient explanation (fixed templates) + teach-back ----
+  const LANGS = ['mr', 'hi', 'en'];
+  function explanationFor(s, lang) {
+    const p = db().patients[s.patientId];
+    const L = LANGS.includes(lang) ? lang : p.language || 'en';
+    const ex = buildExplanation(s.draft, p, L);
+    const target = teachBackTarget(s.draft);
+    const expected = target ? dosesPerDay(target.frequency) : null;
+    return {
+      ...ex,
+      patient: { name: p.name, language: p.language || 'en', phone: p.phone || null },
+      clinic: db().doctor.clinic.name,
+      doctor: db().doctor.name,
+      approved: s.status === 'approved',
+      speechLang: SPEECH_LANG[L],
+      aiVoiceNote: PHRASES.aiVoice[L],
+      followUp: s.draft.followUp?.date || null,
+      tests: s.draft.tests,
+      teachback: target
+        ? { medId: target.id, question: teachBackQuestion(target, L), expected, sampleAnswer: TEACHBACK_RESULT.answer[L](expected), line: explainMedicine(target, L) }
+        : null,
+      teachbackResult: s.teachback || null,
+      tts: providerStatus().providers.tts,
+    };
+  }
+
+  r.get('/visits/:id/explain', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const ex = explanationFor(s, req.query.lang);
+    store.logAccess('patient explanation', s.patientId, ex.lang);
+    store.save();
+    // Warm the voice cache so "Play" starts at once.
+    if (ex.tts === 'openai' && s.draft.medicines.length) synthesize(ex.fullText, ex.lang).catch(() => {});
+    res.json(ex);
+  });
+
+  r.post('/visits/:id/teachback', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : p.language || 'en';
+    const target = teachBackTarget(s.draft);
+    if (!target) return res.status(409).json({ error: 'No medicine to ask about.' });
+    const text = String(req.body?.text || '').slice(0, 500);
+    const heard = req.body?.count != null ? Number(req.body.count) : parseTimesPerDay(text);
+    const expected = dosesPerDay(target.frequency);
+    const passed = heard === expected;
+    const tb = (s.teachback ||= { medId: target.id, generic: target.generic, expected, attempts: [] });
+    tb.attempts.push({ at: new Date().toISOString(), answer: text || String(heard), heard, passed, source: req.body?.source || 'tap' });
+    tb.passed = passed;
+    tb.final = passed || tb.attempts.length >= 2;
+    const visit = db().visits.find((v) => v.id === s.id);
+    if (visit) visit.teachback = tb;
+    store.logAccess('teach-back', s.patientId, passed ? 'understood' : 'not yet');
+    store.save();
+    res.json({
+      passed, heard, expected, attempts: tb.attempts.length, retry: !passed && tb.attempts.length < 2,
+      say: passed ? `${TEACHBACK_RESULT.pass[lang]} ${TEACHBACK_RESULT.answer[lang](expected)}` : `${TEACHBACK_RESULT.fail[lang]} ${explainMedicine(target, lang)}`,
+      question: teachBackQuestion(target, lang), speechLang: SPEECH_LANG[lang],
+    });
+  });
+
+  // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----
+  r.post('/tts', async (req, res) => {
+    const text = String(req.body?.text || '').trim();
+    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    if (!text) return res.status(400).json({ error: 'text required' });
+    if (providerStatus().providers.tts !== 'openai') return res.status(503).json({ error: 'OpenAI key not set', fallback: 'browser' });
+    try {
+      const out = await synthesize(text, lang);
+      res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, ms: out.ms, voice: `OpenAI ${config.models.ttsVoice}` });
+    } catch (e) {
+      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });
+    }
+  });
+  r.get('/tts/:hash.mp3', (req, res) => {
+    const file = cachedPath(req.params.hash);
+    if (!file || !fs.existsSync(file)) return res.status(404).json({ error: 'not found' });
+    res.setHeader('Cache-Control', 'private, max-age=86400');
+    res.type('audio/mpeg').sendFile(file);
   });
 
   // Commands spoken with no patient open.

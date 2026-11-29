@@ -1,20 +1,20 @@
-// Patient-facing fixed phrases. Phase 3: consent. Phase 4 adds dosing explanations, teach-back,
-// pharmacy prompts and the "I'll ask the doctor" line.
+// Patient-facing fixed phrases in Marathi, Hindi and English. Everything the patient hears about
+// doses is built from these templates (never free LLM text).
 // Marathi lines: for native-speaker review.
+import { getDrug, dosesPerDay } from './drugs.js';
 
+export const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
+
+// ---------------------------------------------------------------- consent
 export const CONSENT_QUESTION = {
   mr: 'आपण बोलणं रेकॉर्ड करू का? फक्त तुमच्या उपचारासाठी.', // for native-speaker review
   hi: 'क्या हम बातचीत रिकॉर्ड करें? सिर्फ़ आपके इलाज के लिए।',
   en: 'May we record this conversation? Only for your treatment.',
 };
-
 export const CONSENT_RESULT = {
   yes: { mr: 'धन्यवाद.', hi: 'धन्यवाद।', en: 'Thank you.' }, // mr: for native-speaker review
   no: { mr: 'ठीक आहे. फक्त डॉक्टर बोलतील.', hi: 'ठीक है। सिर्फ़ डॉक्टर बोलेंगे।', en: 'Okay. Only the doctor will dictate.' }, // mr: for native-speaker review
 };
-
-/** BCP-47 tag for speech recognition / synthesis. */
-export const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 
 /** The person who answers consent: the patient, or for a child the family member who gives consent. */
 export function consentGiver(patient) {
@@ -24,3 +24,198 @@ export function consentGiver(patient) {
   }
   return { name: patient.name, relation: 'self' };
 }
+
+// ---------------------------------------------------------------- numbers
+const NUM = {
+  mr: { 1: 'एक', 2: 'दोन', 3: 'तीन', 4: 'चार', 5: 'पाच', 6: 'सहा', 7: 'सात', 8: 'आठ', 9: 'नऊ', 10: 'दहा', 12: 'बारा', 14: 'चौदा', 15: 'पंधरा', 20: 'वीस', 21: 'एकवीस', 30: 'तीस', 60: 'साठ', 90: 'नव्वद' },
+  hi: { 1: 'एक', 2: 'दो', 3: 'तीन', 4: 'चार', 5: 'पांच', 6: 'छह', 7: 'सात', 8: 'आठ', 9: 'नौ', 10: 'दस', 12: 'बारह', 14: 'चौदह', 15: 'पंद्रह', 20: 'बीस', 21: 'इक्कीस', 30: 'तीस', 60: 'साठ', 90: 'नब्बे' },
+  en: { 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five', 6: 'six', 7: 'seven', 8: 'eight', 9: 'nine', 10: 'ten', 12: 'twelve', 14: 'fourteen', 15: 'fifteen', 20: 'twenty', 30: 'thirty' },
+};
+const HALF = { mr: { 0.5: 'अर्धा', 1.5: 'दीड', 2.5: 'अडीच', prefix: 'साडे' }, hi: { 0.5: 'आधा', 1.5: 'डेढ़', 2.5: 'ढाई', prefix: 'साढ़े ' }, en: { 0.5: 'half', 1.5: 'one and a half', 2.5: 'two and a half' } };
+
+/** Spoken number: 5 -> "पाच", 6.5 -> "साडेसहा" / "साढ़े छह" / "six and a half". */
+export function numWord(n, lang) {
+  if (NUM[lang][n]) return NUM[lang][n];
+  if (HALF[lang][n]) return HALF[lang][n];
+  const whole = Math.floor(n);
+  if (n - whole === 0.5 && NUM[lang][whole]) return lang === 'en' ? `${NUM.en[whole]} and a half` : `${HALF[lang].prefix}${NUM[lang][whole]}`;
+  return String(n);
+}
+
+// ---------------------------------------------------------------- medicine names
+// Devanagari forms so patients who do not read English can read the explanation. Fallback: Latin.
+const DEVA = {
+  Paracetamol: 'पॅरासिटामॉल', Ibuprofen: 'आयबुप्रोफेन', Diclofenac: 'डायक्लोफेनाक', Aceclofenac: 'असिक्लोफेनाक', Aspirin: 'ॲस्पिरिन',
+  Amoxicillin: 'अमॉक्सिसिलिन', 'Amoxicillin + Clavulanic Acid': 'अमॉक्सिसिलिन-क्लॅव्ह्युलानिक ॲसिड', Azithromycin: 'अझिथ्रोमायसिन', Cefixime: 'सेफिक्झिम',
+  Ciprofloxacin: 'सिप्रोफ्लॉक्सासिन', Metronidazole: 'मेट्रोनिडाझोल', Nitrofurantoin: 'नायट्रोफ्युरँटॉइन', Doxycycline: 'डॉक्सीसायक्लिन',
+  Pantoprazole: 'पॅन्टोप्राझोल', Omeprazole: 'ओमेप्राझोल', Rabeprazole: 'रॅबेप्राझोल', Domperidone: 'डॉम्पेरिडोन', Ondansetron: 'ऑन्डान्सेट्रॉन',
+  Cetirizine: 'सेटिरिझिन', Levocetirizine: 'लेव्होसेटिरिझिन', Montelukast: 'मॉन्टेल्युकास्ट', Salbutamol: 'साल्ब्युटामॉल',
+  Metformin: 'मेटफॉर्मिन', Glimepiride: 'ग्लिमेपिराइड', Amlodipine: 'अम्लोडिपिन', Telmisartan: 'टेल्मिसार्टन', Losartan: 'लोसार्टन',
+  Atorvastatin: 'ॲटोर्व्हास्टॅटिन', Clopidogrel: 'क्लोपिडोग्रेल', Levothyroxine: 'लेव्होथायरॉक्सिन', 'Vitamin D3': 'व्हिटॅमिन डी3',
+  'Folic Acid': 'फॉलिक ॲसिड', Prednisolone: 'प्रेडनिसोलोन',
+};
+// Hindi spellings that differ from the Marathi ones.
+const DEVA_HI = { Paracetamol: 'पैरासिटामोल', Amoxicillin: 'अमोक्सिसिलिन', Azithromycin: 'अज़िथ्रोमाइसिन', Pantoprazole: 'पैंटोप्राज़ोल', 'Vitamin D3': 'विटामिन डी3', Aspirin: 'एस्पिरिन' };
+const BRAND_DEVA = { Dolo: 'डोलो', Crocin: 'क्रोसिन', Calpol: 'कॅलपोल', Azee: 'अझी', Pan: 'पॅन', Pantocid: 'पॅन्टोसिड', Domstal: 'डॉमस्टाल', Niftran: 'निफ्ट्रान', Thyronorm: 'थायरोनॉर्म', 'Uprise D3': 'अपराइज डी3', Glycomet: 'ग्लायकोमेट', Amlong: 'अमलाँग', Ecosprin: 'इकोस्प्रिन', Clopilet: 'क्लोपिलेट', Atorva: 'ॲटोर्व्हा', Telma: 'टेल्मा', Cetzine: 'सेटझिन', Brufen: 'ब्रुफेन', Augmentin: 'ऑगमेंटिन' };
+
+export function medName(generic, lang) {
+  if (lang === 'en') return generic;
+  return (lang === 'hi' && DEVA_HI[generic]) || DEVA[generic] || generic;
+}
+/** Brand as the patient knows the pack: "Dolo 650" -> "डोलो" (the strength is on the prescription). */
+function brandName(brand, lang) {
+  if (!brand) return brand;
+  const base = brand.replace(/\s*[\d.]+\s*k?$/i, '').trim() || brand;
+  if (lang === 'en') return base;
+  return BRAND_DEVA[base] || base;
+}
+
+// ---------------------------------------------------------------- dosing phrases
+const FREQ = {
+  '1-1-1': { mr: 'सकाळी, दुपारी आणि रात्री', hi: 'सुबह, दोपहर और रात', en: 'in the morning, afternoon and at night' },
+  '1-0-1': { mr: 'सकाळी आणि रात्री', hi: 'सुबह और रात', en: 'in the morning and at night' },
+  '1-0-0': { mr: 'सकाळी', hi: 'सुबह', en: 'in the morning' },
+  '0-1-0': { mr: 'दुपारी', hi: 'दोपहर में', en: 'in the afternoon' },
+  '0-0-1': { mr: 'रात्री', hi: 'रात को', en: 'at night' },
+  '1-1-0': { mr: 'सकाळी आणि दुपारी', hi: 'सुबह और दोपहर', en: 'in the morning and afternoon' },
+  '0-1-1': { mr: 'दुपारी आणि रात्री', hi: 'दोपहर और रात', en: 'in the afternoon and at night' },
+  '1-1-1-1': { mr: 'दिवसातून चार वेळा', hi: 'दिन में चार बार', en: 'four times a day' },
+  SOS: { mr: 'गरज लागेल तेव्हाच', hi: 'ज़रूरत पड़ने पर ही', en: 'only when needed' },
+  Weekly: { mr: 'आठवड्यातून एकदा', hi: 'हफ़्ते में एक बार', en: 'once a week' },
+};
+const FOOD = {
+  After: { mr: 'जेवणानंतर', hi: 'खाने के बाद', en: 'after food' },
+  Before: { mr: 'जेवणापूर्वी, उपाशीपोटी', hi: 'खाने से पहले, खाली पेट', en: 'before food, on an empty stomach' },
+  Any: { mr: 'जेवणाआधी किंवा नंतर', hi: 'खाने से पहले या बाद', en: 'with or without food' },
+};
+const UNIT = {
+  tablet: { mr: 'गोळी', hi: 'गोली', en: ['tablet', 'tablets'] },
+  capsule: { mr: 'कॅप्सूल', hi: 'कैप्सूल', en: ['capsule', 'capsules'] },
+  sachet: { mr: 'पुडी', hi: 'पाउच', en: ['sachet', 'sachets'] },
+};
+
+export function durationPhrase(days, lang) {
+  if (days == null) return null;
+  if (days >= 30 && days % 30 === 0) {
+    const n = days / 30;
+    return { mr: `${numWord(n, 'mr')} ${n === 1 ? 'महिना' : 'महिने'}`, hi: `${numWord(n, 'hi')} ${n === 1 ? 'महीना' : 'महीने'}`, en: `for ${numWord(n, 'en')} month${n === 1 ? '' : 's'}` }[lang];
+  }
+  if (days >= 7 && days % 7 === 0) {
+    const n = days / 7;
+    return { mr: `${numWord(n, 'mr')} ${n === 1 ? 'आठवडा' : 'आठवडे'}`, hi: `${numWord(n, 'hi')} ${n === 1 ? 'हफ़्ता' : 'हफ़्ते'}`, en: `for ${numWord(n, 'en')} week${n === 1 ? '' : 's'}` }[lang];
+  }
+  return { mr: `${numWord(days, 'mr')} ${days === 1 ? 'दिवस' : 'दिवस'}`, hi: `${numWord(days, 'hi')} दिन`, en: `for ${numWord(days, 'en')} day${days === 1 ? '' : 's'}` }[lang];
+}
+
+/** "एक-एक गोळी" / "6.5 ml" etc.: the amount per dose. */
+function amountPhrase(m, lang, multi) {
+  if (m.form === 'syrup' || m.doseUnit === 'ml') {
+    const ml = m.doseValue ?? null;
+    if (ml == null) return { mr: 'डॉक्टरांनी सांगितल्याप्रमाणे', hi: 'डॉक्टर के बताए अनुसार', en: 'as the doctor said' }[lang];
+    const w = numWord(ml, lang);
+    return { mr: `${multi ? `${w}-${w}` : w} मिली`, hi: `${multi ? `${w}-${w}` : w} ml`, en: `${w} ml${multi ? ' each time' : ''}` }[lang];
+  }
+  const count = m.doseValue && m.doseUnit !== 'ml' ? m.doseValue : 1;
+  const u = UNIT[m.form] || UNIT.tablet;
+  if (lang === 'en') return `${numWord(count, 'en')} ${count === 1 ? u.en[0] : u.en[1]}${multi ? ' each time' : ''}`;
+  const w = numWord(count, lang);
+  return `${multi ? `${w}-${w}` : w} ${u[lang]}`;
+}
+
+/** Morning / afternoon / night slots for the dose chart (sun, sun-high, moon icons). */
+export function doseChart(m) {
+  const f = m.frequency || '';
+  if (/^[\d½.]+(-[\d½.]+){2}$/.test(f)) {
+    const [mo, af, ni] = f.split('-');
+    return { morning: mo !== '0', afternoon: af !== '0', night: ni !== '0', note: null };
+  }
+  if (f === '1-1-1-1') return { morning: true, afternoon: true, night: true, note: '4×' };
+  if (f === 'SOS') return { morning: false, afternoon: false, night: false, note: 'SOS' };
+  if (f === 'Weekly') return { morning: true, afternoon: false, night: false, note: 'weekly' };
+  return { morning: false, afternoon: false, night: false, note: f || '?' };
+}
+
+/**
+ * One medicine explained to the patient, e.g. Marathi:
+ * "पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस."
+ */
+export function explainMedicine(m, lang) {
+  const name = medName(m.generic, lang);
+  const brand = brandName(m.brand, lang);
+  const syrup = m.form === 'syrup';
+  const intro = brand
+    ? { mr: `${name}, ${syrup ? 'जे' : 'जी'} ${brand} नावाने मिळते:`, hi: `${name}, ${syrup ? 'जो' : 'जो'} ${brand} नाम से मिलती है:`, en: `${name}, known as ${brand}:` }[lang]
+    : `${name}${syrup ? { mr: ' (पातळ औषध)', hi: ' (सिरप)', en: ' syrup' }[lang] : ''}:`;
+  const per = dosesPerDay(m.frequency);
+  const multi = per != null && per > 1;
+  const when = FREQ[m.frequency]?.[lang] || m.frequency || '';
+  const parts = [`${when} ${amountPhrase(m, lang, multi)}`.trim()];
+  if (m.food && FOOD[m.food]) parts.push(FOOD[m.food][lang]);
+  const dur = durationPhrase(m.durationDays, lang);
+  if (dur) parts.push(dur);
+  const end = lang === 'hi' ? '।' : '.';
+  return `${intro} ${parts.join(', ')}${end}`;
+}
+
+const MONTHS = {
+  mr: ['जानेवारी', 'फेब्रुवारी', 'मार्च', 'एप्रिल', 'मे', 'जून', 'जुलै', 'ऑगस्ट', 'सप्टेंबर', 'ऑक्टोबर', 'नोव्हेंबर', 'डिसेंबर'],
+  hi: ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+export function dateWords(iso, lang) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? `${Number(m[3])} ${MONTHS[lang][Number(m[2]) - 1]}` : null;
+}
+
+export const PHRASES = {
+  intro: { mr: 'तुमची औषधं:', hi: 'आपकी दवाइयां:', en: 'Your medicines:' },
+  followUp: { mr: (d) => `${d}ला पुन्हा दाखवायला या.`, hi: (d) => `${d} को फिर से दिखाने आइए।`, en: (d) => `Please come back on ${d}.` },
+  tests: { mr: (t) => `ही तपासणी करून घ्या: ${t}.`, hi: (t) => `ये जांच करवाइए: ${t}।`, en: (t) => `Please get these tests done: ${t}.` },
+  regular: { mr: 'तुमची नेहमीची औषधं पण चालू ठेवा.', hi: 'अपनी रोज़ की दवाइयां भी चालू रखिए।', en: 'Keep taking your regular medicines too.' },
+  aiVoice: { mr: 'हा आवाज संगणकाने तयार केला आहे.', hi: 'यह आवाज़ कंप्यूटर से बनी है।', en: 'This voice is AI-generated.' },
+};
+
+/** Full explanation for the patient: one line per medicine plus tests, follow-up. */
+export function buildExplanation(draft, patient, lang) {
+  const items = draft.medicines.map((m) => ({ medId: m.id, text: explainMedicine(m, lang), chart: doseChart(m), generic: m.generic, name: medName(m.generic, lang), brand: m.brand || null, food: m.food || null, durationDays: m.durationDays ?? null, frequency: m.frequency || null, dose: m.dose || null }));
+  const tail = [];
+  if (draft.tests.length) tail.push(PHRASES.tests[lang](draft.tests.join(', ')));
+  const regular = (patient.currentMeds || []).filter((c) => !c.course && !draft.medicines.some((m) => m.generic === c.generic));
+  if (regular.length) tail.push(PHRASES.regular[lang]);
+  const fu = dateWords(draft.followUp?.date, lang);
+  if (fu) tail.push(PHRASES.followUp[lang](fu));
+  const fullText = [PHRASES.intro[lang], ...items.map((i) => i.text), ...tail].join(' ');
+  return { lang, intro: PHRASES.intro[lang], items, tail, fullText };
+}
+
+// ---------------------------------------------------------------- teach-back
+/** Pick the most important medicine: an antibiotic first, then a new (non-repeat) one, then the first. */
+export function teachBackTarget(draft) {
+  const meds = draft.medicines.filter((m) => dosesPerDay(m.frequency));
+  if (!meds.length) return null;
+  return (
+    meds.find((m) => getDrug(m.generic)?.classes.includes('antibiotic')) ||
+    meds.find((m) => m.source !== 'repeat') ||
+    meds[0]
+  );
+}
+
+export function teachBackQuestion(m, lang) {
+  const name = medName(m.generic, lang);
+  const syrup = m.form === 'syrup';
+  return {
+    mr: `${name}: ${syrup ? 'हे औषध' : 'ही गोळी'} दिवसातून किती वेळा घ्यायची?`,
+    hi: `${name}: ${syrup ? 'यह दवा' : 'यह गोली'} दिन में कितनी बार लेनी है?`,
+    en: `${name}: how many times a day will you take it?`,
+  }[lang];
+}
+
+export const TEACHBACK_RESULT = {
+  pass: { mr: 'बरोबर!', hi: 'बिल्कुल सही!', en: 'That’s right!' },
+  fail: { mr: 'थोडं परत ऐका.', hi: 'एक बार फिर सुनिए।', en: 'Let me explain that once more.' },
+  answer: {
+    mr: (n) => `दिवसातून ${numWord(n, 'mr')} वेळा.`,
+    hi: (n) => `दिन में ${numWord(n, 'hi')} बार।`,
+    en: (n) => `${numWord(n, 'en')} times a day.`,
+  },
+};

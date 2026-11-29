@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="mr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sanvaad Rx · Your medicines</title>
+  <link rel="stylesheet" href="/css/patient.css" />
+</head>
+<body>
+  <header class="pv-head">
+    <div>
+      <div class="pv-clinic" id="pv-clinic"></div>
+      <h1 class="pv-name" id="pv-name">…</h1>
+    </div>
+    <div class="pv-langs" role="group" aria-label="Language">
+      <button type="button" data-lang="mr">मराठी</button>
+      <button type="button" data-lang="hi">हिंदी</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </header>
+
+  <main class="pv-main">
+    <div class="pv-draft" id="pv-draft" hidden></div>
+    <div class="pv-play-row">
+      <button type="button" class="pv-play" id="pv-play"><span aria-hidden="true">▶</span> <span id="pv-play-label">ऐका</span></button>
+      <div class="pv-voice small" id="pv-voice"></div>
+    </div>
+
+    <h2 class="pv-intro" id="pv-intro"></h2>
+    <div id="pv-meds" class="pv-meds"></div>
+    <div id="pv-tail" class="pv-tail"></div>
+
+    <section class="pv-tb" id="pv-tb" hidden aria-live="polite">
+      <h2 id="pv-tb-title"></h2>
+      <p class="pv-tb-q" id="pv-tb-q"></p>
+      <div class="pv-tb-actions">
+        <button type="button" class="pv-mic" id="pv-tb-mic" aria-label="Answer by voice">🎤</button>
+        <div class="pv-tb-nums" id="pv-tb-nums"></div>
+      </div>
+      <div class="pv-tb-status small" id="pv-tb-status"></div>
+      <div class="pv-tb-result" id="pv-tb-result"></div>
+    </section>
+
+    <section class="pv-extra" id="pv-extra"></section>
+  </main>
+  <footer class="pv-foot small" id="pv-foot"></footer>
+  <script type="module" src="/js/patient.js"></script>
+</body>
+</html>

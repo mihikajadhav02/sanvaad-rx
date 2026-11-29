@@ -30,7 +30,9 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
    - the doctor's dictation, with safety checks and a spoken readback;
    - a correction by voice;
    - "Theek hai" to approve;
-   - the A4 print preview.
+   - the A4 print preview;
+   - the explanation to the patient in Marathi, Hindi or English;
+   - teach-back.
 3. Or type your own lines: pick **Doctor** or **Patient**, type a sentence and press Enter. Each typed line goes through the same parser as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.
@@ -61,6 +63,14 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - "Theek hai" or the Approve button; red or unconfirmed items block it.
   - "Agla patient" saves the visit and opens the next token.
   - The health card updates automatically: visit, vitals, course medicines with end dates, follow-up, tests.
+- **Patient explanation:** after approval, **🧑 Patient view** (also at `/p/<visitId>`) explains each medicine in the patient's language.
+  - Built from fixed, reviewed templates, never free LLM text, e.g. *"पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस."*
+  - A morning / afternoon / night dose chart (🌅 ☀️ 🌙) and Devanagari medicine names.
+  - With a key it is spoken by OpenAI text-to-speech (`gpt-4o-mini-tts`, voice `marin`, labelled as AI-generated) and cached on disk, so the same line is never paid for twice.
+  - Without a key, or if OpenAI fails, the browser voice is used. With no Marathi voice, a Hindi voice reads the text and the screen says so.
+- **Teach-back:** one question about the most important medicine (an antibiotic first), e.g. *"अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?"*
+  - Answer by voice or by tapping, in numbers or words in any of the three languages ("एकदा", "teen vela", "twice").
+  - ✓ understood, or ✗ with the explanation repeated once and the question asked again. The result is saved on the visit.
 - **Print:** A4, black and white:
   - letterhead with the registration number;
   - allergies in bold;
@@ -102,13 +112,15 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 ## Honest limitations
 
 - **Phase 4 isn't finished.** Not built yet:
-  - the patient-facing dosing explanation in Marathi/Hindi/English and teach-back;
   - WhatsApp share;
   - answering the patient's questions from their prescription;
   - referral letter and lab order printing (they are captured in the draft but not printable yet);
   - the pharmacy demo;
   - the end-of-day summary.
-- **No OpenAI language model or OpenAI voice yet.** Understanding is rule-based. Readback uses the browser's voices, which vary by system, and many systems have no Marathi voice.
+- **No OpenAI language model yet.** Understanding is rule-based. The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
+- **Voices:**
+  - Without a key, quality depends on the browser's installed voices, and many systems have no Marathi voice.
+  - With a key, `gpt-4o-mini-tts` is used. OpenAI has announced it will shut down on 6 Jan 2027; the suggested replacement uses its Realtime API instead.
 - **Pause detection** is an energy threshold, tested with synthetic levels and recorded clips but not across many real microphones or noisy OPDs.
 - **Without a key, voice needs Chrome or Edge.** Firefox and Safari can still type, use Wispr Flow or the sample visits.
 - **Limited medical content:** the drug list has about 60 generics and the interaction list is short. Paediatric dosing covers only a few drugs, and the limits are prototype flagging values, not prescribing guidance.
@@ -121,7 +133,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 
 ## Roadmap
 
-1. **Patient side:** dosing explanation in the patient's language with a sun/moon dose chart, OpenAI text-to-speech (Marathi), teach-back, WhatsApp share, voice questions answered only from their own prescription.
+1. **Patient side:** WhatsApp share with an MP3 voice note; voice questions answered only from the patient's own prescription; text-to-speech moved to the Realtime API before `gpt-4o-mini-tts` shuts down.
 2. **Documents and day:** referral letter, lab order, pharmacy demo (patient picks by voice), "Aaj ka summary".
 3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
 4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
@@ -137,7 +149,8 @@ server/            Express API
   visits.js        visit sessions, consent, readback, approval, speech-to-text
   record.js        writes an approved visit into the health record
   print.js         A4 prescription and certificate
-  providers/       OpenAI speech-to-text
+  lang.js          patient-facing templates (mr / hi / en), consent, teach-back
+  providers/       OpenAI speech-to-text and text-to-speech (cached)
 public/            browser app (plain ES modules, no build step)
 demo-data/         seed.json (doctor, 6 patients, templates, pharmacies), DEMO_PATIENTS.md
 test/              node:test suites (parser, safety, corrections, seed scenarios, visits, VAD)

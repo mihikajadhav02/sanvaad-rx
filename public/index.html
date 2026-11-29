@@ -109,6 +109,7 @@
               <button type="button" class="btn btn-secondary btn-sm" id="btn-continue" title="Pichli dawai continue karo">Continue regular meds</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-print" title="Print karo">🖨 Print</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-patient-view" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve</button>
             </div>
@@ -140,6 +141,19 @@
         </div>
       </div>
       <iframe id="print-frame" title="A4 print preview" class="print-frame"></iframe>
+    </div>
+  </dialog>
+
+  <dialog id="patient-dialog" class="dialog dialog-wide" aria-labelledby="patient-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="patient-title">Patient view <span class="muted small">turn the screen towards the patient</span></h2>
+        <div class="print-actions">
+          <a class="btn btn-ghost btn-sm" id="patient-open-tab" target="_blank" rel="noopener">Open in new tab</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-patient-close" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <iframe id="patient-frame" title="Patient view" class="print-frame" allow="microphone; autoplay"></iframe>
     </div>
   </dialog>
 
