@@ -273,3 +273,50 @@ test('child dose re-checks when the weight is edited by tap', async () => {
   r = await post(`/visits/${id}/edit`, { op: 'set', field: 'vitals', value: { weightKg: 12 } });
   assert.ok(r.visit.flags.some((f) => f.code === 'child_dose')); // 250 mg too high for 12 kg
 });
+
+test('Group A: language detection and override, low-confidence lines, food answer, doctor vocabulary', async () => {
+  // Priya's record says English; she answers consent in Hindi -> detected.
+  const a = await post('/visits/open/p-priya', { fresh: true });
+  const id = a.visit.id;
+  const c = await post(`/visits/${id}/consent`, { text: 'हाँ', source: 'voice' });
+  assert.deepEqual(c.languageChanged, { from: 'en', to: 'hi' });
+  assert.equal(c.visit.patientLanguage, 'hi');
+  // "Marathi mein bolo" overrides it and locks it.
+  const o = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Marathi mein bolo' });
+  assert.equal(o.visit.patientLanguage, 'mr');
+  assert.equal(o.visit.languageSource, 'set by voice');
+  assert.equal(o.readback.text, 'ठीक आहे, मराठीत बोलू.');
+  const p2 = await post(`/visits/${id}/utterance`, { speaker: 'patient', text: 'ek hafte se pet mein jalan hai, khaane ke baad khatti dakaar aati hai' });
+  assert.equal(p2.visit.patientLanguage, 'mr'); // locked: not re-detected
+  const ex = await (await fetch(`${base}/api/visits/${id}/explain`)).json();
+  assert.equal(ex.lang, 'mr');
+
+  // Low confidence: "Phir se boliye", draft unchanged (spoken lines only).
+  const before = (await post(`/visits/${id}/utterance`, { text: 'Paracetamol 650 teen baar paanch din', source: 'openai' })).visit.draft;
+  for (const [text, extra] of [['Thank you.', {}], ['hmm', {}], ['kuch bhi bolo yaar', {}], ['Paracetamol 500', { confidence: 0.2 }]]) {
+    const r = await post(`/visits/${id}/utterance`, { text, source: 'browser', ...extra });
+    assert.equal(r.readback.text, 'Phir se boliye.', text);
+    assert.ok(r.lowConfidence, text);
+    assert.deepEqual(r.visit.draft.medicines, before.medicines, text);
+  }
+  // Typed text is never treated as "not heard".
+  assert.equal((await post(`/visits/${id}/utterance`, { text: 'kuch bhi bolo yaar', source: 'typed' })).lowConfidence, undefined);
+
+  // Readback asks "Khaane se pehle ya baad?" for missing food; a short answer sets it.
+  const seq = await post(`/visits/${id}/readback`);
+  assert.equal(seq.sequence.items[0].askFood, true);
+  assert.equal(seq.sequence.items[0].foodQuestion, 'Khaane se pehle ya baad?');
+  const medId = before.medicines[0].id;
+  const f = await post(`/visits/${id}/utterance`, { text: 'baad mein', expect: 'food', focusMedId: medId, source: 'openai' });
+  assert.equal(f.visit.draft.medicines[0].food, 'After');
+  assert.equal(f.readback.text, 'Theek hai, khaane ke baad.');
+
+  // Doctor vocabulary: a personal spelling maps to a generic and the matcher uses it.
+  assert.equal((await post('/vocabulary', { term: 'Paracip', generic: 'Nonexistent' })).status, 400);
+  const v = await post('/vocabulary', { term: 'Paracip', generic: 'Paracetamol', brand: true });
+  assert.equal(v.status, 201);
+  const r = await post(`/visits/${id}/utterance`, { text: 'Paracip 500 do baar teen din', mode: 'dictation' });
+  assert.ok(r.visit.draft.medicines.some((m) => m.generic === 'Paracetamol' && m.brand === 'Paracip 500'));
+  const del = await fetch(`${base}/api/vocabulary/Paracip`, { method: 'DELETE' });
+  assert.deepEqual((await del.json()).items, []);
+});

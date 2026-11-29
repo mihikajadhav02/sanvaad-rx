@@ -327,3 +327,5 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .add-row td { border-bottom: 0; padding-top: 0.5rem; }
 
 .replay { font-size: 0.85rem; }
+.vocab-add { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+.vocab-add .text-input { width: auto; min-width: 160px; padding: 0.35rem 0.5rem; }

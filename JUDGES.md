@@ -54,6 +54,8 @@ You'll get an English complaint summary, and the original words are kept.
 
 **Edit by tap:** tap any medicine row to change the name (autocomplete), strength, dose, when, days, food or brand. Use "+ Add medicine" for a new one. Vitals, findings, diagnosis, tests, advice and the follow-up date are click-to-edit. Safety warnings update as you change a field: on Kamala, add *Brufen 400* and watch the bleeding-risk flag appear.
 
+**Voice extras (need a mic):** start talking while it reads back, and it stops and listens. Say *"Marathi mein bolo"* to switch the patient's language. Mumble or cough, and it says *"Phir se boliye"* and changes nothing. In Settings → My vocabulary, add your own spelling for a medicine.
+
 ## 3. Safety checks to try
 
 - On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.

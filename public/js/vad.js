@@ -67,3 +67,34 @@ export class Vad {
     return event;
   }
 }
+
+/**
+ * Barge-in: while the app is speaking, notice the doctor starting to talk over it.
+ * The app's own voice leaks into the mic, so the threshold adapts to the level heard while speaking
+ * and needs a sustained, clearly louder sound (~200 ms) before it fires.
+ */
+export class BargeIn {
+  constructor({ minLevel = 0.06, factor = 2.5, frames = 7 } = {}) {
+    this.o = { minLevel, factor, frames };
+    this.reset();
+  }
+  reset() {
+    this.floor = null;
+    this.loud = 0;
+  }
+  /** Feed one ~30 ms frame of mic RMS while speaking; returns true when the doctor barged in. */
+  tick(rms) {
+    if (this.floor === null) this.floor = rms;
+    const threshold = Math.max(this.o.minLevel, this.floor * this.o.factor);
+    if (rms > threshold) this.loud++;
+    else {
+      this.loud = 0;
+      this.floor = this.floor * 0.9 + rms * 0.1; // learn the level of our own voice in the room
+    }
+    if (this.loud >= this.o.frames) {
+      this.loud = 0;
+      return true;
+    }
+    return false;
+  }
+}

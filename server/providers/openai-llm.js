@@ -2,6 +2,7 @@
 // adds, changes or removes (corrections applied, last value wins). Responses API with a strict
 // JSON schema. The caller validates the result and falls back to the rules parser on any problem.
 import { config, getOpenAIKey } from '../config.js';
+import { getCustomVocabulary } from '../drugs.js';
 
 const URL = 'https://api.openai.com/v1/responses';
 
@@ -65,7 +66,7 @@ export async function extractMedicines({ transcript, draft, timeoutMs = 4000 }) 
   const body = {
     model: config.models.llm,
     instructions: INSTRUCTIONS,
-    input: JSON.stringify({ transcript, current_medicines: current, focus_id: draft.focusMedId || null }),
+    input: JSON.stringify({ transcript, current_medicines: current, focus_id: draft.focusMedId || null, doctor_vocabulary: getCustomVocabulary().map((v) => `${v.term} = ${v.generic}`) }),
     text: { format: { type: 'json_schema', name: 'prescription_update', strict: true, schema: SCHEMA } },
     max_output_tokens: 1200,
     store: false,

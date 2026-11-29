@@ -13,7 +13,8 @@ import { printName } from './drugs.js';
 import { pdfFilename } from './pdf.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
-import { parseTimesPerDay } from './parser.js';
+import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence } from './parser.js';
+import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
@@ -31,6 +32,7 @@ const MAX_LATENCY = 500;
 
 export function visitsRouter(store) {
   const r = express.Router();
+  setCustomVocabulary(store.db.vocabulary || []);
   const db = () => store.db;
   const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
 
@@ -41,6 +43,7 @@ export function visitsRouter(store) {
     const lang = p.language || 'en';
     return {
       id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null, confirmedAt: s.confirmedAt || null,
+      patientLanguage: p.language || 'en', languageSource: s.langLocked ? 'set by voice' : s.langDetected ? 'detected' : 'record',
       consent: s.consent, doctorOnly: s.consent?.answer === 'no',
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
@@ -96,13 +99,23 @@ export function visitsRouter(store) {
     const { text = null, source = 'tap' } = req.body || {};
     const answer = req.body?.answer || (text ? parseYesNo(text) : null);
     if (answer !== 'yes' && answer !== 'no') return res.status(422).json({ error: 'Could not tell yes or no', heard: text });
+    // The first answer tells us the patient's language (unless it was set by voice).
+    let languageChanged = null;
+    if (text && !s.langLocked) {
+      const lang = detectLanguageConfident(text);
+      if (lang && lang !== p.language) {
+        languageChanged = { from: p.language, to: lang };
+        p.language = lang;
+        s.langDetected = true;
+      }
+    }
     const entry = { timestamp: new Date().toISOString(), answer, language: p.language || 'en', transcript: text, source, by: consentGiver(p) };
     store.write('record consent', p.id, () => {
       s.consent = entry;
       (p.consents ||= []).push(entry);
     }, answer);
     const lang = p.language || 'en';
-    res.json({ visit: view(s), say: { text: CONSENT_RESULT[answer][lang], speechLang: SPEECH_LANG[lang] } });
+    res.json({ visit: view(s), languageChanged, say: { text: CONSENT_RESULT[answer][lang], speechLang: SPEECH_LANG[lang] } });
   });
 
   // One utterance from the doctor or the patient (spoken or typed).
@@ -128,6 +141,35 @@ export function visitsRouter(store) {
     }
 
     const line = { id: randomUUID(), speaker, text: text.trim(), source, at: new Date().toISOString() };
+    const spoken = ['openai', 'browser', 'voice'].includes(source);
+
+    // "Marathi / Hindi / English mein bolo": sets the patient's language for this visit (overrides detection).
+    const langCmd = matchLanguageCommand(line.text);
+    if (langCmd) {
+      p.language = langCmd;
+      s.langLocked = true;
+      s.transcript.push({ ...line, effects: false });
+      store.logAccess('set patient language', p.id, langCmd);
+      store.save();
+      const said = { mr: 'ठीक आहे, मराठीत बोलू.', hi: 'ठीक है, हिंदी में बात करेंगे।', en: 'Okay, we will use English.' }[langCmd];
+      return res.json({ visit: view(s), line, changes: [{ kind: 'language', lang: langCmd }], commands: [], readback: { text: said, lang: langCmd }, languageChanged: { to: langCmd, by: 'voice' }, timings: { parseMs: 0 } });
+    }
+
+    // Answer to "Khaane se pehle ya baad?" during the readback.
+    if (speaker === 'doctor' && req.body?.expect === 'food' && focusMedId) {
+      const food = parseFoodAnswer(line.text);
+      const med = s.draft.medicines.find((m) => m.id === focusMedId);
+      if (food && med) {
+        s.history.push({ lineId: line.id, draftBefore: s.draft });
+        const r2 = applyActions(s.draft, [{ type: 'set_med', medId: med.id, med: { food } }], { ...ctxFor(p), mode: 'edit' });
+        s.draft = r2.draft;
+        line.effects = true;
+        s.transcript.push(line);
+        store.save();
+        const words = { After: 'khaane ke baad', Before: 'khaane se pehle', Any: 'kabhi bhi' }[food];
+        return res.json({ visit: view(s), line, changes: r2.changes, commands: [], readback: { text: `Theek hai, ${words}.` }, timings: { parseMs: 0 } });
+      }
+    }
     let changes = [];
     let commands = [];
     let readback = null;
@@ -135,6 +177,15 @@ export function visitsRouter(store) {
     const extra = {};
 
     if (speaker === 'patient') {
+      // First thing the patient says tells us their language (unless set by voice).
+      if (!s.langLocked && !s.langDetected) {
+        const lang = detectLanguageConfident(line.text);
+        if (lang) {
+          if (lang !== p.language) extra.languageChanged = { from: p.language, to: lang, by: 'detected' };
+          p.language = lang;
+          s.langDetected = true;
+        }
+      }
       const complaint = parsePatient(line.text);
       s.history.push({ lineId: line.id, draftBefore: s.draft });
       s.draft = addComplaint(s.draft, complaint);
@@ -148,6 +199,16 @@ export function visitsRouter(store) {
       extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, dropped: u.dropped, model: u.model || null };
       line.understanding = u.understanding;
       if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (fallback: ${u.fallback})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
+      // A spoken line we did not really hear: ask again, change nothing.
+      const unsure = spoken ? lowConfidence(line.text, u.actions, { confidence: req.body?.confidence ?? null }) : null;
+      if (unsure) {
+        line.lowConfidence = unsure;
+        line.effects = false;
+        s.transcript.push(line);
+        store.logAccess('doctor line (not heard)', p.id, unsure);
+        store.save();
+        return res.json({ visit: view(s), line, changes: [], commands: [], readback: { text: 'Phir se boliye.' }, lowConfidence: unsure, understanding: extra.understanding, timings: { parseMs: Math.round(performance.now() - t0) } });
+      }
       const result = applyActions(draftIn, u.actions, { ...ctxFor(p), mode: mode === 'edit' ? 'edit' : 'dictation' });
       changes = result.changes;
       commands = result.commands;
@@ -182,6 +243,29 @@ export function visitsRouter(store) {
     store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
+  });
+
+  // ---- the doctor's own vocabulary (Settings): spellings / brands mapped to a generic ----
+  r.get('/vocabulary', (_req, res) => res.json({ items: db().vocabulary || [] }));
+  r.post('/vocabulary', (req, res) => {
+    const term = String(req.body?.term || '').trim().slice(0, 60);
+    const drug = getDrug(String(req.body?.generic || ''));
+    if (!term || !/[\p{L}]/u.test(term)) return res.status(400).json({ error: 'Enter the word as you say it.' });
+    if (!drug) return res.status(400).json({ error: 'Pick the medicine it means from the drug list (so safety checks still apply).' });
+    const items = (db().vocabulary ||= []);
+    if (items.some((v) => v.term.toLowerCase() === term.toLowerCase())) return res.status(409).json({ error: 'Already in your vocabulary.' });
+    items.push({ term, generic: drug.generic, brand: Boolean(req.body?.brand), added: new Date().toISOString() });
+    setCustomVocabulary(items);
+    store.logAccess('vocabulary add', null, `${term} = ${drug.generic}`);
+    store.save();
+    res.status(201).json({ items });
+  });
+  r.delete('/vocabulary/:term', (req, res) => {
+    db().vocabulary = (db().vocabulary || []).filter((v) => v.term.toLowerCase() !== String(req.params.term).toLowerCase());
+    setCustomVocabulary(db().vocabulary);
+    store.logAccess('vocabulary remove', null, req.params.term);
+    store.save();
+    res.json({ items: db().vocabulary });
   });
 
   // ---- drug list for the medicine-name autocomplete and strength dropdowns ----

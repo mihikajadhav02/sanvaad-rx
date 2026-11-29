@@ -2,7 +2,7 @@
 // Default model gpt-transcribe (prompt + keywords[] + languages[]). If the API rejects the language
 // hints or the model, we retry once with a safer request and remember what worked.
 import { config, getOpenAIKey } from '../config.js';
-import { DRUGS } from '../drugs.js';
+import { DRUGS, getCustomVocabulary } from '../drugs.js';
 
 const URL = 'https://api.openai.com/v1/audio/transcriptions';
 const TIMEOUT_MS = 12000;
@@ -25,7 +25,8 @@ export function sttKeywords() {
     names.add(d.generic);
     for (const b of d.brands || []) names.add(b);
   }
-  return [...names, ...DOSING_WORDS, ...TESTS].map(clean).filter(Boolean);
+  // The doctor's own spellings first, so they are never cut by a keyword limit.
+  return [...getCustomVocabulary().map((v) => v.term), ...names, ...DOSING_WORDS, ...TESTS].map(clean).filter(Boolean);
 }
 
 const PROMPTS = {

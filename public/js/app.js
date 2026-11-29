@@ -45,16 +45,31 @@ const state = {
   editingBox: null, // 'vitals' | 'findings' | 'diagnosis' | 'tests' | 'advice' | 'followUp'
   editOther: {}, // "Other…" chosen in strength / duration
   lastSaid: null, // last readback, for ▶ replay
+  foodWait: null, // { medId, resolve } while waiting for "khaane se pehle ya baad?"
+  bargeIn: localStorage.getItem('sanvaad.bargeIn') !== 'off',
+  vocabulary: [],
 };
 
 // ---------------------------------------------------------------- engines
 const handlers = {
   onLevel: (v) => ($('#mic-level-bar').style.width = `${Math.round(v * 100)}%`),
   onSpeechStart: () => {
-    if (state.seq && !state.speaking) state.seq.interrupted = true; // doctor spoke during a readback gap
+    // Doctor spoke during a readback gap: stop the sequence (unless we just asked about food).
+    if (state.seq && !state.speaking && !state.foodWait) state.seq.interrupted = true;
   },
   onState: () => renderMicState(),
   onError: (e) => toast(e.message, true),
+  // The doctor started talking over the readback: stop speaking at once and listen.
+  onBargeIn: () => {
+    if (!state.bargeIn || !state.speaking) return;
+    if (state.seq) state.seq.interrupted = true;
+    sayToken++; // the running say() will not resume anything
+    stopSpeaking();
+    state.speaking = false;
+    resumeListening();
+    renderMicState();
+    setInterim('Listening…');
+  },
 };
 const clip = new ClipEngine({ ...handlers, onSegment: (seg) => onClip(seg) });
 const browser = new BrowserEngine({
@@ -194,9 +209,9 @@ function onClip(seg) {
   });
 }
 
-function onBrowserText({ text, speechEndAt, finalAt }) {
+function onBrowserText({ text, speechEndAt, finalAt, confidence }) {
   setInterim('');
-  const timing = { engine: 'browser', speechEndAt, cutAt: finalAt };
+  const timing = { engine: 'browser', speechEndAt, cutAt: finalAt, confidence };
   state.chain = state.chain.then(() => (state.consentListening ? handleConsentAnswer(text, 'voice') : handleText(text, state.speaker, timing, 'voice')));
 }
 
@@ -219,9 +234,17 @@ async function handleText(text, speaker, timing, source) {
   const p0 = performance.now();
   let r;
   try {
+    const fw = speaker === 'doctor' ? state.foodWait : null;
     r = await api.utterance(state.visit.id, {
-      speaker, text, mode, source: source === 'voice' ? state.engine : source, focusMedId: state.focusMedId,
+      speaker, text, mode, source: source === 'voice' ? state.engine : source,
+      focusMedId: fw ? fw.medId : state.focusMedId,
+      expect: fw ? 'food' : undefined,
+      confidence: timing?.confidence ?? undefined,
     });
+    if (fw) {
+      state.foodWait = null;
+      fw.resolve(true);
+    }
   } catch (err) {
     if (err.status === 409) {
       // Approved already: commands like "agla patient" still work.
@@ -243,6 +266,7 @@ async function handleText(text, speaker, timing, source) {
   renderTranscript();
   renderDraftView();
   const line = $('#last-change');
+  if (r.languageChanged) onLanguageChanged(r.languageChanged);
   const u = r.understanding;
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
     ? u.engine === 'openai' ? ` · understood by OpenAI (${(u.ms / 1000).toFixed(1)} s)` : ` · rules parser (${u.fallback})`
@@ -250,10 +274,12 @@ async function handleText(text, speaker, timing, source) {
   line.textContent = (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
   line.hidden = false;
   if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
+  if (r.lowConfidence) line.textContent = `Not heard clearly (${r.lowConfidence}): “${text}”. Phir se boliye. The draft is unchanged.`;
 
   // What to say back, in order: readback of this line, then command results.
   const sayParts = [];
   if (r.readback) sayParts.push(r.readback.text);
+  const sayLang = r.readback?.lang ? { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' }[r.readback.lang] : undefined;
   let after = null;
   for (const c of r.commands) {
     if (c.name === 'approve' && r.approval) sayParts.push(r.approval.ok ? r.approval.say : `${r.approval.say} ${r.approval.blocking.map((f) => f.spoken || f.message).join(' ')}`);
@@ -286,7 +312,7 @@ async function handleText(text, speaker, timing, source) {
   if (r.sequence) {
     spoken = (sayParts.length ? say(sayParts.join(' '), { timing }) : Promise.resolve()).then(() => runSequence(r.sequence, sayParts.length ? null : timing));
   } else if (sayParts.length) {
-    spoken = say(sayParts.join(' '), { timing });
+    spoken = say(sayParts.join(' '), { timing, ...(sayLang ? { lang: sayLang } : {}) });
   } else if (timing) {
     recordLatency(timing, performance.now(), speaker === 'patient' ? 'complaint' : 'draft');
   }
@@ -391,8 +417,19 @@ async function runSequence(seq, timing) {
       renderDraftView();
     }
     const last = i === seq.items.length - 1;
-    await say(item.text + (last && !seq.red.length && seq.closing ? ` ${seq.closing}` : ''), { timing: i === 0 ? timing : null });
+    await say(item.text + (last && !seq.red.length && seq.closing && !item.askFood ? ` ${seq.closing}` : ''), { timing: i === 0 ? timing : null });
     if (token.interrupted) break;
+    if (item.askFood && eng()?.active) {
+      // "Khaane se pehle ya baad?": wait for a short spoken answer (or move on after a few seconds).
+      const answered = new Promise((resolve) => (state.foodWait = { medId: item.medId, resolve }));
+      await say(item.foodQuestion || 'Khaane se pehle ya baad?');
+      setInterim('Khaane se pehle ya baad? (say “pehle” / “baad”)');
+      await Promise.race([answered, sleep(7000)]);
+      state.foodWait = null;
+      setInterim('');
+      if (token.interrupted) break;
+      if (last && !seq.red.length && seq.closing) await say(seq.closing);
+    }
     if (eng()?.active && !last) await waitGap(GAP_MS, token);
   }
   if (!token.interrupted && seq.red.length) await say(`${seq.red.join(' ')} ${seq.closing || ''}`);
@@ -741,6 +778,8 @@ async function openSettings() {
        ${h.models ? `<div class="small">Models: STT ${esc(h.models.stt)}, LLM ${esc(h.models.llm)}, TTS ${esc(h.models.tts)} (${esc(h.models.ttsVoice)})</div>` : ''}`
     : 'Server unreachable.';
   $('#doctor-lang').value = state.doctorLang;
+  $('#barge-in').checked = state.bargeIn;
+  loadVocabulary();
   try {
     const m = await api.metrics();
     $('#latency-stats').innerHTML = m.count
@@ -797,6 +836,27 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#barge-in').addEventListener('change', (e) => {
+    state.bargeIn = e.target.checked;
+    localStorage.setItem('sanvaad.bargeIn', state.bargeIn ? 'on' : 'off');
+  });
+  $('#vocab-add').addEventListener('click', async () => {
+    const term = $('#vocab-term').value.trim();
+    if (!term) return;
+    try {
+      state.vocabulary = (await api.addVocabulary({ term, generic: $('#vocab-generic').value, brand: $('#vocab-brand').checked })).items;
+      $('#vocab-term').value = '';
+      renderVocabulary();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+  $('#vocab-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-vocab-del]');
+    if (!b) return;
+    state.vocabulary = (await api.deleteVocabulary(b.dataset.vocabDel)).items;
+    renderVocabulary();
+  });
   $('#btn-replay').addEventListener('click', () => state.lastSaid && say(state.lastSaid.text, { lang: state.lastSaid.lang }));
   // Sample-visit buttons are taps too: unlock audio for the patient explanation that follows.
   document.addEventListener('click', (e) => e.target.closest('[data-play]') && unlockAudio(), { capture: true });
@@ -984,6 +1044,31 @@ function wire() {
   $('#btn-export').addEventListener('click', () => {
     if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
   });
+}
+
+// ---------------------------------------------------------------- patient language
+const LANG_NAME = { mr: 'Marathi', hi: 'Hindi', en: 'English' };
+function onLanguageChanged(ch) {
+  if (state.patient) state.patient.language = ch.to;
+  toast(`Patient language: ${LANG_NAME[ch.to]}${ch.by === 'voice' ? ' (set by voice)' : ' (detected from their answer)'}.`);
+  if (state.engine === 'browser' && browser.active && state.speaker === 'patient') browser.setLang(recLang());
+  renderAll();
+}
+
+// ---------------------------------------------------------------- doctor's vocabulary (Settings)
+async function loadVocabulary() {
+  try {
+    state.vocabulary = (await api.vocabulary()).items;
+  } catch {
+    state.vocabulary = [];
+  }
+  renderVocabulary();
+}
+function renderVocabulary() {
+  $('#vocab-list').innerHTML = state.vocabulary.length
+    ? state.vocabulary.map((v) => `<li><strong>${esc(v.term)}</strong> = ${esc(v.generic)}${v.brand ? ' <span class="tag">brand</span>' : ''} <button type="button" class="btn-link" data-vocab-del="${esc(v.term)}">remove</button></li>`).join('')
+    : '<li class="muted">None yet.</li>';
+  $('#vocab-generic').innerHTML = state.drugs.map((d) => `<option value="${esc(d.generic)}">${esc(d.generic)}</option>`).join('');
 }
 
 // ---------------------------------------------------------------- manual editing (tap)

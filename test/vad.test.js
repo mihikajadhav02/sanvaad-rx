@@ -61,3 +61,18 @@ test('speech straight after tapping the mic is still detected', () => {
   const ev = run(new Vad(), [[0.08, 1200], [0.002, 900]]);
   assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut']);
 });
+
+test('barge-in: fires on the doctor talking over the readback, not on the readback itself', async () => {
+  const { BargeIn } = await import('../public/js/vad.js');
+  const b = new BargeIn();
+  // Readback leaking into the mic at ~0.03 for 2 s: no barge-in.
+  let fired = 0;
+  for (let i = 0; i < 66; i++) fired += b.tick(0.03 + (i % 3) * 0.004) ? 1 : 0;
+  assert.equal(fired, 0);
+  // A cough (2 loud frames): no barge-in.
+  for (const x of [0.2, 0.2, 0.03, 0.03]) fired += b.tick(x) ? 1 : 0;
+  assert.equal(fired, 0);
+  // The doctor speaks (sustained 0.12 for 300 ms): barge-in.
+  for (let i = 0; i < 10; i++) fired += b.tick(0.12) ? 1 : 0;
+  assert.equal(fired, 1);
+});

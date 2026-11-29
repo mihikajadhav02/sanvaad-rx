@@ -47,6 +47,10 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - **Browser speech** (Chrome/Edge, no key).
   - **Typing or Wispr Flow** everywhere.
   - Hold the mic (or Space) for push-to-talk.
+  - **Barge-in:** if the doctor starts talking during a readback, it stops at once and listens. The threshold adapts to the app's own voice leaking into the mic. It can be turned off in Settings.
+  - **Low-confidence lines are not used:** empty lines, typical speech-to-text noise ("Thank you."), low browser confidence, repeated words, or a doctor line with nothing recognisable get *"Phir se boliye"*, and the draft is left unchanged. Typed lines are never rejected.
+  - **The patient's language** is detected from their first answer (consent or complaint; "हो" is Marathi, "हाँ" Hindi). *"Marathi / Hindi / English mein bolo"* overrides it for the visit, and explanations and teach-back follow it.
+  - **My vocabulary** (Settings): the doctor's own spellings or brand names, each mapped to a medicine in the list, so safety checks still apply. They are fed into the transcription keywords, the drug matcher and the OpenAI prompt.
 - **Understanding with OpenAI** (with a key): each doctor line that mentions medicines goes to GPT (`gpt-6-luna`, reasoning `none`, strict JSON schema) together with the current draft. GPT returns only the medicines that line adds, changes or removes, with corrections applied and the last value winning: "Paracetamol, 650? नहीं, actually 500." gives PARACETAMOL 500 mg.
   - The result is validated: names must match the drug list (otherwise flagged to confirm), any number must actually have been said (an invented strength or duration becomes "please confirm"), and a brand is kept only if it was spoken.
   - The same safety rules then run on the result.
@@ -69,7 +73,7 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - Vitals, findings, diagnosis, tests, advice and follow-up (with a date picker) are click-to-edit.
   - Every edit is saved at once, the safety rules re-run instantly, the new readback line is shown with ▶, and the edit is logged in the transcript.
   - Voice corrections then apply to the medicine you just edited.
-- **Readback:** short Hinglish confirmation of each line. "Prescription banao" reads every medicine, pausing after each so you can correct it.
+- **Readback:** short Hinglish confirmation of each line. When food timing is missing, the full readback asks *"Khaane se pehle ya baad?"* and accepts a short spoken answer ("pehle", "baad", "jevnanantar", "after"). "Prescription banao" reads every medicine, pausing after each so you can correct it.
 - **Templates and repeats:**
   - "Acidity wala template lagao", "UTI template", "Viral fever template".
   - "Pichli dawai continue karo, teen mahine" repeats the regular medicines.

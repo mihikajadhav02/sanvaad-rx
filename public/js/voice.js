@@ -9,7 +9,7 @@
 // Both report timings with performance.now() so the app can measure
 // "doctor stopped speaking" -> "readback started".
 
-import { Vad } from './vad.js';
+import { Vad, BargeIn } from './vad.js';
 
 const now = () => performance.now();
 
@@ -67,6 +67,7 @@ export class ClipEngine {
   constructor(handlers, { silenceMs = 550, minSpeechMs = 220, maxClipMs = 20000 } = {}) {
     this.h = handlers;
     this.vad = new Vad({ silenceMs, minSpeechMs, maxClipMs });
+    this.barge = new BargeIn();
     this.mode = 'off'; // off | continuous | ptt | once
     this.paused = false;
   }
@@ -120,7 +121,12 @@ export class ClipEngine {
     if (!this.meter) return;
     const rms = this.meter.rms();
     this.h.onLevel?.(Math.min(1, rms * 12));
-    if (this.paused || !this.rec) return;
+    // While the app is speaking (paused), watch for the doctor talking over it.
+    if (this.paused) {
+      if (this.h.onBargeIn && this.barge.tick(rms)) this.h.onBargeIn();
+      return;
+    }
+    if (!this.rec) return;
     const ev = this.vad.tick(rms, now(), { pttMode: this.mode === 'ptt' });
     if (!ev) return;
     if (ev.type === 'speech-start') this.h.onSpeechStart?.();
@@ -175,6 +181,7 @@ export class ClipEngine {
   /** Half-duplex: stop listening while the app is speaking (so it does not hear itself). */
   pause() {
     this.paused = true;
+    this.barge.reset();
     this._discard();
   }
   resume() {
@@ -229,7 +236,7 @@ export class BrowserEngine {
         if (r.isFinal) {
           const speechEndAt = lastInterimAt || now();
           lastInterimAt = null;
-          if (text) this.h.onText?.({ text, speechEndAt, finalAt: now() });
+          if (text) this.h.onText?.({ text, speechEndAt, finalAt: now(), confidence: typeof r[0].confidence === 'number' && r[0].confidence > 0 ? r[0].confidence : null });
           if (this.mode === 'once') this.stop();
         } else {
           if (!lastInterimAt) this.h.onSpeechStart?.();
@@ -263,7 +270,12 @@ export class BrowserEngine {
     try {
       this.stream = await openMic();
       this.meter = new Meter(this.stream);
-      this.timer = setInterval(() => this.h.onLevel?.(Math.min(1, this.meter.rms() * 12)), 60);
+      this.barge = new BargeIn({ frames: 4 }); // 60 ms frames here
+      this.timer = setInterval(() => {
+        const rms = this.meter.rms();
+        this.h.onLevel?.(Math.min(1, rms * 12));
+        if (this.paused && this.mode !== 'off' && this.h.onBargeIn && this.barge.tick(rms)) this.h.onBargeIn();
+      }, 60);
     } catch {
       /* the level meter is optional */
     }
@@ -315,6 +327,7 @@ export class BrowserEngine {
   }
   pause() {
     this.paused = true;
+    this.barge?.reset();
     this.rec?.abort();
   }
   resume() {

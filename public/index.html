@@ -217,6 +217,17 @@
             <option value="mr-IN">Marathi: Devanagari</option>
           </select>
         </label>
+        <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="barge-in"> Stop the readback when I start talking (barge-in)</label>
+        <h3 style="margin-top:0.8rem">My vocabulary</h3>
+        <p class="small muted">Your own spellings or brand names. Each maps to a medicine in the drug list, so safety checks still apply. They are added to the transcription prompt, the drug matcher and the OpenAI prompt.</p>
+        <ul class="plain-list small" id="vocab-list"></ul>
+        <div class="vocab-add">
+          <input type="text" id="vocab-term" placeholder="As you say it, e.g. Paracip" class="text-input">
+          <span>=</span>
+          <select id="vocab-generic" class="text-input"></select>
+          <label class="small"><input type="checkbox" id="vocab-brand"> brand</label>
+          <button type="button" class="btn btn-secondary btn-sm" id="vocab-add">Add</button>
+        </div>
         <h3 style="margin-top:0.8rem">Latency: doctor stops speaking → readback starts</h3>
         <div id="latency-stats" class="small muted">No measurements yet.</div>
       </section>

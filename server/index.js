@@ -9,6 +9,7 @@ import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.j
 import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
+import { setCustomVocabulary } from './drugs.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 import { prescriptionPdf, pdfFilename } from './pdf.js';
 
@@ -121,6 +122,7 @@ export function createApp({ store = createStore() } = {}) {
 
   api.post('/reset', (_req, res) => {
     store.reset();
+    setCustomVocabulary(store.db.vocabulary || []);
     store.logAccess('reset demo data');
     store.save();
     res.json({ ok: true, seededAt: store.db.seededAt });

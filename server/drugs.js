@@ -111,6 +111,26 @@ NAME_INDEX.sort((a, b) => b.name.split(' ').length - a.name.split(' ').length ||
 
 export const ALL_NAMES = NAME_INDEX;
 
+// ---------------------------------------------------------------- doctor's own vocabulary
+// Extra spellings / brand names the doctor uses, mapped to a generic in the list (so safety checks
+// still apply). Fed into the drug matcher here and into the transcription keywords and GPT prompt.
+let customVocab = [];
+export function setCustomVocabulary(list) {
+  for (let i = NAME_INDEX.length - 1; i >= 0; i--) if (NAME_INDEX[i].custom) NAME_INDEX.splice(i, 1);
+  customVocab = [];
+  for (const v of list || []) {
+    const drug = DRUGS.find((d) => d.generic === v.generic);
+    const name = key(v.term || '');
+    if (!drug || !name) continue;
+    customVocab.push({ term: v.term, generic: drug.generic, brand: Boolean(v.brand) });
+    NAME_INDEX.push({ name, drug, kind: v.brand ? 'brand' : 'alias', brand: v.brand ? v.term : undefined, custom: true });
+  }
+  NAME_INDEX.sort((a, b) => b.name.split(' ').length - a.name.split(' ').length || b.name.length - a.name.length);
+}
+export function getCustomVocabulary() {
+  return customVocab.slice();
+}
+
 export function getDrug(generic) {
   const k = key(generic);
   return DRUGS.find((d) => d.key === k) || NAME_INDEX.find((n) => n.name === k)?.drug || null;

@@ -173,6 +173,7 @@ const COMMANDS = [
   { name: 'repeat_readback', phrases: ['phir se bolo', 'fir se bolo', 'phir se', 'fir se', 'phirse bolo', 'dobara bolo', 'dubara bolo', 'parat sanga', 'punha sanga', 'पुन्हा सांगा', 'परत सांगा', 'फिर से बोलो', 'दोबारा बोलो', 'repeat', 'repeat karo', 'say again', 'read again'] },
   { name: 'move_to_patient', phrases: ['ye patient ne kaha tha', 'yeh patient ne kaha tha', 'ye patient ne bola', 'ye patient ne bola tha', 'ye patient ka tha', 'he patient bolle', 'he patient ne sangitla', 'he patient che hota', 'हे पेशंटने सांगितलं', 'हे पेशंटने सांगितले', 'ये पेशेंट ने कहा था', 'ये मरीज ने कहा था', 'patient said that', 'that was the patient', 'the patient said that'] },
   { name: 'read_back', contains: true, phrases: ['read back', 'readback', 'padh ke sunao', 'vachun dakhva', 'वाचून दाखवा', 'पढ़ कर सुनाओ'] },
+  { name: 'set_language', contains: true, phrases: [] }, // handled by matchLanguageCommand()
   { name: 'export_record', contains: true, phrases: ['mera record bhejo', 'mera record bhej do', 'maza record pathva', 'majha record pathva', 'माझा रेकॉर्ड पाठवा', 'मेरा रिकॉर्ड भेजो', 'send my record'] },
 ];
 const FILLERS = ['haan', 'han', 'ha', 'ok', 'okay', 'chalo', 'chala', 'please', 'ji', 'achha', 'accha', 'acha', 'bas', 'ab', 'aata', 'ata', 'now', 'so', 'toh', 'to', 'aur', 'and', 'doctor', 'हां', 'चला', 'चलो', 'अब', 'आता', 'जी'];
@@ -412,6 +413,40 @@ function dosingChanges(d) {
     c.dose = `${fmtNum(d.doseValue)} ${d.doseUnit}`;
   }
   return c;
+}
+
+// "Marathi mein bolo", "Hindi mein baat karo", "speak in English", "मराठीत बोला", "हिंदी में बोलो"
+const LANG_CMD = [
+  ['mr', /(?:marathi|मराठी)\s*(?:mein|me|madhye|त|मध्ये|में)?\s*(?:bolo|boliye|bola|baat karo|samjhao|sanga|बोला|बोलो|सांगा|बोलिए)|(?:speak|talk|explain)\s+(?:in\s+)?marathi|मराठीत\s*(?:बोला|सांगा)/iu],
+  ['hi', /(?:hindi|हिंदी|हिन्दी)\s*(?:mein|me|madhye|त|मध्ये|में)?\s*(?:bolo|boliye|bola|baat karo|samjhao|sanga|बोला|बोलो|सांगा|बोलिए)|(?:speak|talk|explain)\s+(?:in\s+)?hindi|हिंदीत\s*(?:बोला|सांगा)/iu],
+  ['en', /(?:english|इंग्लिश|इंग्रजी)\s*(?:mein|me|madhye|त|मध्ये|में)?\s*(?:bolo|boliye|bola|baat karo|samjhao|sanga|बोला|बोलो|सांगा|बोलिए)|(?:speak|talk|explain)\s+(?:in\s+)?english|इंग्रजीत\s*(?:बोला|सांगा)/iu],
+];
+export function matchLanguageCommand(text) {
+  for (const [lang, re] of LANG_CMD) if (re.test(String(text))) return lang;
+  return null;
+}
+
+/** Short answers to "Khaane se pehle ya baad?" (only used right after that question). */
+export function parseFoodAnswer(text) {
+  const s = normalize(text);
+  if (/(?:kabhi bhi|kadhihi|any time|anytime|कधीही|कभी भी)/iu.test(s)) return 'Any';
+  if (/(?:pehle|pahle|before|aadhi|adhi|purvi|khaali|khali|empty|पहले|आधी|पूर्वी|उपाशी|खाली)/iu.test(s)) return 'Before';
+  if (/(?:baad|bad|after|nantar|नंतर|बाद|जेवणानंतर)/iu.test(s)) return 'After';
+  return null;
+}
+
+// Speech-to-text "hallucinations" on silence/noise and other signs that a line was not heard well.
+const HALLUCINATIONS = /^(?:thank you\.?|thanks( for watching)?\.?|you\.?|bye\.?|subtitles? by.*|\.+|okay\.?|hmm+\.?|uh+\.?|music|\[.*\]|धन्यवाद\.?|शुक्रिया\.?)$/iu;
+/** True if a spoken doctor line should be re-asked ("Phir se boliye") instead of changing the draft. */
+export function lowConfidence(text, actions, { confidence = null } = {}) {
+  const t = String(text || '').trim();
+  if (!t || t.length < 2) return 'empty';
+  if (HALLUCINATIONS.test(t)) return 'likely noise';
+  if (confidence != null && confidence < 0.45) return `low confidence (${Math.round(confidence * 100)}%)`;
+  const words = t.split(/\s+/);
+  if (words.length >= 6 && new Set(words.map((w) => w.toLowerCase())).size <= 2) return 'repeated words';
+  if (actions.length && actions.every((a) => a.type === 'note')) return 'not understood';
+  return null;
 }
 
 function matchCommand(clause) {
@@ -961,6 +996,33 @@ const MR_DEVA = ['आहे', 'नाही', 'आहेत', 'झाले', '�
 const HI_MARKERS = ['hai', 'hain', 'mein', 'se', 'ko', 'karo', 'baar', 'nahi', 'kya', 'ye', 'yeh', 'raha', 'rahi', 'ho', 'aur', 'ka', 'ki', 'ke', 'jaana', 'padta', 'leni', 'sahab', 'khaane', 'dawai', 'hafte', 'pehle'];
 const HI_DEVA = ['है', 'हैं', 'में', 'से', 'को', 'करो', 'बार', 'नहीं', 'क्या', 'ये', 'रहा', 'रही', 'और', 'का', 'की', 'के'];
 const EN_MARKERS = ['the', 'is', 'and', 'for', 'have', 'has', 'my', 'since', 'days', 'pain', 'take', 'should', 'with', 'after', 'before', 'doctor', 'two', 'burning', 'urine'];
+
+/** Language only when the evidence is clear (at least 2 marker words, or Marathi-only letters). */
+export function detectLanguageConfident(text) {
+  const s = normalize(text);
+  const words = s.split(/[^\p{L}\p{M}]+/u).filter(Boolean);
+  const count = (list) => words.filter((w) => list.includes(w)).length;
+  // One-word consent answers: हो / होय are Marathi, हां / हाँ are Hindi, yes is English.
+  if (/^(?:हो|होय|ho|hoy)[.!]?$/iu.test(s)) return 'mr';
+  if (/^(?:हां|हाँ|haan|ji haan|जी हां)[.!]?$/iu.test(s)) return 'hi';
+  if (/^(?:yes|yeah|okay|ok)[.!]?$/iu.test(s)) return 'en';
+  if (DEVANAGARI.test(s)) {
+    const mr = count(MR_DEVA) + (/[ळ]/u.test(s) ? 2 : 0);
+    const hi = count(HI_DEVA);
+    if (mr >= 2 && mr > hi) return 'mr';
+    if (hi >= 2 && hi > mr) return 'hi';
+    return null;
+  }
+  const mr = count(MR_MARKERS);
+  const hi = count(HI_MARKERS);
+  const en = count(EN_MARKERS);
+  const best = Math.max(mr, hi, en);
+  if (best < 2) return null;
+  if (mr === best && mr > hi) return 'mr';
+  if (hi === best && hi > mr && hi > en) return 'hi';
+  if (en === best && en > hi && en > mr) return 'en';
+  return null;
+}
 
 export function detectLanguage(text) {
   const s = normalize(text);

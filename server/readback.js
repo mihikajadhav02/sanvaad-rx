@@ -121,7 +121,8 @@ export function changeReadback(changes, draft, { newRedFlags = [] } = {}) {
 
 /** Full readback after "Prescription banao" / "Phir se bolo": one item per medicine, then red flags. */
 export function fullReadback(draft, flags = []) {
-  const items = draft.medicines.map((m) => ({ medId: m.id, text: medicineLine(m) }));
+  // Food timing missing: the readback asks for it after that medicine (a short spoken answer is accepted).
+  const items = draft.medicines.map((m) => ({ medId: m.id, text: medicineLine(m), askFood: !m.food && m.frequency !== 'SOS', foodQuestion: 'Khaane se pehle ya baad?' }));
   const red = flags.filter((f) => f.severity === 'red' && !f.overridden && f.spoken).map((f) => f.spoken);
   if (!items.length) return { items: [{ medId: null, text: 'Abhi koi dawai nahi likhi.' }], closing: null, red };
   return { items, red, closing: red.length ? 'Pehle warning theek kijiye.' : 'Theek hai?' };
