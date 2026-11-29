@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sanvaad Rx</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">℞</span>
+      <div>
+        <div class="brand-name">Sanvaad Rx</div>
+        <div class="brand-sub" id="clinic-line">Loading…</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="timer" id="timer" title="Starts when a patient opens, stops at approval">
+        <span class="timer-label">Rx timer</span>
+        <span class="timer-value" id="timer-value">--:--</span>
+      </div>
+      <div class="status-chip" id="status-chip" title="Active providers">Checking providers…</div>
+      <button class="btn btn-ghost" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
+    </div>
+  </header>
+
+  <div class="banner" id="speech-banner" hidden>
+    Voice needs Chrome or Edge without a key. You can still type or use Wispr Flow.
+  </div>
+
+  <main class="workspace">
+    <aside class="panel queue-panel" aria-label="Today's queue">
+      <div class="panel-head">
+        <h2>Today's queue</h2>
+        <span class="muted" id="queue-date"></span>
+      </div>
+      <ol class="queue" id="queue"></ol>
+      <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
+        title="Arrives with the voice loop (Phase 3/4)">+ New patient</button>
+    </aside>
+
+    <section class="panel consult-panel" aria-label="Consultation">
+      <div id="consult-empty" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">🩺</div>
+        <h2>No patient open</h2>
+        <p>Pick a patient from the queue. Soon you'll be able to just say <strong>“Agla patient”</strong>.</p>
+        <button class="btn btn-primary btn-lg" id="btn-next" type="button">Open next patient</button>
+      </div>
+
+      <div id="consult" hidden>
+        <div class="consult-head">
+          <div>
+            <div class="consult-token" id="consult-token"></div>
+            <h2 class="consult-name" id="consult-name"></h2>
+          </div>
+          <div class="speaker-toggle" role="group" aria-label="Who is speaking">
+            <button type="button" class="seg active" data-speaker="doctor">Doctor</button>
+            <button type="button" class="seg" data-speaker="patient">Patient</button>
+          </div>
+        </div>
+
+        <div class="mic-row">
+          <button class="mic-btn" id="mic-btn" type="button" disabled aria-label="Start listening">
+            <span class="mic-icon" aria-hidden="true">🎙</span>
+          </button>
+          <div class="mic-meta">
+            <div class="mic-level" aria-hidden="true"><span id="mic-level-bar"></span></div>
+            <div class="muted small">Voice listening arrives in Phase 3. You can type below now.</div>
+          </div>
+        </div>
+
+        <label class="field-label" for="transcript-input">Transcript</label>
+        <div class="transcript" id="transcript" aria-live="polite"></div>
+        <textarea id="transcript-input" class="text-input" rows="2"
+          placeholder="Type or dictate here. Using Wispr Flow? Click here and dictate."></textarea>
+
+        <div class="draft">
+          <h3>Prescription draft</h3>
+          <div class="draft-grid">
+            <div class="draft-box"><div class="draft-label">Complaints</div><div class="draft-body" id="draft-complaints"></div></div>
+            <div class="draft-box"><div class="draft-label">Vitals</div><div class="draft-body muted">–</div></div>
+            <div class="draft-box"><div class="draft-label">Diagnosis</div><div class="draft-body muted">–</div></div>
+            <div class="draft-box wide"><div class="draft-label">Medicines</div><div class="draft-body muted">Parser and safety checks arrive in Phase 2.</div></div>
+            <div class="draft-box"><div class="draft-label">Tests</div><div class="draft-body muted">–</div></div>
+            <div class="draft-box"><div class="draft-label">Advice</div><div class="draft-body muted">–</div></div>
+            <div class="draft-box"><div class="draft-label">Follow-up</div><div class="draft-body muted">–</div></div>
+          </div>
+        </div>
+        <p class="disclaimer">Drafting aid only. The doctor checks and signs every prescription.</p>
+      </div>
+    </section>
+
+    <aside class="panel card-panel" aria-label="Health card">
+      <div id="card-empty" class="empty-state small-empty">
+        <p class="muted">The patient's health card appears here.</p>
+      </div>
+      <div id="card" hidden></div>
+    </aside>
+  </main>
+
+  <dialog id="settings" class="dialog" aria-labelledby="settings-title">
+    <form method="dialog" class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="settings-title">Settings</h2>
+        <button class="btn btn-ghost" value="close" aria-label="Close">✕</button>
+      </div>
+
+      <section>
+        <h3>Providers</h3>
+        <div id="settings-providers" class="muted">…</div>
+      </section>
+
+      <section>
+        <h3>Privacy</h3>
+        <ul class="plain-list">
+          <li>Spoken consent is recorded before any patient audio.</li>
+          <li><strong>Raw audio is never stored.</strong> It is transcribed and discarded. Audio goes to OpenAI (when the key is set) or to Google (Chrome's built-in speech) for transcription. A production deployment would use an India-hosted provider with a signed data-processing agreement.</li>
+          <li>Patient records stay in this computer's local store. Every read and write is logged below.</li>
+          <li>No data is sold or shared. The pharmacy step only sends the medicine list to the pharmacy the patient chose.</li>
+          <li>All demo data is fictional.</li>
+        </ul>
+        <button class="btn btn-secondary" type="button" id="btn-export" disabled>Export current patient's record (JSON)</button>
+      </section>
+
+      <section>
+        <h3>Demo data</h3>
+        <p class="muted small" id="seeded-at"></p>
+        <button class="btn btn-danger" type="button" id="btn-reset">Reset demo data</button>
+      </section>
+
+      <section>
+        <h3>Access log</h3>
+        <div class="log-wrap"><table class="log"><thead><tr><th>Time</th><th>Action</th><th>Patient</th></tr></thead><tbody id="access-log"></tbody></table></div>
+      </section>
+    </form>
+  </dialog>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

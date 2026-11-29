@@ -1,0 +1,293 @@
+{
+  "_note": "All people, numbers and records here are fictional demo data. Not real patients.",
+  "doctor": {
+    "id": "dr-anjali",
+    "name": "Dr. Anjali Deshpande",
+    "qualifications": "MBBS, MD (General Medicine)",
+    "registrationNo": "MMC-DEMO-04821",
+    "languages": ["mr", "hi", "en"],
+    "clinic": {
+      "name": "Deshpande Family Clinic",
+      "address": "Shop 4, Karve Road, Kothrud, Pune 411038",
+      "phone": "+91 20 0000 0000",
+      "timings": "Mon-Sat 10am-1pm, 6pm-9pm"
+    }
+  },
+  "templates": [
+    {
+      "id": "viral-fever",
+      "name": "Viral fever",
+      "trigger": ["viral fever template", "viral fever wala template", "ताप टेम्पलेट"],
+      "medicines": [
+        { "generic": "Paracetamol", "brand": "Dolo 650", "strength": "650 mg", "frequency": "1-1-1", "durationDays": 3, "food": "After" },
+        { "generic": "Cetirizine", "brand": "Cetzine", "strength": "10 mg", "frequency": "0-0-1", "durationDays": 3, "food": "After" }
+      ],
+      "advice": ["Plenty of fluids", "Rest", "Come back if fever lasts more than 3 days"]
+    },
+    {
+      "id": "acidity",
+      "name": "Acidity / gastritis",
+      "trigger": ["acidity template", "gastritis template", "acidity wala template"],
+      "medicines": [
+        { "generic": "Pantoprazole", "brand": "Pan 40", "strength": "40 mg", "frequency": "1-0-0", "durationDays": 14, "food": "Before" },
+        { "generic": "Domperidone", "brand": "Domstal", "strength": "10 mg", "frequency": "1-0-1", "durationDays": 5, "food": "Before" }
+      ],
+      "advice": ["Avoid spicy and oily food", "Do not skip meals", "No tea or coffee on an empty stomach"]
+    },
+    {
+      "id": "uti",
+      "name": "Urinary tract infection",
+      "trigger": ["uti template", "urine infection template"],
+      "medicines": [
+        { "generic": "Nitrofurantoin", "brand": "Niftran", "strength": "100 mg", "frequency": "1-0-1", "durationDays": 5, "food": "After" }
+      ],
+      "tests": ["Urine routine"],
+      "advice": ["Drink 3 litres of water a day"]
+    }
+  ],
+  "queue": {
+    "date": "today",
+    "order": ["p-ramesh", "p-aarav", "p-irfan", "p-kamala", "p-sunita", "p-priya"],
+    "tokens": { "p-ramesh": 11, "p-aarav": 12, "p-irfan": 13, "p-kamala": 14, "p-sunita": 15, "p-priya": 16 }
+  },
+  "patients": [
+    {
+      "id": "p-ramesh",
+      "name": "Ramesh Patil",
+      "age": 58,
+      "sex": "M",
+      "phone": "+91 90000 00011",
+      "bloodGroup": "B+",
+      "language": "mr",
+      "languages": ["Marathi", "Hindi"],
+      "abha": "linked",
+      "city": "Pune",
+      "family": [{ "name": "Sagar Patil", "relation": "son", "phone": "+91 90000 00012", "getsMessages": true }],
+      "allergies": [{ "name": "Penicillin", "reaction": "Skin rash", "since": "2023" }],
+      "chronic": [
+        { "name": "Type 2 diabetes", "since": "2019" },
+        { "name": "Hypertension", "since": "2021" }
+      ],
+      "currentMeds": [
+        { "generic": "Metformin", "brand": "Glycomet 500", "strength": "500 mg", "frequency": "1-0-1", "food": "After", "since": "2019" },
+        { "generic": "Amlodipine", "brand": "Amlong 5", "strength": "5 mg", "frequency": "1-0-0", "food": "After", "since": "2021" }
+      ],
+      "vitals": [
+        { "date": "2026-06-10", "bp": "150/95", "fastingSugar": 162, "weightKg": 82 },
+        { "date": "2026-07-22", "bp": "144/92", "fastingSugar": 150, "weightKg": 81.5 },
+        { "date": "2026-08-30", "bp": "140/90", "fastingSugar": 141, "weightKg": 81 },
+        { "date": "2026-10-10", "bp": "134/86", "fastingSugar": 133, "weightKg": 80.5 },
+        { "date": "2026-11-12", "bp": "132/84", "fastingSugar": 128, "weightKg": 80 }
+      ],
+      "visits": [
+        { "date": "2026-11-12", "complaint": "BP and sugar review", "treatment": "Continued Metformin and Amlodipine" },
+        { "date": "2026-10-10", "complaint": "BP review", "treatment": "Amlodipine dose unchanged" },
+        { "date": "2026-08-02", "complaint": "High sugar", "treatment": "Metformin increased to twice daily" }
+      ],
+      "pending": [{ "type": "test", "text": "HbA1c test ordered on 12 Nov, not done yet" }],
+      "voiceReplies": [{ "date": "2026-11-27", "text": "Don divsapasun taap aahe, ratri khokla yeto", "translation": "Fever for two days, cough at night" }],
+      "background": {
+        "surgeries": ["Appendix surgery, 2010"],
+        "family": ["Father: diabetes", "Mother: hypertension"],
+        "lifestyle": ["Non-smoker", "Occasional alcohol", "Retired bank clerk, walks 20 min daily"]
+      },
+      "demo": {
+        "shows": ["Marathi consent and consultation", "Penicillin allergy caught when doctor says Amoxicillin", "Voice correction to Azithromycin", "Patient voice reply pre-fills complaints", "Teach-back in Marathi", "Son gets WhatsApp copy"],
+        "patientSays": "Don divas zale taap aahe, ratri khup khokla yeto, ghasa dukhto.",
+        "doctorSays": "Temperature 100.4, BP 132/84, gala laal aahe. Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas. Paach divsanni follow-up.",
+        "thenDoctorSays": "Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.",
+        "expected": "Allergy warning on Amoxicillin (penicillin group). After correction: Paracetamol + Azithromycin. Diabetes and BP medicines stay in box 2."
+      }
+    },
+    {
+      "id": "p-aarav",
+      "name": "Aarav Kulkarni",
+      "age": 7,
+      "sex": "M",
+      "phone": "+91 90000 00021",
+      "bloodGroup": "O+",
+      "language": "mr",
+      "languages": ["Marathi", "English"],
+      "abha": "not linked",
+      "city": "Pune",
+      "weightKg": 22,
+      "family": [{ "name": "Neha Kulkarni", "relation": "mother", "phone": "+91 90000 00021", "getsMessages": true, "givesConsent": true }],
+      "allergies": [],
+      "chronic": [],
+      "currentMeds": [],
+      "vitals": [
+        { "date": "2026-05-04", "weightKg": 21, "tempF": 98.6 },
+        { "date": "2026-09-15", "weightKg": 21.5, "tempF": 101.2 }
+      ],
+      "visits": [
+        { "date": "2026-09-15", "complaint": "Fever, sore throat", "treatment": "Paracetamol syrup, recovered in 3 days" },
+        { "date": "2026-05-04", "complaint": "School fitness certificate", "treatment": "Certificate issued" }
+      ],
+      "pending": [{ "type": "vaccine", "text": "Typhoid booster due Dec 2026" }],
+      "voiceReplies": [],
+      "background": { "surgeries": [], "family": ["No known conditions"], "lifestyle": ["Class 2 student"] },
+      "demo": {
+        "shows": ["Child dose check: adult dose flagged", "Mother gives consent and gets the messages", "Syrup dose in ml"],
+        "patientSays": "(mother) Kaal ratri pasun taap aahe, 101 hota, jevan kami kela.",
+        "doctorSays": "Temperature 101, wazan 22 kilo. Paracetamol 650 teen vela teen divas.",
+        "thenDoctorSays": "Paracetamol syrup 250 per 5 ml, 6.5 ml, din mein teen baar, teen din.",
+        "expected": "Paracetamol 650 mg flagged red: too high for a 7-year-old of 22 kg (about 15 mg/kg = 330 mg per dose). Corrected syrup dose accepted."
+      }
+    },
+    {
+      "id": "p-irfan",
+      "name": "Mohammed Irfan Shaikh",
+      "age": 34,
+      "sex": "M",
+      "phone": "+91 90000 00031",
+      "bloodGroup": "A+",
+      "language": "hi",
+      "languages": ["Hindi", "Hinglish"],
+      "abha": "not linked",
+      "city": "Mumbai",
+      "isNew": true,
+      "family": [],
+      "allergies": [],
+      "chronic": [],
+      "currentMeds": [],
+      "vitals": [],
+      "visits": [],
+      "pending": [],
+      "voiceReplies": [],
+      "background": { "surgeries": [], "family": [], "lifestyle": ["Warehouse supervisor, night shifts", "Smoker, 5 cigarettes a day"] },
+      "demo": {
+        "shows": ["New patient created by voice", "Hindi consultation", "Voice template", "Brand name spoken, generic printed with brand in brackets", "Medical certificate by voice"],
+        "doctorStarts": "Naya patient, Mohammed Irfan Shaikh, 34 saal.",
+        "patientSays": "Doctor sahab, ek hafte se pet mein jalan hai, khaane ke baad khatti dakaar aati hai, raat ki shift hai.",
+        "doctorSays": "Acidity wala template lagao. Smoking kam karo, raat ko late mat khao. Do din ka medical certificate banao, aaram ke liye.",
+        "expected": "Template loads PANTOPRAZOLE 40 mg (Pan 40) and DOMPERIDONE 10 mg (Domstal). Printable 2-day medical certificate. New health card created."
+      }
+    },
+    {
+      "id": "p-kamala",
+      "name": "Kamala Jadhav",
+      "age": 67,
+      "sex": "F",
+      "phone": "+91 90000 00041",
+      "bloodGroup": "AB+",
+      "language": "mr",
+      "languages": ["Marathi"],
+      "abha": "linked",
+      "city": "Pune",
+      "family": [{ "name": "Vikas Jadhav", "relation": "son", "phone": "+91 90000 00042", "getsMessages": true }],
+      "allergies": [{ "name": "Sulfa drugs", "reaction": "Swelling of lips", "since": "2018" }],
+      "chronic": [
+        { "name": "Hypertension", "since": "2015" },
+        { "name": "Coronary artery disease (stent 2022)", "since": "2022" },
+        { "name": "Knee osteoarthritis", "since": "2020" }
+      ],
+      "currentMeds": [
+        { "generic": "Aspirin", "brand": "Ecosprin 75", "strength": "75 mg", "frequency": "0-1-0", "food": "After", "since": "2022" },
+        { "generic": "Clopidogrel", "brand": "Clopilet 75", "strength": "75 mg", "frequency": "0-1-0", "food": "After", "since": "2022" },
+        { "generic": "Atorvastatin", "brand": "Atorva 20", "strength": "20 mg", "frequency": "0-0-1", "food": "After", "since": "2022" },
+        { "generic": "Telmisartan", "brand": "Telma 40", "strength": "40 mg", "frequency": "1-0-0", "food": "After", "since": "2015" }
+      ],
+      "vitals": [
+        { "date": "2026-07-01", "bp": "138/82", "weightKg": 64 },
+        { "date": "2026-08-12", "bp": "136/80", "weightKg": 64 },
+        { "date": "2026-09-20", "bp": "134/80", "weightKg": 63.5 },
+        { "date": "2026-10-25", "bp": "140/84", "weightKg": 63.5 },
+        { "date": "2026-11-20", "bp": "142/86", "weightKg": 63 }
+      ],
+      "visits": [
+        { "date": "2026-11-20", "complaint": "Knee pain, BP slightly high", "treatment": "Hot fomentation, knee exercises advised" },
+        { "date": "2026-10-25", "complaint": "Routine heart review", "treatment": "Medicines continued" },
+        { "date": "2026-09-20", "complaint": "BP review", "treatment": "Medicines continued" }
+      ],
+      "pending": [
+        { "type": "test", "text": "Lipid profile due Dec 2026" },
+        { "type": "followup", "text": "Cardiology review due Jan 2027" }
+      ],
+      "voiceReplies": [{ "date": "2026-11-26", "text": "Gudghyacha dukhna vadhla aahe, jina chadhta yet nahi", "translation": "Knee pain has increased, cannot climb stairs" }],
+      "background": {
+        "surgeries": ["Coronary stent, 2022", "Cataract surgery (right eye), 2019"],
+        "family": ["Mother: hypertension"],
+        "lifestyle": ["Homemaker", "Vegetarian", "Lives with son's family, 2nd floor, no lift"]
+      },
+      "demo": {
+        "shows": ["Elderly + NSAID warning", "Aspirin/Clopidogrel + Ibuprofen bleeding-risk warning", "Voice reply since last visit pre-fills complaint", "Referral letter by voice", "Son gets reminders"],
+        "patientSays": "Gudghe khup dukhtat, jina chadhta yet nahi.",
+        "doctorSays": "BP 142/86. Ibuprofen 400 don vela paach divas.",
+        "thenDoctorSays": "Ibuprofen hatao. Paracetamol 650 don vela paach divas. Orthopaedic la referral letter banva.",
+        "expected": "Ibuprofen flagged: age 67 + NSAID, and bleeding risk with Aspirin + Clopidogrel. Doctor switches to Paracetamol. Referral letter to orthopaedics printed. Her 4 regular medicines are untouched."
+      }
+    },
+    {
+      "id": "p-sunita",
+      "name": "Sunita Deshmukh",
+      "age": 42,
+      "sex": "F",
+      "phone": "+91 90000 00051",
+      "bloodGroup": "O-",
+      "language": "mr",
+      "languages": ["Marathi", "English"],
+      "abha": "linked",
+      "city": "Mumbai",
+      "family": [],
+      "allergies": [],
+      "chronic": [{ "name": "Hypothyroidism", "since": "2017" }],
+      "currentMeds": [
+        { "generic": "Levothyroxine", "brand": "Thyronorm 50", "strength": "50 mcg", "frequency": "1-0-0", "food": "Before", "since": "2017" },
+        { "generic": "Vitamin D3", "brand": "Uprise D3 60K", "strength": "60000 IU", "frequency": "Once a week", "food": "After", "since": "2026" }
+      ],
+      "vitals": [
+        { "date": "2026-02-14", "bp": "118/76", "weightKg": 68, "tsh": 6.8 },
+        { "date": "2026-05-20", "bp": "120/78", "weightKg": 67, "tsh": 4.1 },
+        { "date": "2026-08-28", "bp": "116/74", "weightKg": 66, "tsh": 3.2 }
+      ],
+      "visits": [
+        { "date": "2026-08-28", "complaint": "Thyroid review", "treatment": "Levothyroxine 50 mcg continued, Vitamin D3 weekly started" },
+        { "date": "2026-05-20", "complaint": "Thyroid review", "treatment": "Dose unchanged" }
+      ],
+      "pending": [{ "type": "test", "text": "TSH due Nov 2026" }],
+      "voiceReplies": [],
+      "background": { "surgeries": ["Caesarean section, 2012"], "family": ["Mother: hypothyroidism"], "lifestyle": ["School teacher", "Yoga 3 days a week"] },
+      "demo": {
+        "shows": ["Chronic patient: 'pichli dawai continue karo'", "Lab order by voice", "Fastest visit of the day (timer)"],
+        "patientSays": "Sagla theek aahe, fakt thakva yeto kadhi kadhi.",
+        "doctorSays": "Pichli dawai continue karo, teen mahine. TSH aur Vitamin D test likho. Teen mahine baad follow-up.",
+        "expected": "Both regular medicines repeated for 90 days in one sentence. Lab order printed. Timer shows prescription done in a few seconds."
+      }
+    },
+    {
+      "id": "p-priya",
+      "name": "Priya Sharma",
+      "age": 29,
+      "sex": "F",
+      "phone": "+91 90000 00061",
+      "bloodGroup": "B-",
+      "language": "en",
+      "languages": ["English", "Hinglish"],
+      "abha": "not linked",
+      "city": "Pune",
+      "pincode": "411038",
+      "family": [],
+      "allergies": [],
+      "chronic": [],
+      "currentMeds": [],
+      "vitals": [{ "date": "2026-03-03", "bp": "112/72", "weightKg": 55 }],
+      "visits": [{ "date": "2026-03-03", "complaint": "Seasonal allergy", "treatment": "Levocetirizine 5 days" }],
+      "pending": [],
+      "voiceReplies": [],
+      "background": { "surgeries": [], "family": [], "lifestyle": ["Software engineer, works from home", "Not pregnant (confirmed by patient)"] },
+      "demo": {
+        "shows": ["Hinglish consultation", "UTI template", "Patient asks a question by voice, answered only from her prescription", "Pharmacy order by voice with patient choosing"],
+        "patientSays": "Doctor, two days se urine mein burning ho rahi hai, baar baar jaana padta hai.",
+        "doctorSays": "UTI template lagao. Paani zyada piyo. Paanch din baad follow-up.",
+        "patientAsks": "Ye goli khaane se pehle leni hai ya baad mein?",
+        "thenPatientSays": "Dawai mangwa do.",
+        "expected": "Nitrofurantoin 100 mg twice daily after food, urine routine test. Question answered from her prescription ('khaane ke baad'). Pincode 411038 shows 3 demo pharmacies; she picks one by voice."
+      }
+    }
+  ],
+  "pharmacies": [
+    { "id": "ph-1", "name": "Shree Medical (demo)", "pincode": "411038", "distanceKm": 0.4, "delivery": true, "etaMinutes": 30 },
+    { "id": "ph-2", "name": "Karve Road Chemists (demo)", "pincode": "411038", "distanceKm": 0.9, "delivery": true, "etaMinutes": 45 },
+    { "id": "ph-3", "name": "Jan Aushadhi Kendra, Kothrud (demo)", "pincode": "411038", "distanceKm": 1.6, "delivery": false, "etaMinutes": null, "note": "Generic medicines, usually cheaper" }
+  ]
+}

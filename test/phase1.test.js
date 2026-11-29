@@ -1,0 +1,133 @@
+// Phase 1: seed loading, store, health card, and API basics. Runs with no API keys.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+// Make sure no key leaks into tests, whatever the developer's shell has.
+delete process.env.OPENAI_API_KEY;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-test-'));
+process.env.DATA_DIR = tmp;
+
+const { createStore } = await import('../server/store.js');
+const { buildHealthCard, trend } = await import('../server/healthcard.js');
+const { createApp } = await import('../server/index.js');
+
+let server, base;
+before(async () => {
+  const { app } = createApp({ store: createStore({ dataDir: tmp }) });
+  await new Promise((r) => (server = app.listen(0, r)));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => {
+  server?.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+test('store seeds from demo-data/seed.json on first start', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-seed-'));
+  const s = createStore({ dataDir: dir });
+  assert.equal(Object.keys(s.db.patients).length, 6);
+  assert.deepEqual(s.db.queue.order, ['p-ramesh', 'p-aarav', 'p-irfan', 'p-kamala', 'p-sunita', 'p-priya']);
+  assert.equal(s.db.queue.tokens['p-priya'], 16);
+  assert.equal(s.db.queue.nextToken, 17);
+  assert.match(s.db.queue.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(fs.existsSync(path.join(dir, 'store.json')));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('store persists and reset restores the seed', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-reset-'));
+  const s = createStore({ dataDir: dir });
+  s.write('test write', 'p-ramesh', (db) => (db.queue.status['p-ramesh'] = 'done'));
+  assert.equal(createStore({ dataDir: dir }).db.queue.status['p-ramesh'], 'done');
+  s.reset();
+  assert.equal(s.db.queue.status['p-ramesh'], 'waiting');
+  assert.equal(createStore({ dataDir: dir }).db.queue.status['p-ramesh'], 'waiting');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('trend labels', () => {
+  assert.equal(trend([150, 144, 140, 134, 132], { threshold: 3 }).label, 'improving');
+  assert.equal(trend([138, 136, 134, 140, 142], { threshold: 3 }).label, 'worsening');
+  assert.equal(trend([120, 121, 120], { threshold: 3 }).label, 'stable');
+  assert.equal(trend([6.8, 4.1, 3.2], { threshold: 0.2, better: [0.4, 4.0] }).label, 'improving, in range');
+  assert.equal(trend([82, 80], { threshold: 0.5, better: null }).label, 'down');
+  assert.equal(trend([]).label, 'no data');
+});
+
+test('health card for Ramesh has all six boxes from the seed', () => {
+  const s = createStore({ dataDir: tmp });
+  const card = buildHealthCard(s.db.patients['p-ramesh']);
+  assert.equal(card.header.name, 'Ramesh Patil');
+  assert.equal(card.header.lastVisit, '2026-11-12');
+  assert.equal(card.header.familyContact.name, 'Sagar Patil');
+  assert.equal(card.alerts.allergies[0].name, 'Penicillin');
+  assert.equal(card.alerts.chronic.length, 2);
+  assert.equal(card.currentMeds.length, 2);
+  const bp = card.vitals.find((v) => v.key === 'bp');
+  assert.equal(bp.latest, '132/84');
+  assert.equal(bp.trend.label, 'improving');
+  assert.equal(card.vitals.find((v) => v.key === 'fastingSugar').trend.label, 'improving');
+  assert.equal(card.recentVisits[0].date, '2026-11-12');
+  assert.ok(card.pending.some((x) => x.kind === 'voice-reply' && x.translation === 'Fever for two days, cough at night'));
+  assert.ok(card.pending.some((x) => /HbA1c/.test(x.text)));
+  assert.equal(card.background.surgeries[0], 'Appendix surgery, 2010');
+});
+
+test('health card handles a brand-new patient with empty history', () => {
+  const s = createStore({ dataDir: tmp });
+  const card = buildHealthCard(s.db.patients['p-irfan']);
+  assert.equal(card.header.isNew, true);
+  assert.equal(card.header.lastVisit, null);
+  assert.deepEqual(card.vitals, []);
+  assert.deepEqual(card.recentVisits, []);
+});
+
+test('GET /api/health reports providers without any secret values', async () => {
+  const res = await fetch(`${base}/api/health`);
+  const body = await res.json();
+  assert.equal(res.status, 200);
+  assert.equal(body.keys.OPENAI_API_KEY, 'not_set');
+  assert.deepEqual(body.providers, { voice: 'browser', understanding: 'rules', tts: 'browser' });
+  assert.equal(body.models, null);
+});
+
+test('state, open, read and access log', async () => {
+  const st = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(st.queue.items.length, 6);
+  assert.equal(st.queue.items[0].token, 11);
+  assert.equal(st.doctor.registrationNo, 'MMC-DEMO-04821');
+
+  assert.equal((await fetch(`${base}/api/queue/p-ramesh/open`, { method: 'POST' })).status, 200);
+  const pr = await (await fetch(`${base}/api/patients/p-ramesh`)).json();
+  assert.equal(pr.card.header.name, 'Ramesh Patil');
+
+  const st2 = await (await fetch(`${base}/api/state`)).json();
+  assert.equal(st2.queue.items.find((q) => q.id === 'p-ramesh').status, 'in_consultation');
+
+  const log = await (await fetch(`${base}/api/access-log`)).json();
+  const actions = log.entries.filter((e) => e.patientId === 'p-ramesh').map((e) => e.action);
+  assert.ok(actions.includes('open consultation'));
+  assert.ok(actions.includes('read health card'));
+
+  assert.equal((await fetch(`${base}/api/patients/nobody`)).status, 404);
+});
+
+test('patient export and reset endpoints', async () => {
+  const ex = await fetch(`${base}/api/patients/p-kamala/export`);
+  assert.equal(ex.status, 200);
+  assert.equal((await ex.json()).patient.name, 'Kamala Jadhav');
+  const r = await fetch(`${base}/api/reset`, { method: 'POST' });
+  assert.equal(r.status, 200);
+  const st = await (await fetch(`${base}/api/state`)).json();
+  assert.ok(st.queue.items.every((q) => q.status === 'waiting'));
+});
+
+test('static shell and patient deep link are served', async () => {
+  const home = await fetch(`${base}/`);
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /Sanvaad Rx/);
+  assert.equal((await fetch(`${base}/p/some-visit-id`)).status, 200);
+});

@@ -1,0 +1,11 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+
+# Runtime data (local patient store, TTS cache)
+data/
+
+node_modules/
+.DS_Store
+*.log
