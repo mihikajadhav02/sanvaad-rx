@@ -67,7 +67,9 @@ function brandName(brand, lang) {
   if (!brand) return brand;
   const base = brand.replace(/\s*[\d.]+\s*k?$/i, '').trim() || brand;
   if (lang === 'en') return base;
-  return BRAND_DEVA[base] || base;
+  const deva = BRAND_DEVA[base] || base;
+  // Hindi spells the "æ" sound with ै (पैन), Marathi with ॅ (पॅन).
+  return lang === 'hi' ? deva.replace(/ॅ/g, 'ै').replace(/ॲ/g, 'ऐ') : deva;
 }
 
 // ---------------------------------------------------------------- dosing phrases

@@ -32,7 +32,7 @@ test('syrup amounts in ml, food before, durations in weeks and months', () => {
   assert.equal(explainMedicine(syrup, 'mr'), 'पॅरासिटामॉल (पातळ औषध): सकाळी, दुपारी आणि रात्री साडेसहा-साडेसहा मिली, जेवणानंतर, तीन दिवस.');
   assert.match(explainMedicine(syrup, 'en'), /six and a half ml each time/);
   const ppi = { generic: 'Pantoprazole', brand: 'Pan 40', form: 'tablet', frequency: '1-0-0', durationDays: 14, food: 'Before' };
-  assert.equal(explainMedicine(ppi, 'hi'), 'पैंटोप्राज़ोल, जो पॅन नाम से मिलती है: सुबह एक गोली, खाने से पहले, खाली पेट, दो हफ़्ते।');
+  assert.equal(explainMedicine(ppi, 'hi'), 'पैंटोप्राज़ोल, जो पैन नाम से मिलती है: सुबह एक गोली, खाने से पहले, खाली पेट, दो हफ़्ते।');
   assert.equal(durationPhrase(90, 'mr'), 'तीन महिने');
   assert.equal(numWord(6.5, 'hi'), 'साढ़े छह');
   assert.equal(numWord(2.5, 'mr'), 'अडीच');
