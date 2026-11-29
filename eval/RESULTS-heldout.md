@@ -74,4 +74,21 @@ _Run on 2026-11-30._
 | **All** | **20** | **100%** | **100%** | **0** |
 
 <!-- /engine -->
+
+<!-- engine:openai -->
+### OpenAI understanding (with fallback to rules) · gpt-6-luna
+
+_Kept from the last run with a key; a run without the key only re-scores the rules parser._
+
+
+| Language | Cases | Exact match | Field accuracy | Wrong drugs saved |
+|---|---|---|---|---|
+| English | 7 | 100% | 100% | 0 |
+| Hindi / Hinglish | 8 | 100% | 100% | 0 |
+| Marathi | 5 | 100% | 100% | 0 |
+| **All** | **20** | **100%** | **100%** | **0** |
+
+Routing: 14 clean line(s) used the rules result at once (median 9 ms, no network); 6 line(s) went to GPT (median 1402 ms) because of a correction word, an unclear or unmatched name, or a missing field; fell back to rules on 0 line(s).
+
+<!-- /engine -->
 <!-- /section -->

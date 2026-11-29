@@ -4,6 +4,14 @@
 
 Prototype. All patients, numbers and records in this repo are fictional.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Ramesh's workspace: Amoxicillin flagged red for his penicillin allergy](docs/screenshots/a-workspace-penicillin-flag.png) **Voice draft with a safety flag**: Amoxicillin is red because Ramesh is allergic to penicillin. | ![A4 prescription: PARACETAMOL 650 mg (Dolo 650), allergy box, Marathi line and dose chart under each medicine, QR code](docs/screenshots/b-prescription-a4.png) **A4 prescription**: generic capitals, allergy box, a Marathi line and a sunrise / sun / moon chart under each medicine, QR code. |
+| ![Marathi patient view with the teach-back question](docs/screenshots/c-patient-view-marathi-teachback.png) **Patient view in Marathi**: refill alert and the teach-back question. | ![Health card](docs/screenshots/d-health-card.png) **Health card**: alerts, current medicines with refill estimates, vitals trends, recent visits, pending. |
+| ![Confirmation card before printing or sending](docs/screenshots/e-confirm-card.png) **Confirmation card**: nothing prints or sends until the doctor confirms (by voice or tap). | ![Patient page on a phone](docs/screenshots/f-patient-page-phone.png) **The patient's phone** (via the QR code): big text, play buttons, picture dose chart. |
+
 ## Run it (one command)
 
 ```sh
@@ -218,6 +226,7 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
 | Held-out · rules, **first run** | 16/20 | 94% | **1** (saved Cefuroxime from *"Cefixime ya cefuroxime... cefixime 200"*) |
 | Held-out · OpenAI, **first run** | 18/20 | 95% | 0 |
 | Held-out · rules, after general fixes | 20/20 | 100% | **0** |
+| Held-out · OpenAI, after general fixes | 20/20 | 100% | **0** |
 
 **The voice path, end to end.** Each of the 80 sentences was spoken by OpenAI's voice, transcribed, and run through the whole pipeline. That exposed dangerous gaps no typed sentence had: *"60,000 IU"* read as 60 IU, *"six fifty"* as 6 mg, *"साडे सहाशे"* as 600.5 mg, and *"सेफोक्सीम"* (a mishearing) saved as Cefixime without asking. All are fixed and covered by tests that use the actual transcripts. Look-alike / sound-alike drugs (Cefixime / Cefuroxime, the -floxacins, the -prazoles, …) now always ask on an inexact match. Transcription itself still mishears some names and numbers, which is why every line is read back and unclear names are asked, never guessed.
 
