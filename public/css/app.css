@@ -374,3 +374,9 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .pvoice-rows { display: grid; gap: 0.4rem; }
 .pvoice-row { display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 0.5rem; align-items: center; }
 .pvoice-row select { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--line); border-radius: 8px; }
+.emergency-banner { background: #b42318; color: #fff; border-radius: 12px; padding: 0.7rem 0.9rem; margin: 0.4rem 0 0.6rem; font-weight: 600; box-shadow: 0 2px 10px rgb(180 35 24 / 25%); }
+.emergency-banner .em-title { font-size: 1.05rem; font-weight: 800; letter-spacing: 0.02em; }
+.emergency-banner .em-quote { font-weight: 400; opacity: 0.95; margin-top: 0.2rem; }
+.emergency-banner .em-note { font-weight: 400; font-size: 0.85rem; opacity: 0.9; margin-top: 0.3rem; }
+.qcard.urgent { border-color: #b42318; background: #fef3f2; }
+.q-urgent { color: #b42318; font-weight: 800; font-size: 0.85rem; margin-bottom: 0.2rem; }

@@ -44,6 +44,7 @@ function render() {
   document.querySelectorAll('[data-lang]').forEach((b) => b.classList.toggle('active', b.dataset.lang === ex.lang));
   $('#pv-draft').hidden = ex.approved;
   $('#pv-draft').textContent = ui.draft;
+  showEmergency(ex.emergency?.text || null);
   $('#pv-play-label').textContent = state.speaking ? ui.listening : ui.listen;
   $('#pv-intro').textContent = ex.intro;
   $('#pv-docs').innerHTML = ex.pdf
@@ -110,6 +111,13 @@ async function loadShare() {
   renderShare();
 }
 
+/** Danger signs: "call 108 / go to the nearest hospital" in the patient's language, with a tap-to-call button. */
+function showEmergency(text) {
+  const box = $('#pv-emergency');
+  box.hidden = !text;
+  if (text) box.innerHTML = `⚠ ${esc(text)}<br><a class="pv-call" href="tel:108">📞 108</a>`;
+}
+
 // ---------------------------------------------------------------- your questions and the doctor's answers
 const QS = {
   mr: { title: 'तुमचे प्रश्न', waiting: 'डॉक्टरांच्या उत्तराची वाट पाहत आहोत…', doctor: 'डॉक्टरांचं उत्तर', rx: 'औषधपत्रातून', play: '▶ ऐका', wa: 'WhatsApp वर पाठवा' },
@@ -149,6 +157,16 @@ async function ask(text, source = 'typed') {
   $('#pv-ask-a').textContent = '…';
   const r = await getJSON(`/api/visits/${visitId}/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, source, lang: state.ex.lang }) });
   loadQuestions();
+  if (r.emergency) {
+    // Danger signs in the question: the 108 message first, before anything else.
+    showEmergency(r.answer);
+    $('#pv-ask-a').className = 'pv-ask-a doctor';
+    $('#pv-ask-a').textContent = `⚠ ${r.answer}`;
+    $('#pv-emergency').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts, onState: onVoiceState });
+    if (info.blocked) showBlocked(info.url);
+    return r;
+  }
   if (r.intent === 'pharmacy') {
     $('#pv-ask-a').className = 'pv-ask-a ok';
     $('#pv-ask-a').textContent = `🛒 ${r.answer}`;

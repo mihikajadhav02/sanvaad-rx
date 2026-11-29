@@ -16,7 +16,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 165 tests, no keys needed
+npm test                      # 169 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -158,6 +158,10 @@ This was tested locally by running the image as Railway does (`PORT=8080`, an em
   - **The doctor answers** by typing, a 🎤, Haan / Nahi, or by saying *"Jawab: khaane ke baad"*. If the answer fills a field of an existing medicine (e.g. food), the draft updates and safety re-runs; an answer can never add or remove a medicine, and an approved prescription is never edited from an answer.
   - **The patient gets the answer in their language:** the prescription's own answer when a field changed, a fixed "yes" / "no" sentence, or *"डॉक्टर म्हणतात: …"* with the doctor's own words (never machine-translated). During the visit it is spoken aloud; on the patient page it appears under **Your questions** with ▶ and **Send on WhatsApp**.
   - Unanswered questions stay in the health card's **Pending** box and are listed in **Aaj ka summary**.
+- **Emergency danger signs** (fixed word lists in Marathi, Hindi and English, checked before any AI; `server/emergency.js`): chest pain, breathlessness, fainting, severe bleeding, stroke signs, seizure, in what the patient says or asks ("seene mein dard", "धाप लागते", "she fainted"…; "seene mein dard *nahi* hai" is not flagged).
+  - The doctor sees a red **DANGER SIGN** banner, spoken once per sign per visit; an urgent question is marked red in **📨 Questions**.
+  - The patient's page shows *"Call 108 now or go to the nearest hospital"* in their language with a 📞 108 button, and a question containing a danger sign gets that message first, never an answer from the prescription.
+  - It never gives medical advice and is not a diagnosis: it is a word list that errs on the side of telling the doctor.
 - **Lab report photo** (📷 Lab report; with a key): upload a photo, or capture one on a phone.
   - OpenAI (`gpt-6.1-terra`, image input, strict JSON) reads BP, fasting / PP / random sugar, HbA1c, TSH and lipids.
   - Values are range-checked and shown marked **"from report photo, check values"** with what was printed. The doctor unticks or edits anything wrong, and only confirmed values go into today's vitals (marked with their source). HbA1c and LDL get trend lines on the health card.

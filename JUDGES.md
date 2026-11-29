@@ -62,6 +62,8 @@ You'll get an English complaint summary, and the original words are kept.
 
 ## 3. Safety checks to try
 
+- **Danger signs:** on any patient, switch to **Patient** and type `Seene mein dard ho raha hai, saans phool rahi hai`: a red DANGER SIGN banner appears (and is spoken once), and the patient's page shows "call 108 / go to the nearest hospital" in their language. `Seene mein dard nahi hai` is not flagged.
+
 - On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.
 - On **Aarav**: `Ibuprofen 400 teen baar` → red, child dose with the safe range.
 - On any patient: `Dolo 650 teen baar paanch din. Crocin 500 do baar teen din` → red duplicate.

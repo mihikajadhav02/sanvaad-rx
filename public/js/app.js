@@ -274,6 +274,10 @@ async function handleText(text, speaker, timing, source) {
     timing.understanding = r.understanding || null;
   }
   applyVisit(r.visit);
+  if (r.emergency) {
+    renderEmergency();
+    announceEmergency(r.emergency);
+  }
   if (r.question || r.answeredQuestion) {
     // A patient's question (straight to the card above the draft) or "Jawab: …" answered.
     refreshInbox();
@@ -699,6 +703,7 @@ function renderSampleButtons() {
 
 function renderAll() {
   renderVisitQuestions();
+  renderEmergency();
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
@@ -1796,11 +1801,31 @@ function installDebugHook() {
   };
 }
 
+// ---------------------------------------------------------------- danger signs (doctor side)
+function renderEmergency() {
+  const box = $('#emergency-banner');
+  const list = state.visit?.emergency || [];
+  box.hidden = !list.length;
+  if (!list.length) return;
+  box.innerHTML = `<div class="em-title">⚠ DANGER SIGN${list.length > 1 ? 'S' : ''}: ${esc(list.map((e) => e.en).join(', ').toUpperCase())}</div>
+    ${list.map((e) => `<div class="em-quote">“${esc(e.text)}” <span class="small">(${e.source === 'question' ? 'patient question' : 'patient'}, ${esc(fmtTime(e.at))})</span></div>`).join('')}
+    <div class="em-note">Flagged from a fixed list of danger words, not a diagnosis. The patient's page tells them to call 108 or go to the nearest hospital.</div>`;
+}
+const spokenEmergency = new Set();
+/** Say each new danger sign once per visit. */
+function announceEmergency(em) {
+  const fresh = (em?.fresh || []).filter((e) => !spokenEmergency.has(`${state.visit?.id}:${e.code}`));
+  if (!fresh.length) return null;
+  fresh.forEach((e) => spokenEmergency.add(`${state.visit?.id}:${e.code}`));
+  return say(`Dhyan dein: danger sign. ${fresh.map((e) => e.en).join(', ')}.`, { lang: 'en-IN' });
+}
+
 // ---------------------------------------------------------------- patient questions (doctor side)
 const Q_LANG = { mr: 'मराठी', hi: 'हिंदी', hg: 'Hinglish', en: 'English' };
 
 function questionCard(q, { showPatient = false } = {}) {
-  return `<div class="qcard${showPatient ? ' inbox-item' : ''}" data-qid="${esc(q.id)}" data-visit="${esc(q.visitId)}">
+  return `<div class="qcard${showPatient ? ' inbox-item' : ''}${q.urgent ? ' urgent' : ''}" data-qid="${esc(q.id)}" data-visit="${esc(q.visitId)}">
+    ${q.urgent ? '<div class="q-urgent">⚠ DANGER SIGN: the patient was told to call 108 / go to the nearest hospital</div>' : ''}
     <div class="q-who">${showPatient ? `${esc(q.patientName)}${q.token != null ? ` · token ${esc(q.token)}` : ''} · ` : ''}Patient asked${q.duringVisit && !q.visitApproved ? ' (during the visit)' : ''} · ${esc(Q_LANG[q.lang] || q.lang)} · ${esc(fmtTime(q.at))}</div>
     <div class="q-text">“${esc(q.text)}”</div>
     <div class="q-en">${q.en ? `English: ${esc(q.en)}` : '<span class="muted">English translation needs the OpenAI key; the question is shown as asked.</span>'}</div>

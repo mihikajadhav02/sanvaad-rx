@@ -21,6 +21,7 @@ import { validateLabValues, LAB_LABEL } from './labphoto.js';
 import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
+import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
@@ -56,7 +57,24 @@ export function visitsRouter(store) {
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
+      emergency: s.emergency || [],
     };
+  }
+
+  /** Danger signs (fixed word list, checked before any AI): a red alert for the doctor, 108 for the patient. */
+  function recordEmergency(s, p, text, source) {
+    const signs = findDangerSigns(text);
+    if (!signs.length) return null;
+    s.emergency ||= [];
+    const fresh = [];
+    for (const sign of signs) {
+      if (s.emergency.some((e) => e.code === sign.code)) continue;
+      const e = { ...sign, text: String(text).slice(0, 300), source, at: new Date().toISOString() };
+      s.emergency.push(e);
+      fresh.push(e);
+    }
+    store.logAccess('danger sign', p.id, signs.map((x) => x.en).join(', '));
+    return { signs, fresh };
   }
 
   function getSession(req, res) {
@@ -217,6 +235,8 @@ export function visitsRouter(store) {
           s.langDetected = true;
         }
       }
+      const danger = recordEmergency(s, p, line.text, 'consultation');
+      if (danger) extra.emergency = { signs: danger.signs, fresh: danger.fresh, patientSay: { text: EMERGENCY_TEXT[p.language || 'en'], lang: p.language || 'en' } };
       if (isQuestion(line.text)) {
         // A question, not a complaint: it goes straight to the doctor's screen with an English gist.
         extra.question = recordQuestion(s, p, line.text, { source, prefer: p.language });
@@ -224,7 +244,7 @@ export function visitsRouter(store) {
         line.effects = false;
         s.transcript.push(line);
         store.save();
-        return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, question: extra.question, ...(extra.languageChanged ? { languageChanged: extra.languageChanged } : {}), timings: { parseMs: Math.round(performance.now() - t0) } });
+        return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, question: extra.question, ...(extra.emergency ? { emergency: extra.emergency } : {}), ...(extra.languageChanged ? { languageChanged: extra.languageChanged } : {}), timings: { parseMs: Math.round(performance.now() - t0) } });
       }
       const complaint = parsePatient(line.text);
       s.history.push({ lineId: line.id, draftBefore: s.draft });
@@ -623,6 +643,7 @@ export function visitsRouter(store) {
     return {
       ...ex,
       patient: { id: p.id, name: p.name, language: p.language || 'en', phone: p.phone || null },
+      emergency: s.emergency?.length ? { text: EMERGENCY_TEXT[L], signs: s.emergency.map((e) => e.en) } : null,
       clinic: db().doctor.clinic.name,
       doctor: db().doctor.name,
       approved: s.status === 'approved',
@@ -698,9 +719,11 @@ export function visitsRouter(store) {
   }
 
   /** Record a patient's question. Answered from the approved prescription if possible, else it goes to the doctor. */
-  function recordQuestion(s, p, text, { source = 'typed', prefer = null } = {}) {
+  function recordQuestion(s, p, text, { source = 'typed', prefer = null, urgent = false } = {}) {
     const L = answerLang(text, prefer || p.language);
-    const out = isOrderRequest(text)
+    const out = urgent
+      ? { answered: false, intent: 'danger-sign', lang: L, answer: EMERGENCY_TEXT[L] || EMERGENCY_TEXT.en, medIds: [] }
+      : isOrderRequest(text)
       ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
       : s.status === 'approved' ? answerQuestion(s.draft, text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
@@ -759,7 +782,10 @@ export function visitsRouter(store) {
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) return res.status(400).json({ error: 'question text required' });
     const prefer = ['mr', 'hi', 'en'].includes(req.body?.lang) ? req.body.lang : null; // the page's language
-    const entry = recordQuestion(s, p, text, { source: req.body?.source || 'typed', prefer });
+    // Danger signs first (before any AI or answer): the patient is told to call 108; the doctor is alerted.
+    const danger = recordEmergency(s, p, text, 'question');
+    const entry = recordQuestion(s, p, text, { source: req.body?.source || 'typed', prefer, urgent: Boolean(danger) });
+    if (danger) Object.assign(entry, { emergency: danger.signs, answer: EMERGENCY_TEXT[entry.lang] || EMERGENCY_TEXT.en });
     store.save();
     res.json({ ...entry, ttsLang: entry.lang }); // 'hg' = Hinglish in Roman script
   });
@@ -799,7 +825,7 @@ export function visitsRouter(store) {
       for (const q of s.questions || []) {
         if (q.status !== 'pending') continue;
         const p = db().patients[s.patientId];
-        items.push({ visitId: s.id, patientId: s.patientId, patientName: p?.name || '?', token: db().queue.tokens?.[s.patientId] ?? null, id: q.id, at: q.at, text: q.text, en: q.enAI || q.en || null, lang: q.lang, suggested: q.suggested || null, duringVisit: !!q.duringVisit, visitApproved: s.status === 'approved' });
+        items.push({ visitId: s.id, patientId: s.patientId, patientName: p?.name || '?', token: db().queue.tokens?.[s.patientId] ?? null, id: q.id, at: q.at, text: q.text, en: q.enAI || q.en || null, lang: q.lang, suggested: q.suggested || null, duringVisit: !!q.duringVisit, visitApproved: s.status === 'approved', urgent: q.intent === 'danger-sign' });
       }
     }
     items.sort((a, b) => a.at.localeCompare(b.at));

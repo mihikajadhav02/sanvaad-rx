@@ -120,3 +120,7 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-q-by { display: inline-block; font-size: 0.75rem; font-weight: 700; color: #3730a3; background: #eef2ff; border-radius: 999px; padding: 0.05rem 0.5rem; margin-right: 0.3rem; vertical-align: middle; }
 .pv-q-wait { margin-top: 0.25rem; color: #92400e; }
 .pv-q-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
+
+/* Danger signs: call 108 */
+.pv-emergency { background: #b42318; color: #fff; border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1rem; font-size: 1.2rem; font-weight: 700; line-height: 1.45; }
+.pv-emergency a.pv-call { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.7rem; background: #fff; color: #b42318; border-radius: 12px; padding: 0.7rem 1.3rem; min-height: 56px; font-size: 1.4rem; font-weight: 800; text-decoration: none; }

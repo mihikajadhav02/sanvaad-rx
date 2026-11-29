@@ -1,0 +1,72 @@
+// Emergency danger signs in what the patient says (complaint or question), in Marathi, Hindi and
+// English. A fixed word list in plain code, checked BEFORE any AI. It never gives medical advice:
+// the doctor gets a red alert; the patient is told to call 108 / go to the nearest hospital.
+import { normalize, hasPhrase } from './text.js';
+
+export const DANGER_SIGNS = [
+  {
+    code: 'chest_pain', en: 'Chest pain',
+    words: ['chest pain', 'pain in my chest', 'pain in the chest', 'chest tightness', 'seene mein dard', 'seene me dard', 'sine mein dard', 'chhati mein dard', 'chhaati mein dard', 'chhati me dard',
+      'chhatit dukhte', 'chhatit dukhtay', 'chhatit dukhat', 'chhati dukhte', 'chhatit kalat', 'छाती में दर्द', 'सीने में दर्द', 'सीने मे दर्द', 'छातीत दुखते', 'छातीत दुखतंय', 'छातीत दुखत', 'छातीत कळ', 'छाती दुखते'],
+  },
+  {
+    code: 'breathless', en: 'Breathlessness',
+    words: ['breathless', 'short of breath', 'shortness of breath', "can't breathe", 'cannot breathe', 'difficulty breathing', 'saans nahi', 'saans nahin', 'saans lene mein', 'saans lene me', 'saans phool', 'saas phool',
+      'saans ki takleef', 'dum ghut', 'shwas ghyayla tras', 'shwas ghenyas tras', 'dhaap lagte', 'dhap lagte', 'dam lagto', 'dham lagto', 'सांस नहीं', 'साँस नहीं', 'सांस लेने में', 'साँस लेने में', 'सांस फूल', 'साँस फूल',
+      'दम घुट', 'श्वास घ्यायला त्रास', 'श्वास घेण्यास त्रास', 'धाप लागते', 'दम लागतो'],
+  },
+  {
+    code: 'faint', en: 'Fainting',
+    words: ['fainted', 'fainting', 'passed out', 'unconscious', 'blacked out', 'behosh', 'behoshi', 'behos', 'bebhaan', 'shuddh harpali', 'shuddh gele', 'bhoval aali', 'bhovla', 'chakkar aakar gir',
+      'बेहोश', 'बेहोशी', 'शुद्ध हरपली', 'शुद्ध गेली', 'भोवळ आली', 'चक्कर आकर गिर'],
+  },
+  {
+    code: 'bleeding', en: 'Severe bleeding',
+    words: ['severe bleeding', 'heavy bleeding', "bleeding won't stop", 'bleeding will not stop', 'vomiting blood', 'blood in vomit', 'coughing blood', 'bahut khoon', 'zyada khoon', 'khoon band nahi', 'khoon ruk nahi',
+      'khoon ki ulti', 'khoon ki khansi', 'khup raktasrav', 'rakt thambat nahi', 'raktachi ulti', 'बहुत खून', 'ज़्यादा खून', 'ज्यादा खून', 'खून बंद नहीं', 'खून रुक नहीं', 'खून की उल्टी', 'रक्त थांबत नाही', 'खूप रक्तस्राव', 'रक्ताची उलटी'],
+  },
+  {
+    code: 'stroke', en: 'Stroke signs',
+    words: ['face drooping', 'face is drooping', 'weakness on one side', 'one side weak', 'slurred speech', 'cannot speak properly', 'paralysis', 'muh tedha', 'munh tedha', 'muh tirchha', 'ek taraf kamzori',
+      'haath pair sunn', 'bolne mein dikkat', 'bolne me dikkat', 'lakwa', 'lakva', 'tond vakde', 'chehra vakda', 'bolta yet nahi', 'ek bajula ashaktpana', 'मुँह टेढ़ा', 'मुंह टेढ़ा', 'एक तरफ कमजोरी', 'एक तरफ़ कमज़ोरी',
+      'बोलने में दिक्कत', 'लकवा', 'तोंड वाकडे', 'तोंड वाकडं', 'बोलता येत नाही', 'अर्धांगवायू'],
+  },
+  {
+    code: 'seizure', en: 'Seizure',
+    words: ['seizure', 'convulsion', 'fits aaye', 'fit aaya', 'fit aali', 'daura pada', 'daura aaya', 'daure', 'mirgi', 'jhatke aa rahe', 'jhatke aaye', 'aakdi', 'akdi aali', 'jhatke yetat',
+      'दौरा', 'दौरे', 'मिर्गी', 'झटके आ', 'फिट आया', 'फिट आली', 'आकडी', 'झटके येतात'],
+  },
+];
+
+// "seene mein dard nahi hai" / "no chest pain" is not a danger sign.
+const NEG = ['nahi', 'nahin', 'nai', 'nahi hai', 'not', 'no', 'नहीं', 'नही', 'नाही', 'never'];
+const NEG_BEFORE = ['no', 'not', 'never', 'koi', 'bina'];
+
+function negated(s, phrase) {
+  const i = s.indexOf(phrase);
+  if (i < 0) return false;
+  if (NEG.some((n) => phrase.includes(n))) return false; // the phrase itself says "can't" ("saans nahi aa rahi")
+  const after = s.slice(i + phrase.length).trim().split(/[\s,.!?।]+/).slice(0, 3);
+  const before = s.slice(0, i).trim().split(/[\s,.!?।]+/).slice(-2);
+  return after.some((w) => NEG.includes(w)) || before.some((w) => NEG_BEFORE.includes(w));
+}
+
+/** Danger signs in one line: [{ code, en, matched }]. */
+export function findDangerSigns(text) {
+  const s = normalize(text);
+  if (!s) return [];
+  const out = [];
+  for (const sign of DANGER_SIGNS) {
+    const hit = sign.words.find((w) => hasPhrase(s, [w]) && !negated(s, normalize(w)));
+    if (hit) out.push({ code: sign.code, en: sign.en, matched: hit });
+  }
+  return out;
+}
+
+/** What the patient is told: call 108 or go to the nearest hospital. No medical advice. */
+export const EMERGENCY_TEXT = {
+  mr: 'ही लक्षणं धोक्याची असू शकतात. लगेच 108 वर फोन करा किंवा जवळच्या रुग्णालयात जा.',
+  hi: 'ये लक्षण ख़तरनाक हो सकते हैं। तुरंत 108 पर फ़ोन करें या नज़दीकी अस्पताल जाएँ।',
+  hg: 'Ye lakshan khatarnaak ho sakte hain. Turant 108 par phone karein ya nazdeeki aspatal jaayein.',
+  en: 'These signs can be serious. Call 108 now or go to the nearest hospital.',
+};
