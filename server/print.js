@@ -134,7 +134,7 @@ export function renderPrescription({ session, patient, doctor, date }) {
   return page(`Prescription · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }
 
-const pronoun = (p) => (p.sex === 'M' ? { title: 'Mr.', he: 'He', his: 'his' } : p.sex === 'F' ? { title: 'Ms.', he: 'She', his: 'her' } : { title: '', he: 'The patient', his: 'their' });
+const pronoun = (p) => (p.sex === 'M' ? { title: 'Mr.', he: 'He', his: 'his', him: 'him' } : p.sex === 'F' ? { title: 'Ms.', he: 'She', his: 'her', him: 'her' } : { title: '', he: 'The patient', his: 'their', him: 'them' });
 
 /** Medical (or fitness) certificate prefilled from the visit. */
 export function renderCertificate({ doc, session, patient, doctor, date }) {
@@ -157,6 +157,58 @@ export function renderCertificate({ doc, session, patient, doctor, date }) {
     ${signature(doctor)}
     <footer><span>Issued on the basis of examination on the date above.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Certificate · ${patient.name}`, body, { draft: session.status !== 'approved' });
+}
+
+/** Referral letter to a specialist, prefilled from the visit and the record. */
+export function renderReferral({ doc, session, patient, doctor, date }) {
+  const pr = pronoun(patient);
+  const d = session.draft;
+  const complaints = d.complaints.map((c) => c.en || c.original).filter(Boolean);
+  const v = d.vitals || {};
+  const vitals = [v.bp && `BP ${v.bp} mmHg`, v.tempF && `temperature ${v.tempF} °F`, v.pulse && `pulse ${v.pulse}/min`, v.weightKg && `weight ${v.weightKg} kg`].filter(Boolean);
+  const allergies = (patient.allergies || []).map((a) => `${a.name}${a.reaction ? ` (${a.reaction.toLowerCase()})` : ''}`);
+  const regular = (patient.currentMeds || []).filter((m) => !m.course);
+  const li = (xs) => (xs.length ? `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<div>None recorded</div>');
+  const body = `${letterhead(doctor)}
+    <div class="pt"><div><span class="k">Referral</span> RF-${esc(session.id.slice(0, 8).toUpperCase())}</div><div><span class="k">Date</span> ${esc(fmtDate(date))}</div></div>
+    <div class="doc-title">REFERRAL LETTER</div>
+    <div class="doc-body" style="line-height:1.6">
+      <p>To,<br><strong>The Consultant, ${esc(doc.specialty || '________________')}</strong></p>
+      <p>Dear Doctor,</p>
+      <p>I am referring ${pr.title} <strong>${esc(patient.name)}</strong>, ${esc(patient.age)} years${patient.sex ? `, ${patient.sex === 'M' ? 'male' : 'female'}` : ''}, for your opinion and further management${complaints.length ? ` of <strong>${esc(complaints[0].toLowerCase())}</strong>` : ''}.</p>
+    </div>
+    <div class="grid">
+      <div><h2>Presenting complaints</h2>${li(complaints)}
+        <h2>Findings today</h2><div>${esc([...vitals, ...d.findings].join(' · ') || '—')}</div>
+        <h2>Diagnosis / impression</h2><div>${esc(d.diagnosis || '—')}</div></div>
+      <div><h2>Known conditions</h2>${li((patient.chronic || []).map((c) => `${c.name}${c.since ? ` (since ${c.since})` : ''}`))}
+        <h2>Allergies</h2><div><strong>${esc(allergies.join(', ') || 'None known')}</strong></div>
+        <h2>Regular medicines</h2>${li(regular.map((m) => `${m.generic} ${m.strength || ''} ${m.frequency || ''}`.trim()))}
+        <h2>Given today</h2>${li(d.medicines.map((m) => `${printName(m)} · ${m.frequency || ''}${m.durationDays ? ` × ${m.durationDays} days` : ''}`))}</div>
+    </div>
+    <div class="doc-body" style="margin-top:6mm">Thank you for seeing ${pr.him}.</div>
+    ${signature(doctor)}
+    <footer><span>Please send your findings back with the patient.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
+  return page(`Referral · ${patient.name}`, body, { draft: session.status !== 'approved' });
+}
+
+const FASTING = /fasting|lipid|sugar/i;
+/** Lab order for the tests in the visit. */
+export function renderLabOrder({ session, patient, doctor, date }) {
+  const d = session.draft;
+  const fasting = d.tests.some((t) => FASTING.test(t));
+  const body = `${letterhead(doctor)}
+    ${patientLine(patient, date)}
+    <div class="doc-title">LAB ORDER</div>
+    <table><thead><tr><th></th><th>Test</th><th>Notes</th></tr></thead><tbody>
+      ${d.tests.map((t, i) => `<tr><td class="n">☐</td><td class="med">${esc(t)}</td><td>${FASTING.test(t) ? 'Fasting sample (10–12 h, water allowed)' : ''}</td></tr>`).join('')}
+    </tbody></table>
+    <h2>Clinical notes</h2><div>${esc([d.diagnosis, ...d.complaints.filter((c) => c.source !== 'voice-reply').map((c) => c.en)].filter(Boolean).join(' · ') || '—')}</div>
+    ${fasting ? '<div class="allergy" style="font-weight:600">Fasting required for some tests: nothing to eat for 10–12 hours before the sample; water is fine.</div>' : ''}
+    <h2>Report to</h2><div>${esc(doctor.name)}, ${esc(doctor.clinic.name)} · ${esc(doctor.clinic.phone)}</div>
+    ${signature(doctor)}
+    <footer><span>Order ID LB-${esc(session.id.slice(0, 8).toUpperCase())}</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
+  return page(`Lab order · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }
 
 export const DOC_LABEL = { medical_certificate: 'Medical certificate', fitness_certificate: 'Fitness certificate', referral: 'Referral letter', lab_order: 'Lab order' };

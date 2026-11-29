@@ -1,0 +1,84 @@
+// Pharmacy demo: "Dawai mangwa do" -> pincode by voice -> demo pharmacies -> the patient picks one
+// by number or name -> "Order sent (demo)". Only the medicine list goes to the chosen pharmacy.
+// The doctor never chooses the pharmacy and never sees any fee.
+import { normalize, numberize, hasPhrase } from './text.js';
+import { dosesPerDay } from './drugs.js';
+
+export const ORDER_INTENT = ['dawai mangwa do', 'dawai mangwao', 'dawai mangwa dijiye', 'dawa mangwa do', 'dawai mangvayche', 'aushadh magva', 'aushadha magva', 'aushadhe magva', 'medicine order', 'order medicines', 'order my medicines', 'home delivery',
+  'दवाई मंगवा दो', 'दवा मंगवा दो', 'दवाई मंगवाओ', 'दवाइयां मंगवा दो', 'औषध मागवा', 'औषधं मागवा', 'औषधे मागवा', 'होम डिलीवरी'];
+
+export function isOrderRequest(text) {
+  return hasPhrase(normalize(text), ORDER_INTENT);
+}
+
+const ZERO = /(?<![\p{L}\p{M}])(?:zero|shunya|shoonya|sunya|शून्य|शुन्य|सुन्य|ओ)(?![\p{L}\p{M}])/giu;
+/** "411038", "4 1 1 0 3 8", "चार एक एक शून्य तीन आठ", "four one one zero three eight" -> "411038". */
+export function parsePincode(text) {
+  const s = numberize(normalize(text).replace(ZERO, ' 0 '));
+  const digits = s.replace(/[^\d]/g, '');
+  const m = /[1-9]\d{5}/.exec(digits);
+  return m ? m[0] : null;
+}
+
+const ORDINALS = [
+  [0, ['pehla', 'pehli', 'pahla', 'pahli', 'pahila', 'pahili', 'first', 'पहला', 'पहली', 'पहिला', 'पहिली', 'number 1', 'no 1']],
+  [1, ['doosra', 'dusra', 'doosri', 'dusri', 'dusara', 'dusre', 'doosre', 'second', 'दूसरा', 'दुसरा', 'दूसरी', 'दुसरी', 'दूसरे', 'number 2', 'no 2']],
+  [2, ['teesra', 'tisra', 'teesri', 'tisri', 'tisara', 'third', 'तीसरा', 'तिसरा', 'तीसरी', 'तिसरी', 'number 3', 'no 3']],
+];
+const NAME_NOISE = new Set(['demo', 'medical', 'medicals', 'chemists', 'chemist', 'kendra', 'kothrud', 'road', 'store', 'pharmacy', 'wala', 'wali']);
+
+/** Which pharmacy the patient chose: by name ("Jan Aushadhi", "Shree") or position ("doosra", "2"). */
+export function parsePharmacyChoice(text, list) {
+  const s = numberize(normalize(text));
+  for (let i = 0; i < list.length; i++) {
+    const words = list[i].name.toLowerCase().replace(/\(.*?\)/g, '').split(/[^a-z]+/).filter((w) => w.length > 2 && !NAME_NOISE.has(w));
+    if (words.length && words.some((w) => new RegExp(`(?<![a-z])${w}`, 'i').test(s))) return i;
+  }
+  for (const [i, words] of ORDINALS) if (i < list.length && hasPhrase(s, words)) return i;
+  const d = /(?<![\d.])([1-9])(?![\d.])/.exec(s);
+  if (d && Number(d[1]) <= list.length) return Number(d[1]) - 1;
+  return null;
+}
+
+export function pharmaciesFor(all, pincode) {
+  const near = all.filter((p) => p.pincode === pincode);
+  return { pharmacies: (near.length ? near : all).slice().sort((a, b) => a.distanceKm - b.distanceKm), exact: near.length > 0 };
+}
+
+/** What is sent to the pharmacy: medicine names, strengths and quantities only. */
+export function orderLines(draft) {
+  return draft.medicines.map((m) => {
+    const perDay = dosesPerDay(m.frequency);
+    const qty = m.form === 'syrup' ? '1 bottle' : perDay && m.durationDays ? `${Math.ceil(perDay * m.durationDays * (m.doseUnit && m.doseUnit !== 'ml' && m.doseValue ? m.doseValue : 1))} ${m.form === 'capsule' ? 'capsules' : 'tablets'}` : 'as prescribed';
+    return { generic: m.generic, brand: m.brand || null, strength: m.strength || null, form: m.form || null, quantity: qty };
+  });
+}
+
+// Fixed prompts (mr / hi / en / hg = Hinglish in Roman script). mr: for native-speaker review.
+export const PHARMACY_TEXT = {
+  askPin: { mr: 'तुमचा पिनकोड सांगा.', hi: 'अपना पिनकोड बताइए।', en: 'Please tell me your pincode.', hg: 'Apna pincode bataiye.' },
+  options: { mr: 'जवळची औषध दुकानं:', hi: 'पास की दवा दुकानें:', en: 'Nearby pharmacies:', hg: 'Paas ki dawai dukaanein:' },
+  pick: { mr: 'कोणतं दुकान? नंबर किंवा नाव सांगा.', hi: 'कौन सी दुकान? नंबर या नाम बताइए।', en: 'Which one? Say the number or the name.', hg: 'Kaunsi dukaan? Number ya naam bataiye.' },
+  notUnderstood: { mr: 'माफ करा, परत सांगा.', hi: 'माफ़ कीजिए, फिर से बताइए।', en: 'Sorry, please say that again.', hg: 'Maaf kijiye, phir se bataiye.' },
+};
+
+export function optionLine(p, n, lang) {
+  const km = String(p.distanceKm);
+  const cheap = p.note && /cheap|generic/i.test(p.note);
+  const L = {
+    mr: `${n}. ${p.name}, ${km} किमी, ${p.delivery ? `${p.etaMinutes} मिनिटांत घरपोच` : 'दुकानातून घ्यावं लागेल'}${cheap ? ', जेनेरिक औषधं, सहसा स्वस्त' : ''}.`,
+    hi: `${n}. ${p.name}, ${km} किमी, ${p.delivery ? `${p.etaMinutes} मिनट में होम डिलीवरी` : 'दुकान से लेनी होगी'}${cheap ? ', जेनेरिक दवाइयां, अक्सर सस्ती' : ''}।`,
+    en: `${n}. ${p.name}, ${km} km, ${p.delivery ? `home delivery in ${p.etaMinutes} min` : 'pickup only'}${cheap ? ', generic medicines, usually cheaper' : ''}.`,
+    hg: `${n}. ${p.name}, ${km} km, ${p.delivery ? `${p.etaMinutes} minute mein delivery` : 'dukaan se lena hoga'}${cheap ? ', generic dawaiyan, aksar sasti' : ''}.`,
+  };
+  return L[lang] || L.en;
+}
+
+export function orderSent(p, lang) {
+  return {
+    mr: `ऑर्डर पाठवली (डेमो). ${p.name} ${p.delivery ? `${p.etaMinutes} मिनिटांत घरी औषधं पोहोचवेल.` : 'इथून औषधं घ्या.'}`,
+    hi: `ऑर्डर भेज दिया (डेमो)। ${p.name} ${p.delivery ? `${p.etaMinutes} मिनट में दवाइयां घर पहुँचाएगी।` : 'से दवाइयां ले लीजिए।'}`,
+    en: `Order sent (demo). ${p.name} ${p.delivery ? `will deliver in about ${p.etaMinutes} minutes.` : 'has it ready for pickup.'}`,
+    hg: `Order bhej diya (demo). ${p.name} ${p.delivery ? `${p.etaMinutes} minute mein dawai ghar pahuncha dega.` : 'se dawai le lijiye.'}`,
+  }[lang];
+}

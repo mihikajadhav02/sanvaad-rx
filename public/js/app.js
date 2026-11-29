@@ -931,7 +931,7 @@ function wire() {
 }
 
 // ---------------------------------------------------------------- print preview
-const PRINTABLE = new Set(['medical_certificate', 'fitness_certificate']);
+const PRINTABLE = new Set(['medical_certificate', 'fitness_certificate', 'referral']);
 const DOC_NAME = { rx: 'Prescription', medical_certificate: 'Medical certificate', fitness_certificate: 'Fitness certificate', referral: 'Referral letter', lab_order: 'Lab order' };
 
 /** Open the A4 preview: 'rx' or a document index. */
@@ -942,6 +942,7 @@ function openPrint(which = 'rx') {
   v.draft.documents.forEach((d, i) => {
     if (PRINTABLE.has(d.kind)) tabs.push({ key: String(i), label: DOC_NAME[d.kind], url: `/print/visit/${v.id}/doc/${i}` });
   });
+  if (v.draft.tests.length) tabs.push({ key: 'lab', label: DOC_NAME.lab_order, url: `/print/visit/${v.id}/lab` });
   const current = tabs.find((t) => t.key === String(which)) || tabs[0];
   $('#print-tabs').innerHTML = tabs.map((t) => `<button type="button" class="seg ${t === current ? 'active' : ''}" data-print-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('');
   $('#print-frame').src = current.url;
@@ -1027,16 +1028,20 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
+  extraSteps: (patient) => ['Print preview', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
   afterApproval: async (patient, t) => {
     t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
     openPrint('rx');
     await t.sleep(3500);
-    const certIdx = state.visit.draft.documents.findIndex((d) => PRINTABLE.has(d.kind));
-    if (certIdx >= 0) {
-      t.step('Certificate', 'prefilled from the visit');
-      openPrint(certIdx);
-      await t.sleep(3500);
+    // Every other document of the visit: certificate, referral letter, lab order.
+    const docs = [
+      ...state.visit.draft.documents.map((d, i) => (PRINTABLE.has(d.kind) ? { key: i, label: DOC_NAME[d.kind] } : null)).filter(Boolean),
+      ...(state.visit.draft.tests.length ? [{ key: 'lab', label: DOC_NAME.lab_order }] : []),
+    ];
+    for (const d of docs) {
+      t.step('Documents', `${d.label}, prefilled from the visit`);
+      openPrint(d.key);
+      await t.sleep(3000);
     }
     $('#print-dialog').close();
 

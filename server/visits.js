@@ -10,7 +10,9 @@ import { changeReadback, fullReadback, cardSummary } from './readback.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay } from './parser.js';
-import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone } from './questions.js';
+import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
+import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
+import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath } from './providers/openai-tts.js';
 import fs from 'node:fs';
@@ -135,6 +137,7 @@ export function visitsRouter(store) {
         s.draft = result.draft;
       }
       const after = checkSafety(s.draft, p);
+      rememberFlags(s, after);
       const seen = new Set(before.filter((f) => f.severity === 'red').map((f) => f.id));
       readback = changeReadback(changes, s.draft, { newRedFlags: after.filter((f) => f.severity === 'red' && !f.overridden && !seen.has(f.id)) });
 
@@ -149,6 +152,7 @@ export function visitsRouter(store) {
           } else extra.summary = { patientId: null, text: `${c.patientName} naam ka patient nahi mila.` };
         }
         if (c.name === 'approve') extra.approval = approve(s);
+        if (c.name === 'day_summary') extra.daySummary = daySummaryPayload();
       }
     }
     if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
@@ -158,6 +162,14 @@ export function visitsRouter(store) {
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
   });
+
+  /** Every safety flag raised during the visit (for the day summary: "allergies caught"). */
+  function rememberFlags(s, flags) {
+    s.flagsRaised ||= [];
+    for (const f of flags) {
+      if (!s.flagsRaised.some((x) => x.id === f.id)) s.flagsRaised.push({ id: f.id, code: f.code, severity: f.severity });
+    }
+  }
 
   /** Undo the last doctor line's effects and re-file it as something the patient said. */
   function moveLastToPatient(s, excludeLineId) {
@@ -213,7 +225,8 @@ export function visitsRouter(store) {
       s.status = 'approved';
       s.approvedAt = new Date().toISOString();
       const durationMs = new Date(s.approvedAt) - new Date(s.startedAt);
-      db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags });
+      rememberFlags(s, flags);
+      db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags, flagsRaised: s.flagsRaised });
       db().queue.status[s.patientId] = 'done';
       applyVisitToRecord(p, s, todayISO());
       store.logAccess('approve prescription', s.patientId);
@@ -300,7 +313,10 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) return res.status(400).json({ error: 'question text required' });
-    const out = s.status === 'approved' ? answerQuestion(s.draft, text) : { answered: false, intent: 'not-approved', lang: 'hg', answer: ESCALATE.hg, medIds: [] };
+    const L = answerLang(text);
+    const out = isOrderRequest(text)
+      ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
+      : s.status === 'approved' ? answerQuestion(s.draft, text) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { at: new Date().toISOString(), text, ...out, source: req.body?.source || 'typed' };
     (s.questions ||= []).push(entry);
     if (!out.answered) {
@@ -310,6 +326,47 @@ export function visitsRouter(store) {
     store.logAccess(out.answered ? 'patient question answered' : 'patient question sent to doctor', p.id, out.intent);
     store.save();
     res.json({ ...entry, ttsLang: out.lang }); // 'hg' = Hinglish in Roman script
+  });
+
+  // ---- pharmacy demo: pincode -> nearby demo pharmacies -> patient picks -> order (demo) ----
+  const PLANGS = ['mr', 'hi', 'en', 'hg'];
+  r.post('/pharmacy/pincode', (req, res) => {
+    const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    const pincode = parsePincode(String(req.body?.text || ''));
+    if (!pincode) return res.status(422).json({ error: 'pincode not understood', say: PHARMACY_TEXT.notUnderstood[lang] });
+    const { pharmacies, exact } = pharmaciesFor(db().pharmacies || [], pincode);
+    const lines = pharmacies.map((ph, i) => optionLine(ph, i + 1, lang));
+    // No fees or commissions are shown anywhere; the doctor is not involved in the choice.
+    res.json({ pincode, exact, pharmacies: pharmacies.map(({ id, name, distanceKm, delivery, etaMinutes, note }) => ({ id, name, distanceKm, delivery, etaMinutes, note: note || null })), say: `${PHARMACY_TEXT.options[lang]} ${lines.join(' ')} ${PHARMACY_TEXT.pick[lang]}`, lines, pick: PHARMACY_TEXT.pick[lang] });
+  });
+
+  r.post('/visits/:id/pharmacy/order', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    if (s.status !== 'approved') return res.status(409).json({ error: 'The prescription must be approved first.' });
+    const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
+    let idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
+    if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
+    const ph = pharmacies[idx];
+    // Only the medicine list goes to the pharmacy the patient chose (demo: nothing is sent anywhere).
+    const order = { id: `ord-${Date.now().toString(36)}`, visitId: s.id, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items: orderLines(s.draft), at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
+    (db().orders ||= []).push(order);
+    store.logAccess('pharmacy order (demo)', p.id, ph.name);
+    store.save();
+    res.json({ order, say: orderSent(ph, lang) });
+  });
+
+  // ---- end-of-day summary ----
+  function daySummaryPayload() {
+    const summary = computeDaySummary(db(), todayISO());
+    return { summary, speech: daySummarySpeech(summary) };
+  }
+  r.get('/day-summary', (_req, res) => {
+    store.logAccess('day summary');
+    store.save();
+    res.json(daySummaryPayload());
   });
 
   // ---- WhatsApp share: message in the patient's language + wa.me links (+ MP3 voice note with a key) ----
@@ -361,6 +418,7 @@ export function visitsRouter(store) {
     const commands = actions.filter((a) => a.type === 'command');
     const extra = {};
     for (const c of commands) {
+      if (c.name === 'day_summary') extra.daySummary = daySummaryPayload();
       if (c.name === 'patient_summary') {
         const who = Object.values(db().patients).find((x) => x.name.toLowerCase().startsWith(String(c.patientName).toLowerCase()) || x.name.includes(c.patientName));
         if (who) store.logAccess('read summary aloud', who.id);

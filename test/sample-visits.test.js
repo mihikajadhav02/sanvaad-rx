@@ -120,3 +120,44 @@ test('"agla patient" with no patient open, and the state lists sample visits', a
   assert.equal(st.queue.items.filter((q) => q.hasDemo).length, 6);
   assert.equal(st.templates.find((t) => t.id === 'acidity').trigger, 'acidity template');
 });
+
+test('after all six samples: "Aaj ka summary" matches the demo script', async () => {
+  // The earlier tests in this file played all six samples through the API.
+  const d = await get('/day-summary');
+  const s = d.summary;
+  assert.equal(s.seen, 6);
+  assert.equal(s.allergiesCaught, 1);
+  assert.equal(s.safetyWarnings, 2);
+  assert.equal(s.certificates, 1);
+  assert.equal(s.referrals, 1);
+  assert.equal(s.labOrders, 2);
+  assert.ok(s.avgRxMs >= 0 && s.fastest);
+  const due = s.due.map((x) => `${x.patient.split(' ')[0]}:${x.text.split(' ')[0]}:${x.status}`);
+  assert.ok(due.includes('Ramesh:HbA1c:overdue'), due.join(', '));
+  assert.ok(due.includes('Kamala:Lipid:due soon'), due.join(', '));
+  assert.match(d.speech, /^Aaj 6 patient dekhe\. Average prescription time \d+ second\. 1 allergy pakdi, 2 safety warning\. 1 certificate, 1 referral, 2 lab order\./);
+  assert.match(d.speech, /Overdue: Ramesh ka HbA1c test/);
+  const c = await post('/command', { text: 'Aaj ka summary' });
+  assert.equal(c.daySummary.summary.seen, 6);
+});
+
+test('Priya orders her medicines by voice: pincode, picks "doosra", order sent (demo)', async () => {
+  const open = await post('/visits/open/p-priya', { fresh: true });
+  const id = open.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'UTI template lagao.' });
+  await post(`/visits/${id}/approve`);
+  const q = await post(`/visits/${id}/question`, { text: 'Dawai mangwa do.' });
+  assert.equal(q.intent, 'pharmacy');
+  assert.equal(q.answer, 'Apna pincode bataiye.');
+  assert.equal(q.pincodeOnRecord, '411038');
+  const pin = await post('/pharmacy/pincode', { text: 'char ek ek zero teen aath', lang: 'hg' });
+  assert.equal(pin.pincode, '411038');
+  assert.deepEqual(pin.pharmacies.map((x) => x.name), ['Shree Medical (demo)', 'Karve Road Chemists (demo)', 'Jan Aushadhi Kendra, Kothrud (demo)']);
+  assert.ok(pin.pharmacies.every((x) => !('fee' in x) && !('commission' in x)));
+  const o = await post(`/visits/${id}/pharmacy/order`, { text: 'doosra', pincode: '411038', lang: 'hg' });
+  assert.equal(o.order.pharmacy, 'Karve Road Chemists (demo)');
+  assert.equal(o.order.chosenBy, 'patient');
+  assert.deepEqual(Object.keys(o.order.items[0]), ['generic', 'brand', 'strength', 'form', 'quantity']);
+  assert.equal(o.say, 'Order bhej diya (demo). Karve Road Chemists (demo) 45 minute mein dawai ghar pahuncha dega.');
+  assert.equal((await post(`/visits/${id}/pharmacy/order`, { text: 'koi bhi', pincode: '411038' })).status, 422);
+});

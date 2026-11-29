@@ -9,7 +9,7 @@ import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.j
 import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
-import { renderPrescription, renderCertificate } from './print.js';
+import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -157,7 +157,16 @@ export function createApp({ store = createStore() } = {}) {
     store.logAccess(`print ${doc.kind.replace(/_/g, ' ')}`, c.patient.id);
     store.save();
     if (doc.kind === 'medical_certificate' || doc.kind === 'fitness_certificate') return res.type('html').send(renderCertificate({ ...c, doc }));
-    res.status(501).type('text/plain').send('This document type is coming in a later step.');
+    if (doc.kind === 'referral') return res.type('html').send(renderReferral({ ...c, doc }));
+    res.status(404).type('text/plain').send('Unknown document type.');
+  });
+  app.get('/print/visit/:visitId/lab', (req, res) => {
+    const c = printCtx(req, res);
+    if (!c) return;
+    if (!c.session.draft.tests.length) return res.status(404).type('text/plain').send('No tests ordered in this visit.');
+    store.logAccess('print lab order', c.patient.id);
+    store.save();
+    res.type('html').send(renderLabOrder(c));
   });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
   // Patient view deep link (Phase 4) and any other client route fall back to the SPA shell.
