@@ -2108,3 +2108,5 @@ async function init() {
 }
 
 init().catch(showError);
+// Installable (app shell cached, network first). Not on the test hook pages.
+if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('debug')) navigator.serviceWorker.register('/sw.js').catch(() => {});

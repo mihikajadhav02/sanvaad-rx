@@ -216,6 +216,15 @@ export function createApp({ store = createStore() } = {}) {
     res.type('html').send(renderLabOrder(c));
   });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
+  // Installable patient page: its own manifest, so the home-screen icon opens this patient's page.
+  app.get(/^\/p\/([\w-]+)\/manifest\.webmanifest$/, (req, res) => {
+    const id = req.params[0];
+    res.type('application/manifest+json').send(JSON.stringify({
+      name: 'My medicines · Sanvaad Rx', short_name: 'My medicines', start_url: `/p/${id}`, scope: `/p/${id}`, display: 'standalone',
+      background_color: '#f7faf9', theme_color: '#0f766e',
+      icons: [192, 512].flatMap((n) => [{ src: `/icons/icon-any-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' }, { src: `/icons/icon-maskable-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'maskable' }]),
+    }));
+  });
   // Patient view deep link: /p/<visitId>.
   app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'patient.html')));
   app.use((_req, res) => sendMessagePage(res, 404, 'Page not found', 'There is nothing at this address. <a href="/">Go to the workspace</a>.', { html: true }));

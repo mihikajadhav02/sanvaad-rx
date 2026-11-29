@@ -478,6 +478,10 @@ function showLoadError(e) {
   document.querySelector('.pv-main').innerHTML = `<div class="pv-empty">${lines.map((l) => `<p>${l.replace(/[<>&]/g, '')}</p>`).join('')}${notFound ? '' : '<button type="button" class="pv-play" onclick="location.reload()">↻ Retry</button>'}</div>`;
 }
 
+// Installable: this patient's own manifest (home-screen icon opens their page), app shell cached.
+if (/^\/p\/[\w-]+$/.test(location.pathname)) document.querySelector('#pv-manifest')?.setAttribute('href', `${location.pathname}/manifest.webmanifest`);
+if ('serviceWorker' in navigator && !window.frameElement) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
 async function init() {
   try {
     state.health = await getJSON('/api/health');
