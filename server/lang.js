@@ -33,13 +33,62 @@ const NUM = {
 };
 const HALF = { mr: { 0.5: 'अर्धा', 1.5: 'दीड', 2.5: 'अडीच', prefix: 'साडे' }, hi: { 0.5: 'आधा', 1.5: 'डेढ़', 2.5: 'ढाई', prefix: 'साढ़े ' }, en: { 0.5: 'half', 1.5: 'one and a half', 2.5: 'two and a half' } };
 
-/** Spoken number: 5 -> "पाच", 6.5 -> "साडेसहा" / "साढ़े छह" / "six and a half". */
+// Full 1-99 for Marathi and Hindi (irregular in both languages). Marathi: for native-speaker review.
+const MR_1_99 = ('एक दोन तीन चार पाच सहा सात आठ नऊ दहा अकरा बारा तेरा चौदा पंधरा सोळा सतरा अठरा एकोणीस वीस ' +
+  'एकवीस बावीस तेवीस चोवीस पंचवीस सव्वीस सत्तावीस अठ्ठावीस एकोणतीस तीस एकतीस बत्तीस तेहेतीस चौतीस पस्तीस छत्तीस सदतीस अडतीस एकोणचाळीस चाळीस ' +
+  'एक्केचाळीस बेचाळीस त्रेचाळीस चव्वेचाळीस पंचेचाळीस सेहेचाळीस सत्तेचाळीस अठ्ठेचाळीस एकोणपन्नास पन्नास एक्कावन्न बावन्न त्रेपन्न चोपन्न पंचावन्न छप्पन्न सत्तावन्न अठ्ठावन्न एकोणसाठ साठ ' +
+  'एकसष्ट बासष्ट त्रेसष्ट चौसष्ट पासष्ट सहासष्ट सदुसष्ट अडुसष्ट एकोणसत्तर सत्तर एकाहत्तर बाहत्तर त्र्याहत्तर चौऱ्याहत्तर पंच्याहत्तर शहात्तर सत्त्याहत्तर अठ्ठ्याहत्तर एकोणऐंशी ऐंशी ' +
+  'एक्याऐंशी ब्याऐंशी त्र्याऐंशी चौऱ्याऐंशी पंच्याऐंशी शहाऐंशी सत्त्याऐंशी अठ्ठ्याऐंशी एकोणनव्वद नव्वद एक्याण्णव ब्याण्णव त्र्याण्णव चौऱ्याण्णव पंचाण्णव शहाण्णव सत्त्याण्णव अठ्ठ्याण्णव नव्व्याण्णव').split(' ');
+const HI_1_99 = ('एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस ' +
+  'इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस ' +
+  'इकतालीस बयालीस तैंतालीस चवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ साठ ' +
+  'इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी ' +
+  'इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे').split(' ');
+const EN_UNITS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const EN_TENS = { 2: 'twenty', 3: 'thirty', 4: 'forty', 5: 'fifty', 6: 'sixty', 7: 'seventy', 8: 'eighty', 9: 'ninety' };
+
+/** Whole numbers as words, 1 - 99,999: 650 -> "सहाशे पन्नास" / "छह सौ पचास" / "six hundred and fifty". */
+function wholeWords(n, lang) {
+  if (!Number.isInteger(n) || n < 1 || n > 99999) return null;
+  const under100 = (x) => (lang === 'mr' ? MR_1_99[x - 1] : lang === 'hi' ? HI_1_99[x - 1] : x < 20 ? EN_UNITS[x] : `${EN_TENS[Math.floor(x / 10)]}${x % 10 ? `-${EN_UNITS[x % 10]}` : ''}`);
+  const parts = [];
+  const th = Math.floor(n / 1000);
+  const h = Math.floor((n % 1000) / 100);
+  const r = n % 100;
+  if (th) parts.push(`${under100(th)} ${{ mr: 'हजार', hi: 'हज़ार', en: 'thousand' }[lang]}`);
+  if (h) {
+    if (lang === 'mr') parts.push(h === 1 ? 'शंभर' : `${{ 2: 'दोन', 3: 'तीन', 4: 'चार', 5: 'पाच', 6: 'सहा', 7: 'सात', 8: 'आठ', 9: 'नऊ' }[h]}शे`);
+    else if (lang === 'hi') parts.push(`${HI_1_99[h - 1]} सौ`);
+    else parts.push(`${EN_UNITS[h]} hundred`);
+  }
+  if (r) parts.push(`${lang === 'en' && parts.length ? 'and ' : ''}${under100(r)}`);
+  return parts.join(' ');
+}
+
+/** Spoken number: 5 -> "पाच", 6.5 -> "साडेसहा" / "साढ़े छह" / "six and a half", 650 -> "सहाशे पन्नास". */
 export function numWord(n, lang) {
   if (NUM[lang][n]) return NUM[lang][n];
   if (HALF[lang][n]) return HALF[lang][n];
   const whole = Math.floor(n);
   if (n - whole === 0.5 && NUM[lang][whole]) return lang === 'en' ? `${NUM.en[whole]} and a half` : `${HALF[lang].prefix}${NUM[lang][whole]}`;
-  return String(n);
+  return wholeWords(n, lang) ?? String(n);
+}
+
+/**
+ * Text prepared for the patient's voice (not for the screen): Marathi / Hindi in Devanagari with
+ * numbers as words, units spelled out, and short comma-separated phrases. Drug names stay as written.
+ */
+export function speechText(text, lang) {
+  let s = String(text ?? '').replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  if (lang !== 'mr' && lang !== 'hi') return s;
+  const unit = { mr: { mg: 'मिलीग्रॅम', mcg: 'मायक्रोग्रॅम', ml: 'मिली', iu: 'युनिट' }, hi: { mg: 'मिलीग्राम', mcg: 'माइक्रोग्राम', ml: 'मिली', iu: 'यूनिट' } }[lang];
+  // Only stand-alone numbers: "Vitamin D3" keeps its 3.
+  s = s.replace(/(?<![\p{L}\p{M}\d.])(\d+(?:\.\d+)?)\s*(mg|mcg|ml|iu)(?![\p{L}])/giu, (_, n, u) => `${numWord(Number(n), lang)} ${unit[u.toLowerCase()]}`);
+  s = s.replace(/(?<![\p{L}\p{M}\d.])(\d+)\/(\d+)(?![\p{L}\d])/gu, (_, a, b) => `${numWord(Number(a), lang)} बाय ${numWord(Number(b), lang)}`); // BP 132/84
+  s = s.replace(/(?<![\p{L}\p{M}\d.])\d+(?:\.\d+)?(?![\p{L}\p{M}\d])/gu, (n) => numWord(Number(n), lang));
+  // Short phrases: a colon, semicolon or middle dot becomes a comma (a natural breath for the voice).
+  s = s.replace(/\s*[:;·]\s*/g, ', ').replace(/,\s*,/g, ',').replace(/\s{2,}/g, ' ');
+  return s.trim();
 }
 
 // ---------------------------------------------------------------- medicine names

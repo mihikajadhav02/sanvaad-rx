@@ -6,36 +6,62 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { config, getOpenAIKey } from '../config.js';
 import { allow, count, DailyLimitError } from '../usage.js';
+import { speechText } from '../lang.js';
 
 const URL = 'https://api.openai.com/v1/audio/speech';
 const TIMEOUT_MS = 30000;
 
-const INSTRUCTIONS = {
-  mr: 'Speak in Marathi with a natural Maharashtrian accent. Speak slowly and clearly, warm and reassuring, for an elderly patient at a clinic. Pause briefly between medicines. Read numbers clearly.',
-  hi: 'Speak in Hindi with a natural Indian accent. Speak slowly and clearly, warm and reassuring, for an elderly patient at a clinic. Pause briefly between medicines. Read numbers clearly.',
-  en: 'Speak Indian English slowly and clearly, warm and reassuring, for a patient at a clinic. Pause briefly between medicines.',
-  hg: 'The text is Hindi written in Roman script (Hinglish). Speak it as natural Hindi with an Indian accent, slowly and clearly, warm and reassuring.',
+// Warm and unhurried for an elderly patient; native pronunciation for Marathi / Hindi.
+const BASE = 'Warm, calm and unhurried, like a friendly clinic assistant in India. Speak slowly and clearly for an elderly patient.';
+export const INSTRUCTIONS = {
+  mr: `${BASE} Speak Marathi with natural Marathi pronunciation. Pause briefly at each comma.`,
+  hi: `${BASE} Speak Hindi with natural Hindi pronunciation. Pause briefly at each comma.`,
+  en: `${BASE} Use a natural Indian English accent. Pause briefly at each comma.`,
+  hg: `${BASE} The text is Hindi written in Roman script (Hinglish): speak it as natural Hindi with natural Hindi pronunciation.`,
   doctor: 'Speak short Hinglish confirmations quickly and clearly, in a neutral Indian accent.',
+};
+
+// Built-in voices of gpt-4o-mini-tts (OpenAI text-to-speech guide). OpenAI recommends marin or cedar.
+export const VOICES = ['marin', 'cedar', 'coral', 'sage', 'shimmer', 'ballad', 'verse', 'ash', 'alloy', 'echo', 'fable', 'nova', 'onyx'];
+// Default for every language: marin (OpenAI's recommended quality voice). The patient-facing Marathi
+// and Hindi templates speak in the feminine first person ("पाठवते", "भेज देती हूँ"), so a female voice fits.
+let chosen = {};
+export function setTtsVoices(map) {
+  chosen = Object.fromEntries(Object.entries(map || {}).filter(([l, v]) => ['mr', 'hi', 'en'].includes(l) && VOICES.includes(v)));
+}
+export function voiceFor(lang) {
+  const l = lang === 'hg' ? 'hi' : lang;
+  return chosen[l] || (VOICES.includes(config.models.ttsVoice) ? config.models.ttsVoice : 'marin');
+}
+
+// Fixed sample per language for the Settings preview (generated once per voice, then cached).
+export const PREVIEW_TEXT = {
+  mr: 'नमस्कार, मी तुमची औषधं समजावून सांगते. पॅरासिटामॉल, सकाळी आणि रात्री एक गोळी, जेवणानंतर, पाच दिवस.',
+  hi: 'नमस्ते, मैं आपकी दवाइयां समझाती हूँ। पैरासिटामोल, सुबह और रात एक गोली, खाने के बाद, पांच दिन।',
+  en: 'Hello, I will explain your medicines. Paracetamol, one tablet in the morning and at night, after food, for five days.',
 };
 
 const cacheDir = () => path.join(config.dataDir, 'tts-cache');
 const inflight = new Map();
 
-export function ttsKey(text, lang) {
-  return createHash('sha256').update(JSON.stringify([config.models.tts, config.models.ttsVoice, INSTRUCTIONS[lang] || '', text])).digest('hex').slice(0, 32);
+/** Cache key: model + voice + instructions + text, so a new voice or new instructions make new audio. */
+export function ttsKey(text, lang, voice = voiceFor(lang)) {
+  return createHash('sha256').update(JSON.stringify([config.models.tts, voice, INSTRUCTIONS[lang] || INSTRUCTIONS.en, text])).digest('hex').slice(0, 32);
 }
 export function cachedPath(hash) {
   return /^[a-f0-9]{32}$/.test(hash) ? path.join(cacheDir(), `${hash}.mp3`) : null;
 }
 
 /** Returns { hash, cached, ms } once the MP3 exists in the cache. */
-export async function synthesize(text, lang = 'en') {
+export async function synthesize(text, lang = 'en', { voice = null } = {}) {
   const key = getOpenAIKey();
   if (!key) throw Object.assign(new Error('OpenAI key not set'), { status: 503 });
-  const input = String(text).slice(0, 4000);
-  const hash = ttsKey(input, lang);
+  const v = voice && VOICES.includes(voice) ? voice : voiceFor(lang);
+  // Marathi / Hindi: Devanagari, numbers as words, short comma-separated phrases (the screen text is unchanged).
+  const input = speechText(String(text), lang).slice(0, 4000);
+  const hash = ttsKey(input, lang, v);
   const file = cachedPath(hash);
-  if (fs.existsSync(file)) return { hash, cached: true, ms: 0 };
+  if (fs.existsSync(file)) return { hash, cached: true, ms: 0, voice: v };
   if (inflight.has(hash)) return inflight.get(hash);
   if (!allow('tts')) throw new DailyLimitError('tts'); // cached clips above are still served
   count('tts');
@@ -46,7 +72,7 @@ export async function synthesize(text, lang = 'en') {
       res = await fetch(URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: config.models.tts, voice: config.models.ttsVoice, input, instructions: INSTRUCTIONS[lang] || INSTRUCTIONS.en, response_format: 'mp3' }),
+        body: JSON.stringify({ model: config.models.tts, voice: v, input, instructions: INSTRUCTIONS[lang] || INSTRUCTIONS.en, response_format: 'mp3' }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {
@@ -67,8 +93,8 @@ export async function synthesize(text, lang = 'en') {
     fs.writeFileSync(tmp, buf);
     fs.renameSync(tmp, file);
     const ms = Math.round(performance.now() - t0);
-    console.log(`[tts] ${ms} ms ${lang} ${input.length} chars -> ${buf.length} bytes (${config.models.tts}/${config.models.ttsVoice})`);
-    return { hash, cached: false, ms };
+    console.log(`[tts] ${ms} ms ${lang} ${input.length} chars -> ${buf.length} bytes (${config.models.tts}/${v})`);
+    return { hash, cached: false, ms, voice: v };
   })();
   inflight.set(hash, job);
   try {

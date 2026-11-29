@@ -15,6 +15,7 @@ import { usageStatus, initUsage, limits } from './usage.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 import { prescriptionPdf, pdfFilename } from './pdf.js';
 import { patientLink, qrSvg } from './qr.js';
+import { setTtsVoices } from './providers/openai-tts.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -138,6 +139,7 @@ export function createApp({ store = createStore() } = {}) {
     lastResetAt = Date.now();
     store.reset();
     setCustomVocabulary(store.db.vocabulary || []);
+    setTtsVoices(store.db.settings?.ttsVoices || {});
     store.logAccess('reset demo data');
     store.save();
     res.json({ ok: true, seededAt: store.db.seededAt });

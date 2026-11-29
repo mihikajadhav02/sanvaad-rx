@@ -24,7 +24,7 @@ import { translateForDoctor } from './providers/openai-llm.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
-import { synthesize, cachedPath } from './providers/openai-tts.js';
+import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
 import fs from 'node:fs';
 import { todayISO } from './store.js';
 import { patientLink } from './qr.js';
@@ -39,6 +39,7 @@ const MAX_LATENCY = 500;
 export function visitsRouter(store) {
   const r = express.Router();
   setCustomVocabulary(store.db.vocabulary || []);
+  setTtsVoices(store.db.settings?.ttsVoices || {});
   initUsage(store);
   const db = () => store.db;
   const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
@@ -920,7 +921,40 @@ export function visitsRouter(store) {
     if (providerStatus().providers.tts !== 'openai') return res.status(503).json({ error: 'OpenAI key not set', fallback: 'browser' });
     try {
       const out = await synthesize(text, lang);
-      res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, ms: out.ms, voice: `OpenAI ${config.models.ttsVoice}` });
+      res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, ms: out.ms, voice: `OpenAI ${out.voice}` });
+    } catch (e) {
+      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });
+    }
+  });
+  // ---- patient voice per language (Settings), with a cached preview ----
+  r.get('/settings/voices', (_req, res) => {
+    res.json({
+      voices: VOICES,
+      chosen: { mr: voiceFor('mr'), hi: voiceFor('hi'), en: voiceFor('en') },
+      saved: db().settings?.ttsVoices || {},
+      model: config.models.tts,
+      keySet: providerStatus().providers.tts === 'openai',
+      preview: PREVIEW_TEXT,
+    });
+  });
+  r.put('/settings/voices', (req, res) => {
+    const { lang, voice } = req.body || {};
+    if (!LANGS.includes(lang)) return res.status(400).json({ error: 'lang must be mr, hi or en' });
+    if (!VOICES.includes(voice)) return res.status(400).json({ error: `voice must be one of ${VOICES.join(', ')}` });
+    store.write('patient voice', null, (d) => {
+      d.settings ||= {};
+      d.settings.ttsVoices = { ...(d.settings.ttsVoices || {}), [lang]: voice };
+    });
+    setTtsVoices(db().settings.ttsVoices);
+    res.json({ ok: true, chosen: { mr: voiceFor('mr'), hi: voiceFor('hi'), en: voiceFor('en') } });
+  });
+  r.post('/tts/preview', async (req, res) => {
+    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    const voice = VOICES.includes(req.body?.voice) ? req.body.voice : voiceFor(lang);
+    if (providerStatus().providers.tts !== 'openai') return res.status(503).json({ error: 'OpenAI key not set: previews use the OpenAI voice. Without a key the browser voice is used.', fallback: 'browser' });
+    try {
+      const out = await synthesize(PREVIEW_TEXT[lang], lang, { voice }); // cached after the first time
+      res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, voice: out.voice, text: PREVIEW_TEXT[lang] });
     } catch (e) {
       res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });
     }

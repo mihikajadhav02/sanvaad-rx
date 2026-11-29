@@ -266,6 +266,9 @@
           </select>
         </label>
         <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="barge-in"> Stop the readback when I start talking (barge-in)</label>
+        <h3 style="margin-top:0.8rem">Patient voice</h3>
+        <p class="small muted" id="pvoice-note">The voice patients hear for explanations, reminders and answers (OpenAI, warm and slow for elderly patients). Each preview is made once, then cached.</p>
+        <div id="pvoice-rows" class="pvoice-rows"></div>
         <h3 style="margin-top:0.8rem">My vocabulary</h3>
         <p class="small muted">Your own spellings or brand names. Each maps to a medicine in the drug list, so safety checks still apply. They are added to the transcription prompt, the drug matcher and the OpenAI prompt.</p>
         <ul class="plain-list small" id="vocab-list"></ul>

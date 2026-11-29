@@ -16,7 +16,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 161 tests, no keys needed
+npm test                      # 165 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -264,7 +264,9 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
   - The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
 - **Voices:**
   - Without a key, quality depends on the browser's installed voices, and many systems have no Marathi voice.
-  - With a key, `gpt-4o-mini-tts` is used. OpenAI has announced it will shut down on 6 Jan 2027; the suggested replacement uses its Realtime API instead.
+  - With a key, `gpt-4o-mini-tts` is used, with instructions to be *"warm, calm and unhurried, like a friendly clinic assistant in India… slowly and clearly for an elderly patient"* and natural Marathi / Hindi pronunciation. Marathi and Hindi are sent in Devanagari with numbers as words (650 → *"सहाशे पन्नास"*) and short comma-separated phrases; the screen text is unchanged.
+  - **Settings → Patient voice:** pick a voice per language and ▶ Preview it. Each preview is generated once and cached; changing the voice or the instructions makes new audio, never reusing the old clips. Default: `marin` (OpenAI's recommended voice; the Marathi and Hindi templates speak in the feminine first person, so a female voice fits).
+  - OpenAI has announced `gpt-4o-mini-tts` will shut down on 6 Jan 2027; the suggested replacement uses its Realtime API instead.
 - **Pause detection** is an energy threshold, tested with synthetic levels and recorded clips but not across many real microphones or noisy OPDs.
 - **Without a key, voice needs Chrome or Edge.** Firefox and Safari can still type, use Wispr Flow or the sample visits.
 - **Limited medical content:** the drug list has about 60 generics and the interaction list is short. Paediatric dosing covers only a few drugs, and the limits are prototype flagging values, not prescribing guidance.

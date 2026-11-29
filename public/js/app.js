@@ -7,7 +7,7 @@ import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
 import { createDemoPlayer } from './demo.js';
-import { exposeAudioHost, unlockAudio, speakPatient } from './patient-voice.js';
+import { exposeAudioHost, unlockAudio, speakPatient, playHere } from './patient-voice.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
@@ -879,6 +879,7 @@ async function openSettings() {
   }
   $('#barge-in').checked = state.bargeIn;
   loadVocabulary();
+  loadVoices();
   try {
     const m = await api.metrics();
     $('#latency-stats').innerHTML = m.count
@@ -1897,6 +1898,55 @@ function wireQuestions() {
   setInterval(() => refreshInbox(), 15000); // questions from patients' phones arrive any time
 }
 
+// ---------------------------------------------------------------- patient voice (Settings)
+const PV_LANG = { mr: 'मराठी', hi: 'हिंदी', en: 'English' };
+async function loadVoices() {
+  let v;
+  try {
+    v = await api.voices();
+  } catch {
+    $('#pvoice-rows').innerHTML = '<span class="muted small">Could not load voices.</span>';
+    return;
+  }
+  const off = !v.keySet;
+  $('#pvoice-rows').innerHTML = ['mr', 'hi', 'en'].map((l) => `<div class="pvoice-row">
+      <label for="pv-${l}">${PV_LANG[l]}</label>
+      <select id="pv-${l}" data-pv-lang="${l}" ${off ? 'disabled' : ''}>${v.voices.map((x) => `<option value="${x}"${x === v.chosen[l] ? ' selected' : ''}>${x}${x === 'marin' || x === 'cedar' ? ' (recommended)' : ''}</option>`).join('')}</select>
+      <button type="button" class="btn btn-secondary btn-sm" data-pv-preview="${l}" ${off ? 'disabled' : ''}>▶ Preview</button>
+    </div>`).join('') + (off ? '<p class="small muted">OpenAI key not set: patients hear the browser’s voice. Add OPENAI_API_KEY to choose and preview a voice.</p>' : '');
+}
+function wireVoices() {
+  const rows = $('#pvoice-rows');
+  rows.addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-pv-lang]');
+    if (!sel) return;
+    try {
+      await api.setVoice(sel.dataset.pvLang, sel.value);
+      toast(`${PV_LANG[sel.dataset.pvLang]}: ${sel.value}`);
+    } catch (err) {
+      showError(err);
+    }
+  });
+  rows.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pv-preview]');
+    if (!b) return;
+    const lang = b.dataset.pvPreview;
+    b.disabled = true;
+    b.textContent = 'Making…';
+    try {
+      const r = await api.previewVoice(lang, $(`#pv-${lang}`).value);
+      b.textContent = r.cached ? '▶ Preview' : '▶ Preview (new)';
+      unlockAudio();
+      playHere(r.url);
+    } catch (err) {
+      showError(err);
+      b.textContent = '▶ Preview';
+    } finally {
+      b.disabled = false;
+    }
+  });
+}
+
 async function init() {
   // On a shared link (anything but this computer), say plainly that the data is fictional and public.
   $('#demo-banner').hidden = isLocalHost(location.hostname) && !new URLSearchParams(location.search).has('demoBanner');
@@ -1904,6 +1954,7 @@ async function init() {
   installDebugHook();
   wire();
   wireQuestions();
+  wireVoices();
   try {
     state.health = await api.health();
   } catch {
