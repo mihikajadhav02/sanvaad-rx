@@ -29,6 +29,8 @@ export const config = {
     // (gpt-4o-mini / gpt-4.1-mini shut down 14 Jan 2027; gpt-5-mini / nano 11 Dec 2026.)
     llm: env('OPENAI_LLM_MODEL', 'gpt-6-luna'),
     llmReasoning: env('OPENAI_LLM_REASONING', 'none'),
+    // Lab report photos (image input): gpt-6.1-terra is described as built for visual reasoning.
+    vision: env('OPENAI_VISION_MODEL', 'gpt-6.1-terra'),
     tts: env('OPENAI_TTS_MODEL', 'gpt-4o-mini-tts'), // /v1/audio/speech; shuts down 6 Jan 2027
     ttsVoice: env('OPENAI_TTS_VOICE', 'marin'), // OpenAI recommends marin or cedar
   },

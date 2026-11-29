@@ -8,7 +8,7 @@ function addDays(iso, days) {
   return d.toISOString().slice(0, 10);
 }
 
-const VITAL_KEYS = ['bp', 'tempF', 'pulse', 'spo2', 'fastingSugar', 'ppSugar', 'randomSugar', 'weightKg', 'tsh'];
+const VITAL_KEYS = ['bp', 'tempF', 'pulse', 'spo2', 'fastingSugar', 'ppSugar', 'randomSugar', 'weightKg', 'tsh', 'hba1c', 'totalCholesterol', 'ldl', 'hdl', 'triglycerides'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const short = (iso) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
@@ -48,7 +48,7 @@ export function applyVisitToRecord(p, session, today) {
   });
 
   const vit = Object.fromEntries(VITAL_KEYS.filter((k) => d.vitals?.[k] != null).map((k) => [k, d.vitals[k]]));
-  if (Object.keys(vit).length) (p.vitals ||= []).push({ date: today, ...vit });
+  if (Object.keys(vit).length) (p.vitals ||= []).push({ date: today, ...vit, ...(d.vitalsSource ? { source: d.vitalsSource } : {}) });
   if (vit.weightKg && (p.age ?? 99) < 18) p.weightKg = vit.weightKg;
 
   p.currentMeds ||= [];

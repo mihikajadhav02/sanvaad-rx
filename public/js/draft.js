@@ -101,7 +101,10 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
     v.bp && `BP ${esc(v.bp)}`, v.tempF && `Temp ${esc(v.tempF)}°F`, v.pulse && `Pulse ${esc(v.pulse)}`, v.spo2 && `SpO₂ ${esc(v.spo2)}%`,
     v.fastingSugar && `Fasting sugar ${esc(v.fastingSugar)}`, v.ppSugar && `PP sugar ${esc(v.ppSugar)}`, v.randomSugar && `Sugar ${esc(v.randomSugar)}`,
     v.weightKg && `Weight ${esc(v.weightKg)} kg`,
+    v.hba1c && `HbA1c ${esc(v.hba1c)}%`, v.tsh && `TSH ${esc(v.tsh)}`, v.totalCholesterol && `Chol ${esc(v.totalCholesterol)}`,
+    v.ldl && `LDL ${esc(v.ldl)}`, v.hdl && `HDL ${esc(v.hdl)}`, v.triglycerides && `TG ${esc(v.triglycerides)}`,
   ].filter(Boolean);
+  if (draft.vitalsSource && Object.keys(draft.vitalsSource).length) vitals.push('<span class="tag">some from report photo (checked)</span>');
 
   const rows = draft.medicines
     .map((m, i) => {

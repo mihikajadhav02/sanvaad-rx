@@ -111,6 +111,8 @@
               <button type="button" class="btn btn-secondary btn-sm" id="btn-continue" title="Pichli dawai continue karo">Continue regular meds</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-print" title="Print karo">🖨 Print</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-lab-photo" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">📷 Lab report</button>
+              <input type="file" id="lab-photo-input" accept="image/*" capture="environment" hidden>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-patient-view" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve…</button>
@@ -143,6 +145,20 @@
         </div>
       </div>
       <iframe id="print-frame" title="A4 print preview" class="print-frame"></iframe>
+    </div>
+  </dialog>
+
+  <dialog id="lab-dialog" class="dialog" aria-labelledby="lab-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="lab-title">From report photo: check values</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-lab-close" aria-label="Close">✕</button>
+      </div>
+      <div id="lab-body"></div>
+      <div class="confirm-buttons">
+        <button type="button" class="btn btn-secondary" id="btn-lab-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-lab-save">Save checked values</button>
+      </div>
     </div>
   </dialog>
 

@@ -58,6 +58,8 @@ You'll get an English complaint summary, and the original words are kept.
 
 **Voice extras (need a mic):** start talking while it reads back, and it stops and listens. Say *"Marathi mein bolo"* to switch the patient's language. Mumble or cough, and it says *"Phir se boliye"* and changes nothing. In Settings → My vocabulary, add your own spelling for a medicine.
 
+**Lab report photo (needs a key):** click **📷 Lab report** and pick a photo of a lab report. The values appear marked "from report photo, check values", and only the ones you leave ticked are saved.
+
 ## 3. Safety checks to try
 
 - On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.

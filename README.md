@@ -117,6 +117,11 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - Answered only from this patient's approved prescription, using fixed templates for food timing, how many times, how many days, and when.
   - Answered in the language of the question (Marathi, Hindi, Hinglish or English).
   - Anything else ("daaru pi sakta hoon?", "ye goli kis liye hai?") gets *"Yeh sawaal main doctor ko bhej deti hoon"* and is added to the health card's Pending box.
+- **Lab report photo** (📷 Lab report; with a key): upload a photo, or capture one on a phone.
+  - OpenAI (`gpt-6.1-terra`, image input, strict JSON) reads BP, fasting / PP / random sugar, HbA1c, TSH and lipids.
+  - Values are range-checked and shown marked **"from report photo, check values"** with what was printed. The doctor unticks or edits anything wrong, and only confirmed values go into today's vitals (marked with their source). HbA1c and LDL get trend lines on the health card.
+  - The photo is never stored. Without a key the button says "OpenAI key not set".
+  - Tested on a synthetic report: all 8 values read correctly in about 5 s.
 - **Print:** A4, black and white:
   - letterhead with the registration number;
   - allergies in bold;

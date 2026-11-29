@@ -367,3 +367,16 @@ test('Group C: after-care endpoint, refill reorder by "haan", plays and follow-u
   assert.ok(d.summary.voiceNotes.patients >= 1);
   assert.ok('due' in d.summary.followUps && 'onTime' in d.summary.followUps);
 });
+
+test('Group D: lab photo needs the key; confirmed values go into vitals with their source', async () => {
+  const a = await post('/visits/open/p-ramesh', { fresh: true });
+  const id = a.visit.id;
+  const r = await fetch(`${base}/api/visits/${id}/lab-photo`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: Buffer.alloc(5000) });
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).error, /OpenAI key not set/);
+  const saved = await post(`/visits/${id}/lab-values`, { values: [{ field: 'hba1c', value: 7.8, unit: '%' }, { field: 'fastingSugar', value: 142 }, { field: 'ldl', value: 1600 }] });
+  assert.deepEqual(saved.saved.map((v) => v.field), ['hba1c', 'fastingSugar']);
+  assert.equal(saved.visit.draft.vitals.hba1c, 7.8);
+  assert.equal(saved.visit.draft.vitalsSource.hba1c, 'report photo (checked by doctor)');
+  assert.ok(saved.visit.transcript.some((l) => /from report photo \(checked\): HbA1c 7\.8 %/.test(l.text)));
+});

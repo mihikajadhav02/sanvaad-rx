@@ -693,6 +693,7 @@ function renderDraftView() {
   $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
   $('#btn-approve').title = v.canApprove ? 'Approve (or say “theek hai”)' : 'Resolve the red / yellow items first';
   $('#btn-move-last').disabled = locked;
+  $('#btn-lab-photo').disabled = locked;
   const ab = $('#approved-banner');
   ab.hidden = !locked;
   if (locked) {
@@ -846,6 +847,17 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#btn-lab-photo').addEventListener('click', () => {
+    if (state.health?.keys.OPENAI_API_KEY !== 'set') return toast('OpenAI key not set: reading report photos needs the key. Type the values in Vitals instead.', true);
+    $('#lab-photo-input').click();
+  });
+  $('#lab-photo-input').addEventListener('change', (e) => {
+    readLabPhoto(e.target.files[0]);
+    e.target.value = '';
+  });
+  $('#btn-lab-save').addEventListener('click', () => saveLabValues());
+  $('#btn-lab-cancel').addEventListener('click', () => $('#lab-dialog').close());
+  $('#btn-lab-close').addEventListener('click', () => $('#lab-dialog').close());
   $('#card').addEventListener('change', async (e) => {
     const sel = e.target.closest('[data-pregnancy]');
     if (!sel || !state.patient) return;
@@ -1234,6 +1246,48 @@ async function saveBox(name) {
   } else value = el.querySelector('[data-box-input]')?.value ?? '';
   state.editingBox = null;
   await manualEdit({ op: 'set', field: name, value });
+}
+
+// ---------------------------------------------------------------- lab report photo
+async function readLabPhoto(file) {
+  if (!state.visit || !file) return;
+  if (state.health?.keys.OPENAI_API_KEY !== 'set') return toast('OpenAI key not set: reading report photos needs the key. Type the values in Vitals instead.', true);
+  $('#lab-body').innerHTML = '<p class="muted">⏳ Reading the report… (the photo is not stored)</p>';
+  $('#lab-dialog').showModal();
+  try {
+    const res = await fetch(`/api/visits/${state.visit.id}/lab-photo`, { method: 'POST', headers: { 'Content-Type': file.type || 'image/jpeg' }, body: file });
+    const r = await res.json();
+    if (!res.ok) throw new Error(r.error || 'could not read the photo');
+    if (!r.values.length) {
+      $('#lab-body').innerHTML = `<p>${r.isLabReport ? 'No BP, sugar, HbA1c, TSH or lipid values could be read clearly.' : 'This does not look like a lab report.'}</p>`;
+      return;
+    }
+    $('#lab-body').innerHTML = `<p class="small" style="color:var(--amber)"><strong>From report photo, check values</strong> against the paper before saving. Untick anything wrong.${r.reportDate ? ` Report date: ${esc(fmtDate(r.reportDate))}.` : ''}</p>
+      <table class="log"><thead><tr><th></th><th>Value</th><th>As printed</th><th></th></tr></thead><tbody>
+      ${r.values.map((v, i) => `<tr><td><input type="checkbox" data-lab-i="${i}" checked></td><td><strong>${esc(v.label)}</strong></td><td class="muted small">${esc(v.printedAs)}</td>
+        <td><input type="text" data-lab-v="${i}" value="${esc(v.value)}" style="width:6rem"> ${esc(v.unit)}</td></tr>`).join('')}
+      </tbody></table>${r.rejected.length ? `<p class="small muted">Not used (unclear or implausible): ${esc(r.rejected.join('; '))}</p>` : ''}`;
+    state.labValues = r.values;
+  } catch (err) {
+    $('#lab-body').innerHTML = `<p style="color:var(--red)">${esc(err.message)}</p>`;
+  }
+}
+
+async function saveLabValues() {
+  const vals = (state.labValues || [])
+    .map((v, i) => ({ ...v, value: $(`[data-lab-v="${i}"]`)?.value, keep: $(`[data-lab-i="${i}"]`)?.checked }))
+    .filter((v) => v.keep);
+  $('#lab-dialog').close();
+  if (!vals.length) return;
+  try {
+    const r = await api.labValues(state.visit.id, { values: vals });
+    applyVisit(r.visit);
+    renderTranscript();
+    renderDraftView();
+    toast(`Saved from report photo: ${r.saved.map((v) => v.label).join(', ')}.`);
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 // ---------------------------------------------------------------- end-of-day summary

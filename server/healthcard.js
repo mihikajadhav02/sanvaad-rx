@@ -75,6 +75,20 @@ function vitalsSeries(vitals) {
       latest: tsh[tsh.length - 1].raw,
       trend: trend(tsh.map((p) => p.value), { threshold: 0.2, better: [0.4, 4.0] }),
     });
+  const a1c = pick('hba1c');
+  if (a1c.length)
+    series.push({
+      key: 'hba1c', label: 'HbA1c', unit: '%', points: a1c,
+      latest: a1c[a1c.length - 1].raw,
+      trend: trend(a1c.map((p) => p.value), { threshold: 0.2, better: 'lower' }),
+    });
+  const ldl = pick('ldl');
+  if (ldl.length)
+    series.push({
+      key: 'ldl', label: 'LDL', unit: 'mg/dL', points: ldl,
+      latest: ldl[ldl.length - 1].raw,
+      trend: trend(ldl.map((p) => p.value), { threshold: 5, better: 'lower' }),
+    });
   const temp = pick('tempF');
   if (temp.length)
     series.push({

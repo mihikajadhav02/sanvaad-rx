@@ -28,6 +28,7 @@ export const api = {
   share: (visitId, lang) => request('GET', `/api/visits/${visitId}/share${lang ? `?lang=${lang}` : ''}`),
   daySummary: () => request('GET', '/api/day-summary'),
   drugs: () => request('GET', '/api/drugs'),
+  labValues: (visitId, body) => request('POST', `/api/visits/${visitId}/lab-values`, body),
   pregnancy: (patientId, body) => request('POST', `/api/patients/${encodeURIComponent(patientId)}/pregnancy`, body),
   vocabulary: () => request('GET', '/api/vocabulary'),
   addVocabulary: (body) => request('POST', '/api/vocabulary', body),

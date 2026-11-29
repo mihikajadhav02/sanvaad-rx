@@ -16,6 +16,8 @@ import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExpla
 import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
+import { extractLabValues } from './providers/openai-vision.js';
+import { validateLabValues, LAB_LABEL } from './labphoto.js';
 import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
@@ -275,6 +277,47 @@ export function visitsRouter(store) {
     store.save();
     const s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
     res.json({ card: buildHealthCard(p), visit: s ? view(s) : null });
+  });
+
+  // ---- lab report photo: OpenAI reads values; the doctor checks them before they are saved ----
+  r.post('/visits/:id/lab-photo', express.raw({ type: ['image/*'], limit: '12mb' }), async (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (providerStatus().keys.OPENAI_API_KEY !== 'set') return res.status(503).json({ error: 'OpenAI key not set: reading report photos needs the key. You can type the values instead.' });
+    if (!Buffer.isBuffer(req.body) || req.body.length < 1000) return res.status(400).json({ error: 'No image received.' });
+    if (!allow('llm')) return res.status(429).json({ error: new DailyLimitError('llm').message });
+    try {
+      count('llm');
+      // The photo is only held in memory for this request and is never stored.
+      const out = await extractLabValues(req.body, String(req.headers['content-type'] || 'image/jpeg').split(';')[0]);
+      const { values, rejected } = validateLabValues(out.data);
+      store.logAccess('lab report photo read', s.patientId, `${values.length} values`);
+      store.save();
+      res.json({ isLabReport: out.data.is_lab_report, reportDate: out.data.report_date, values, rejected, ms: out.ms, model: out.model, note: 'from report photo, check values' });
+    } catch (e) {
+      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message });
+    }
+  });
+
+  // Doctor confirmed (some of) the values: they go into today's vitals, marked with their source.
+  r.post('/visits/:id/lab-values', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed.' });
+    const { values } = validateLabValues({ values: (req.body?.values || []).map((v) => ({ field: v.field, value: String(v.value), unit: v.unit || null, printed_as: v.printedAs || v.field })) });
+    if (!values.length) return res.status(400).json({ error: 'No valid values to save.' });
+    s.history.push({ lineId: null, draftBefore: s.draft });
+    const d = structuredClone(s.draft);
+    for (const v of values) d.vitals[v.field] = v.value;
+    d.vitalsSource = { ...(d.vitalsSource || {}), ...Object.fromEntries(values.map((v) => [v.field, 'report photo (checked by doctor)'])) };
+    s.draft = d;
+    s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `✎ from report photo (checked): ${values.map((v) => `${LAB_LABEL[v.field]} ${v.value}${v.unit && v.field !== 'bp' ? ` ${v.unit}` : ''}`).join(', ')}`, source: 'manual', at: new Date().toISOString(), effects: true });
+    s.history[s.history.length - 1].lineId = s.transcript.at(-1).id;
+    const p = db().patients[s.patientId];
+    rememberFlags(s, checkSafety(s.draft, p));
+    store.logAccess('lab values confirmed', p.id, values.map((v) => v.field).join(','));
+    store.save();
+    res.json({ visit: view(s), saved: values });
   });
 
   // ---- the doctor's own vocabulary (Settings): spellings / brands mapped to a generic ----
