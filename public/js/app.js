@@ -905,6 +905,7 @@ async function openSettings() {
   $('#barge-in').checked = state.bargeIn;
   loadVocabulary();
   loadVoices();
+  loadClinic();
   try {
     const m = await api.metrics();
     $('#latency-stats').innerHTML = m.count
@@ -2029,6 +2030,49 @@ function wireVoices() {
   });
 }
 
+// ---------------------------------------------------------------- clinic and doctor (Settings)
+async function loadClinic() {
+  try {
+    const d = await api.clinic();
+    const f = $('#clinic-form');
+    for (const el of f.elements) {
+      if (!el.name) continue;
+      const [a, k] = el.name.split('.');
+      el.value = (k ? d[a]?.[k] : d[a]) ?? '';
+      el.removeAttribute('aria-invalid');
+    }
+    $('#clinic-status').textContent = '';
+  } catch {
+    $('#clinic-status').textContent = 'Could not load clinic details.';
+  }
+}
+function wireClinic() {
+  $('#clinic-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target;
+    const body = { clinic: {} };
+    for (const el of f.elements) {
+      if (!el.name) continue;
+      const [a, k] = el.name.split('.');
+      if (k) body[a][k] = el.value;
+      else body[a] = el.value;
+      el.removeAttribute('aria-invalid');
+    }
+    try {
+      await api.saveClinic(body);
+      $('#clinic-status').textContent = 'Saved ✓ (shown on all printouts)';
+      await refreshState(); // the header line
+    } catch (err) {
+      $('#clinic-status').textContent = err.message;
+      const field = err.data?.field;
+      if (field && f.elements[field]) {
+        f.elements[field].setAttribute('aria-invalid', 'true');
+        f.elements[field].focus();
+      }
+    }
+  });
+}
+
 async function init() {
   // On a shared link (anything but this computer), say plainly that the data is fictional and public.
   $('#demo-banner').hidden = isLocalHost(location.hostname) && !new URLSearchParams(location.search).has('demoBanner');
@@ -2036,6 +2080,7 @@ async function init() {
   installDebugHook();
   wire();
   wireQuestions();
+  wireClinic();
   $('#btn-tour').addEventListener('click', () => {
     unlockAudio();
     startTour();

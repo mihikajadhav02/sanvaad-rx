@@ -290,6 +290,20 @@
       </section>
 
       <section>
+        <h3>Clinic and doctor</h3>
+        <p class="small muted">Printed on every prescription, certificate, referral, lab order and PDF. Reset demo data restores the demo doctor.</p>
+        <form id="clinic-form" class="form-grid" novalidate>
+          <label class="full"><span>Doctor name *</span><input name="name" maxlength="80" required></label>
+          <label><span>Qualifications</span><input name="qualifications" maxlength="120"></label>
+          <label><span>Registration number *</span><input name="registrationNo" maxlength="40" required></label>
+          <label class="full"><span>Clinic name *</span><input name="clinic.name" maxlength="80" required></label>
+          <label class="full"><span>Address</span><input name="clinic.address" maxlength="160"></label>
+          <label><span>Phone</span><input name="clinic.phone" maxlength="30"></label>
+          <label><span>Timings</span><input name="clinic.timings" maxlength="80"></label>
+          <div class="full"><button type="submit" class="btn btn-primary btn-sm">Save clinic details</button> <span class="small muted" id="clinic-status" role="status"></span></div>
+        </form>
+      </section>
+      <section>
         <h3>Privacy</h3>
         <ul class="plain-list">
           <li>Spoken consent is recorded before any patient audio.</li>

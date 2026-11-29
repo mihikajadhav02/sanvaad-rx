@@ -1082,6 +1082,35 @@ export function visitsRouter(store) {
       res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });
     }
   });
+  // ---- clinic and doctor details (Settings): printed on every A4 page and PDF ----
+  const CLINIC_FIELDS = [['name', 'Doctor name', 80, true], ['qualifications', 'Qualifications', 120, false], ['registrationNo', 'Registration number', 40, true],
+    ['clinic.name', 'Clinic name', 80, true], ['clinic.address', 'Address', 160, false], ['clinic.phone', 'Phone', 30, false], ['clinic.timings', 'Timings', 80, false]];
+  const clinicView = () => {
+    const d = db().doctor;
+    return { name: d.name, qualifications: d.qualifications, registrationNo: d.registrationNo, clinic: { ...d.clinic } };
+  };
+  r.get('/settings/clinic', (_req, res) => res.json(clinicView()));
+  r.put('/settings/clinic', (req, res) => {
+    const b = req.body || {};
+    const next = clinicView();
+    for (const [path, label, max, required] of CLINIC_FIELDS) {
+      const [a, k] = path.split('.');
+      const raw = k ? b[a]?.[k] : b[a];
+      if (raw === undefined) continue;
+      const v = String(raw ?? '').replace(/\s+/g, ' ').trim();
+      if (required && !v) return res.status(400).json({ error: `${label} is required.`, field: path });
+      if (v.length > max) return res.status(400).json({ error: `${label} is too long (max ${max} characters).`, field: path });
+      if (/[<>]/.test(v)) return res.status(400).json({ error: `${label} cannot contain < or >.`, field: path });
+      if (k) next[a][k] = v;
+      else next[a] = v;
+    }
+    store.write('clinic settings', null, (d) => {
+      Object.assign(d.doctor, { name: next.name, qualifications: next.qualifications, registrationNo: next.registrationNo });
+      d.doctor.clinic = { ...d.doctor.clinic, ...next.clinic };
+    });
+    res.json({ ok: true, doctor: clinicView() });
+  });
+
   // ---- patient voice per language (Settings), with a cached preview ----
   r.get('/settings/voices', (_req, res) => {
     res.json({

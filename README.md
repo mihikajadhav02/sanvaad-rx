@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 176 tests, no keys needed
+npm test                      # 177 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -183,7 +183,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - The photo is never stored. Without a key the button says "OpenAI key not set".
   - Tested on a synthetic report: all 8 values read correctly in about 5 s.
 - **Print:** A4, black and white:
-  - letterhead with the registration number;
+  - letterhead with the registration number (doctor, qualifications, registration number, clinic name, address, phone and timings are editable in **Settings → Clinic and doctor** and appear on every printout and PDF; the demo doctor is the default);
   - allergies in bold;
   - `GENERIC CAPITALS strength (Brand)`;
   - **under each medicine, one line in the patient's language** (Devanagari for Marathi and Hindi), e.g. *"सकाळी आणि रात्री एक गोळी, जेवणानंतर, ५ दिवस"*, from fixed templates, never AI;
