@@ -1,14 +1,21 @@
-// Daily caps for the paid OpenAI calls (for a public demo link):
-// DAILY_STT_LIMIT, DAILY_TTS_LIMIT, DAILY_LLM_LIMIT (unset or 0 = unlimited). Counted per local day,
-// persisted in the store. When a cap is reached the feature falls back exactly as with no key.
+// Daily caps for the paid OpenAI calls, ON by default everywhere (npm start, Docker, Railway):
+// DAILY_STT_LIMIT, DAILY_TTS_LIMIT, DAILY_LLM_LIMIT; unset = the default below, 0 = no cap.
+// Counted per local day, persisted in the store. When a cap is reached the feature falls back
+// exactly as with no key.
 import { todayISO } from './store.js';
 
 const KINDS = ['stt', 'tts', 'llm'];
 let store = null;
 
+export const DEFAULT_LIMITS = { stt: 500, tts: 300, llm: 1000 };
+
 export function limits() {
-  const n = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.floor(Number(v)) : 0);
-  return { stt: n(process.env.DAILY_STT_LIMIT), tts: n(process.env.DAILY_TTS_LIMIT), llm: n(process.env.DAILY_LLM_LIMIT) };
+  const n = (v, def) => {
+    if (v == null || String(v).trim() === '') return def; // unset: the default cap
+    const x = Number(v);
+    return Number.isFinite(x) && x > 0 ? Math.floor(x) : 0; // 0 (or nonsense) = no cap
+  };
+  return { stt: n(process.env.DAILY_STT_LIMIT, DEFAULT_LIMITS.stt), tts: n(process.env.DAILY_TTS_LIMIT, DEFAULT_LIMITS.tts), llm: n(process.env.DAILY_LLM_LIMIT, DEFAULT_LIMITS.llm) };
 }
 
 export function initUsage(s) {

@@ -19,9 +19,10 @@ test('patient links use PUBLIC_URL, else https://RAILWAY_PUBLIC_DOMAIN, else the
   assert.equal(read({ TRUST_PROXY: '1' }).trustProxy, true);
 });
 
-test('daily caps come from the environment (0 or unset = no cap)', () => {
-  assert.deepEqual(read({ DAILY_STT_LIMIT: '500', DAILY_TTS_LIMIT: '300', DAILY_LLM_LIMIT: '1000' }).limits, { stt: 500, tts: 300, llm: 1000 });
-  assert.deepEqual(read({ DAILY_STT_LIMIT: '0' }).limits, { stt: 0, tts: 0, llm: 0 });
+test('daily caps are on by default everywhere; set a number to change, 0 = no cap', () => {
+  assert.deepEqual(read({}).limits, { stt: 500, tts: 300, llm: 1000 }); // npm start with no settings
+  assert.deepEqual(read({ DAILY_STT_LIMIT: '50', DAILY_TTS_LIMIT: '20', DAILY_LLM_LIMIT: '100' }).limits, { stt: 50, tts: 20, llm: 100 });
+  assert.deepEqual(read({ DAILY_STT_LIMIT: '0' }).limits, { stt: 0, tts: 300, llm: 1000 });
 });
 
 test('just after midnight in India, today\'s orders and the prescription date use the clinic\'s date, not UTC', () => {

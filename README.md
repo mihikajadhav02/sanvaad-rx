@@ -22,7 +22,7 @@ npm run eval                  # accuracy eval, main + held-out sets (rules parse
 
 To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm start` and `docker compose` pick it up.
 
-**Daily caps on paid OpenAI calls:** `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT` and `DAILY_LLM_LIMIT` (see `.env.example`). Docker and Railway default to 500 / 300 / 1000 per day; with `npm start` there is no cap unless you set one. When a cap is reached, that feature falls back exactly as with no key (browser speech or typing, browser voice, rules parser) until the next day (India time). Cached voice clips don't count. Today's usage is shown in Settings and `/api/health`.
+**Daily caps on paid OpenAI calls:** `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT` and `DAILY_LLM_LIMIT` (see `.env.example`). They are **on by default everywhere** (`npm start`, Docker, Railway) at 500 / 300 / 1000 per day; set a smaller number to spend less, or `0` for no cap. When a cap is reached, that feature falls back exactly as with no key (browser speech or typing, browser voice, rules parser) until the next day (India time). Cached voice clips don't count. Today's usage is shown in Settings and `/api/health`.
 
 ## Deploy on Railway
 
