@@ -267,6 +267,10 @@ async function handleText(text, speaker, timing, source) {
   renderDraftView();
   const line = $('#last-change');
   if (r.languageChanged) onLanguageChanged(r.languageChanged);
+  if (r.card) {
+    state.card = r.card;
+    $('#card').innerHTML = renderHealthCard(state.card);
+  }
   const u = r.understanding;
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
     ? u.engine === 'openai' ? ` · understood by OpenAI (${(u.ms / 1000).toFixed(1)} s)` : ` · rules parser (${u.fallback})`
@@ -836,6 +840,18 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#card').addEventListener('change', async (e) => {
+    const sel = e.target.closest('[data-pregnancy]');
+    if (!sel || !state.patient) return;
+    const [status, tri] = sel.value.split('-');
+    const r = await api.pregnancy(state.patient.id, { status, trimester: tri ? Number(tri) : null }).catch(showError);
+    if (!r) return;
+    state.card = r.card;
+    if (r.visit) applyVisit(r.visit);
+    renderAll();
+    const red = (r.visit?.flags || []).filter((f) => f.code === 'pregnancy' && f.severity === 'red');
+    if (red.length) say(red.map((f) => f.spoken).filter(Boolean).join(' '));
+  });
   $('#barge-in').addEventListener('change', (e) => {
     state.bargeIn = e.target.checked;
     localStorage.setItem('sanvaad.bargeIn', state.bargeIn ? 'on' : 'off');

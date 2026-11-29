@@ -116,6 +116,8 @@ export function buildHealthCard(p, today = new Date().toISOString().slice(0, 10)
     alerts: {
       allergies: (p.allergies || []).map((a) => ({ name: a.name, reaction: a.reaction || null, since: a.since || null })),
       chronic: (p.chronic || []).map((c) => ({ name: c.name, since: c.since || null })),
+      pregnancy: p.pregnancy || null,
+      canBePregnant: p.sex === 'F' && (p.age == null || (p.age >= 12 && p.age <= 55)),
     },
     // Finished courses drop off; regular medicines stay.
     currentMeds: (p.currentMeds || []).filter((m) => !m.till || m.till >= today).map((m) => ({

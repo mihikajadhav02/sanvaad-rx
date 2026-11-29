@@ -426,6 +426,25 @@ export function matchLanguageCommand(text) {
   return null;
 }
 
+/**
+ * "patient pregnant hai", "garbhavati aahe", "7 mahine ki pregnancy", "third trimester",
+ * "pregnant nahi hai" -> { status, trimester } or null.
+ */
+export function parsePregnancy(text) {
+  const s = numberize(normalize(text));
+  const preg = /(pregnan|garbhavati|garbhwati|गर्भवती|गरोदर|garodar|गर्भ से|expecting|pet se hai)/iu.test(s);
+  if (!preg) return null;
+  if (/(pregnant\s*(nahi|nahin|नहीं|नाही|not)|not\s*pregnant|गर्भवती\s*(नहीं|नाही)|garbhavati\s*nahi|गरोदर\s*नाही)/iu.test(s)) return { status: 'not pregnant', trimester: null };
+  let trimester = null;
+  const tri = /(first|1st|pehli|pahili|पहली|पहिली|second|2nd|doosri|dusri|दूसरी|दुसरी|third|3rd|teesri|tisri|तीसरी|तिसरी)\s*(trimester|timahi|तिमाही|त्रैमासिक)/iu.exec(s);
+  if (tri) trimester = /first|1st|pehli|pahili|पहली|पहिली/iu.test(tri[1]) ? 1 : /second|2nd|doosri|dusri|दूसरी|दुसरी/iu.test(tri[1]) ? 2 : 3;
+  const months = /(\d)\s*(?:mahine|mahina|month|months|महीने|महिने|महिना)/iu.exec(s);
+  if (!trimester && months) trimester = Number(months[1]) <= 3 ? 1 : Number(months[1]) <= 6 ? 2 : 3;
+  const weeks = /(\d{1,2})\s*(?:hafte|weeks?|हफ्ते|आठवडे)/iu.exec(s);
+  if (!trimester && weeks) trimester = Number(weeks[1]) <= 13 ? 1 : Number(weeks[1]) <= 27 ? 2 : 3;
+  return { status: 'pregnant', trimester };
+}
+
 /** Short answers to "Khaane se pehle ya baad?" (only used right after that question). */
 export function parseFoodAnswer(text) {
   const s = normalize(text);

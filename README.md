@@ -149,6 +149,7 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
 | Same generic twice (Dolo + Crocin) | **Red**; same class twice: amber |
 | Above per-drug single or daily maximum | **Red** |
 | Missing strength, frequency or duration | Yellow "please confirm" (never filled in by guessing) |
+| **Pregnancy** (marked on the health card, or by voice: "patient pregnant hai", "garbhavati aahe, saat mahine"): NSAIDs (red in the 3rd trimester, amber before), doxycycline, statins, warfarin, ARB / ACE inhibitors (red); fluoroquinolones, cotrimoxazole (amber; red in T1). **Demo values, needs clinical review.** | Red or amber, with the reason |
 | Ambiguous drug name | **Red** with the question ("Cefixime ya Cefuroxime?") |
 
 Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *Drafting aid only. The doctor checks and signs every prescription.*

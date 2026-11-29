@@ -18,6 +18,15 @@ function sparkline(points) {
     <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="2.2" fill="currentColor"/></svg>`;
 }
 
+function pregnancyHtml(card) {
+  const p = card.alerts.pregnancy;
+  if (!card.alerts.canBePregnant && !p) return '';
+  const cur = !p ? 'unknown' : p.status === 'pregnant' ? `pregnant-${p.trimester || ''}` : 'not pregnant';
+  const o = (v, l) => `<option value="${v}"${v === cur ? ' selected' : ''}>${l}</option>`;
+  return `<div class="hc-preg ${p?.status === 'pregnant' ? 'on' : ''}">${p?.status === 'pregnant' ? `<strong>Pregnant${p.trimester ? `, trimester ${esc(p.trimester)}` : ''}</strong>` : 'Pregnancy'}
+    <select data-pregnancy aria-label="Pregnancy status">${o('unknown', 'not recorded')}${o('not pregnant', 'not pregnant')}${o('pregnant-', 'pregnant (trimester ?)')}${o('pregnant-1', 'pregnant, T1')}${o('pregnant-2', 'pregnant, T2')}${o('pregnant-3', 'pregnant, T3')}</select></div>`;
+}
+
 const list = (items, empty = 'None recorded') =>
   items.length ? `<ul>${items.join('')}</ul>` : `<p class="muted small">${esc(empty)}</p>`;
 
@@ -77,7 +86,7 @@ export function renderHealthCard(card) {
   ];
 
   return `${head}
-    <div class="hc-box hc-alerts"><h3>1 · Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}</div>
+    <div class="hc-box hc-alerts"><h3>1 · Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}</div>
     <div class="hc-box"><h3>2 · Current medicines</h3>${list(meds, 'No regular medicines')}</div>
     <div class="hc-box"><h3>3 · Vitals trend</h3>${vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>'}</div>
     <div class="hc-box"><h3>4 · Recent visits</h3>${list(visits, 'No previous visits')}</div>

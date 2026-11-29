@@ -62,6 +62,7 @@ You'll get an English complaint summary, and the original words are kept.
 - On **Aarav**: `Ibuprofen 400 teen baar` → red, child dose with the safe range.
 - On any patient: `Dolo 650 teen baar paanch din. Crocin 500 do baar teen din` → red duplicate.
 - On any patient: `Cefuxime 200 do baar` → red, "Cefixime ya Cefuroxime?" (it asks instead of guessing).
+- On **Sunita**: say or type `Patient pregnant hai, saat mahine`, then `Ibuprofen 400 do baar teen din` → red, pregnancy third trimester (a demo list that needs clinical review). The Alerts box shows the status, with a dropdown to change it.
 
 Red items block **confirmation** until removed or overridden with a reason. Nothing prints, downloads or sends before the card is confirmed. Try `Print karo` before confirming. WhatsApp opens with the message ready; real WhatsApp Business sending is out of scope.
 

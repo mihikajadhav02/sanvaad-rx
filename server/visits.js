@@ -13,7 +13,7 @@ import { printName } from './drugs.js';
 import { pdfFilename } from './pdf.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
-import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence } from './parser.js';
+import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { understandDoctorLine } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang } from './questions.js';
@@ -155,6 +155,22 @@ export function visitsRouter(store) {
       return res.json({ visit: view(s), line, changes: [{ kind: 'language', lang: langCmd }], commands: [], readback: { text: said, lang: langCmd }, languageChanged: { to: langCmd, by: 'voice' }, timings: { parseMs: 0 } });
     }
 
+    // "Patient pregnant hai" / "7 mahine ki pregnancy": recorded on the health card; safety re-checks.
+    const preg = speaker === 'doctor' ? parsePregnancy(line.text) : null;
+    if (preg && (p.sex === 'F' || p.sex == null)) {
+      const beforeRed = new Set(checkSafety(s.draft, p).filter((f) => f.severity === 'red').map((f) => f.id));
+      p.pregnancy = { ...preg, source: 'voice', at: new Date().toISOString() };
+      line.effects = true;
+      s.transcript.push(line);
+      const flagsNow = checkSafety(s.draft, p);
+      rememberFlags(s, flagsNow);
+      const newRed = flagsNow.filter((f) => f.severity === 'red' && !beforeRed.has(f.id) && f.spoken).map((f) => f.spoken);
+      store.logAccess('pregnancy status', p.id, preg.status);
+      store.save();
+      const said = preg.status === 'pregnant' ? `Pregnancy noted${preg.trimester ? `, trimester ${preg.trimester}` : ''}.` : 'Not pregnant, noted.';
+      return res.json({ visit: view(s), line, changes: [{ kind: 'pregnancy', ...preg }], commands: [], readback: { text: [...newRed, said].join(' ') }, card: buildHealthCard(p), timings: { parseMs: 0 } });
+    }
+
     // Answer to "Khaane se pehle ya baad?" during the readback.
     if (speaker === 'doctor' && req.body?.expect === 'food' && focusMedId) {
       const food = parseFoodAnswer(line.text);
@@ -243,6 +259,19 @@ export function visitsRouter(store) {
     store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
+  });
+
+  r.post('/patients/:id/pregnancy', (req, res) => {
+    const p = db().patients[req.params.id];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    const status = ['pregnant', 'not pregnant', 'unknown'].includes(req.body?.status) ? req.body.status : null;
+    if (!status) return res.status(400).json({ error: 'status must be pregnant, not pregnant or unknown' });
+    const trimester = status === 'pregnant' && [1, 2, 3].includes(Number(req.body?.trimester)) ? Number(req.body.trimester) : null;
+    p.pregnancy = status === 'unknown' ? null : { status, trimester, source: 'tap', at: new Date().toISOString() };
+    store.logAccess('pregnancy status', p.id, status);
+    store.save();
+    const s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
+    res.json({ card: buildHealthCard(p), visit: s ? view(s) : null });
   });
 
   // ---- the doctor's own vocabulary (Settings): spellings / brands mapped to a generic ----

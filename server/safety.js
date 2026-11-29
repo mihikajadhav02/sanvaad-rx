@@ -20,6 +20,19 @@ const ALLERGY_GROUPS = [
 ];
 
 const ELDERLY_NSAIDS = ['Ibuprofen', 'Diclofenac', 'Aceclofenac', 'Mefenamic Acid', 'Naproxen'];
+
+// Pregnancy: a small curated list. DEMO VALUES, NEEDS CLINICAL REVIEW before any real use.
+const PREG_NOTE = ' (demo list, needs clinical review)';
+export const PREGNANCY_RULES = [
+  { generics: ['Ibuprofen', 'Diclofenac', 'Aceclofenac', 'Naproxen', 'Mefenamic Acid'], severity: (t) => (t === 3 ? 'red' : 'amber'),
+    why: (t) => (t === 3 ? 'NSAIDs in the third trimester can close the baby’s ductus arteriosus early and reduce amniotic fluid' : `NSAIDs in pregnancy: avoid unless essential${t ? '' : '; trimester not recorded (red in the third trimester)'}`) },
+  { generics: ['Doxycycline'], severity: () => 'red', why: () => 'tetracyclines affect the baby’s teeth and bones' },
+  { generics: ['Atorvastatin', 'Rosuvastatin'], severity: () => 'red', why: () => 'statins are not used in pregnancy' },
+  { generics: ['Warfarin'], severity: () => 'red', why: () => 'warfarin can cause birth defects and fetal bleeding' },
+  { generics: ['Telmisartan', 'Losartan', 'Ramipril'], severity: () => 'red', why: () => 'ARB / ACE inhibitors harm the baby’s kidneys' },
+  { generics: ['Ciprofloxacin', 'Ofloxacin', 'Levofloxacin'], severity: () => 'amber', why: () => 'fluoroquinolones are usually avoided in pregnancy' },
+  { generics: ['Cotrimoxazole'], severity: (t) => (t === 1 ? 'red' : 'amber'), why: (t) => (t === 1 ? 'folate antagonist in the first trimester' : 'cotrimoxazole is usually avoided in pregnancy') },
+];
 const ANTITHROMBOTIC = ['Aspirin', 'Clopidogrel', 'Warfarin'];
 
 function drugOf(m) {
@@ -132,6 +145,20 @@ export function checkSafety(draft, patient = {}) {
     }
     if (med.frequency && /x\/day$/.test(med.frequency)) {
       add({ medId: med.id, severity: 'red', code: 'max_frequency', message: `${med.generic}: ${med.frequency} is more often than usual. Please confirm.` });
+    }
+
+    // ---- pregnancy ----
+    if (patient.pregnancy?.status === 'pregnant') {
+      const t = patient.pregnancy.trimester ?? null;
+      const rule = PREGNANCY_RULES.find((x) => x.generics.includes(med.generic));
+      if (rule) {
+        const sev = rule.severity(t);
+        add({
+          medId: med.id, severity: sev, code: 'pregnancy',
+          message: `Pregnant${t ? ` (trimester ${t})` : ''}: ${med.generic}: ${rule.why(t)}.${PREG_NOTE}`,
+          spoken: sev === 'red' ? `Dhyan dein: patient pregnant hai. ${med.generic} nahi.` : null,
+        });
+      }
     }
 
     // ---- elderly + NSAID ----

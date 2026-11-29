@@ -320,3 +320,21 @@ test('Group A: language detection and override, low-confidence lines, food answe
   const del = await fetch(`${base}/api/vocabulary/Paracip`, { method: 'DELETE' });
   assert.deepEqual((await del.json()).items, []);
 });
+
+test('Group B: "patient pregnant hai" by voice; dropdown on the card; red flag re-checks the draft', async () => {
+  const a = await post('/visits/open/p-sunita', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'Doxycycline 100 do baar paanch din' });
+  const r = await post(`/visits/${id}/utterance`, { text: 'Patient pregnant hai, saat mahine' });
+  assert.equal(r.card.alerts.pregnancy.status, 'pregnant');
+  assert.equal(r.card.alerts.pregnancy.trimester, 3);
+  assert.match(r.readback.text, /Dhyan dein: patient pregnant hai\. Doxycycline nahi\./);
+  assert.ok(r.visit.flags.some((f) => f.code === 'pregnancy' && f.severity === 'red'));
+  const off = await post('/patients/p-sunita/pregnancy', { status: 'not pregnant' });
+  assert.equal(off.card.alerts.pregnancy.status, 'not pregnant');
+  assert.ok(!off.visit.flags.some((f) => f.code === 'pregnancy'));
+  assert.equal((await post('/patients/p-sunita/pregnancy', { status: 'maybe' })).status, 400);
+  const un = await post('/patients/p-sunita/pregnancy', { status: 'unknown' });
+  assert.equal(un.card.alerts.pregnancy, null);
+  assert.equal(un.card.alerts.canBePregnant, true);
+});
