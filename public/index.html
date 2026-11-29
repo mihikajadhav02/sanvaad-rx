@@ -42,6 +42,7 @@
       <ol class="queue" id="queue"></ol>
       <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
         title="Arrives with the voice loop (Phase 3/4)">+ New patient</button>
+      <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">📊 Aaj ka summary</button>
     </aside>
 
     <section class="panel consult-panel" aria-label="Consultation">
@@ -141,6 +142,19 @@
         </div>
       </div>
       <iframe id="print-frame" title="A4 print preview" class="print-frame"></iframe>
+    </div>
+  </dialog>
+
+  <dialog id="day-dialog" class="dialog" aria-labelledby="day-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="day-title">Aaj ka summary</h2>
+        <div class="print-actions">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-day-speak">🔊</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-day-close" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <div id="day-body"></div>
     </div>
   </dialog>
 

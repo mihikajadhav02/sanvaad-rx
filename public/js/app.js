@@ -248,7 +248,7 @@ async function handleText(text, speaker, timing, source) {
     if (c.name === 'next_patient') after = () => aglaPatient();
     if (c.name === 'new_patient') after = () => createPatient(c.patient);
     if (c.name === 'print') openPrint('rx');
-    if (c.name === 'day_summary' || c.name === 'export_record') toast(`“${c.name.replace(/_/g, ' ')}” arrives later in Phase 4.`);
+    if (c.name === 'export_record' && state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
   }
   if (r.approval?.ok) {
     state.card = r.approval.card;
@@ -259,6 +259,10 @@ async function handleText(text, speaker, timing, source) {
     sayParts.push(r.confirm.summary);
   }
   if (r.action) after = () => runAction(r.action);
+  if (r.daySummary) {
+    openDaySummary(r.daySummary);
+    sayParts.push(r.daySummary.speech);
+  }
   if (r.alreadyConfirmed) sayParts.push('Pehle hi confirm ho chuka hai.');
 
   // Speech is not awaited (so the next clip is processed while this one is read back),
@@ -296,6 +300,10 @@ async function runCommands(r, timing) {
     if (c.name === 'next_patient') await aglaPatient();
     else if (c.name === 'new_patient') await createPatient(c.patient);
     else if (c.name === 'patient_summary' && r.summary) spoken = say(r.summary.text, { timing });
+    else if (c.name === 'day_summary' && r.daySummary) {
+      openDaySummary(r.daySummary);
+      spoken = say(r.daySummary.speech, { timing });
+    }
     else toast(`“${c.name.replace(/_/g, ' ')}” needs a patient open (or arrives later in Phase 4).`);
   }
   return { spoken };
@@ -763,6 +771,9 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#btn-day-summary').addEventListener('click', () => showDaySummary().catch(showError));
+  $('#btn-day-close').addEventListener('click', () => $('#day-dialog').close());
+  $('#btn-day-speak').addEventListener('click', () => lastDay && say(lastDay.speech));
   $('#btn-print').addEventListener('click', () => openPrint('rx'));
   $('#print-dialog').addEventListener('close', () => {
     if (state.confirm.open && !$('#confirm-dialog').open) $('#confirm-dialog').showModal();
@@ -933,6 +944,42 @@ function wire() {
   $('#btn-export').addEventListener('click', () => {
     if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
   });
+}
+
+// ---------------------------------------------------------------- end-of-day summary
+const secs = (ms) => (ms == null ? '–' : ms >= 60000 ? `${Math.floor(ms / 60000)} min ${Math.round((ms % 60000) / 1000)} s` : `${Math.round(ms / 1000)} s`);
+let lastDay = null;
+function openDaySummary(d) {
+  lastDay = d;
+  const s = d.summary;
+  const tile = (n, label, tone = '') => `<div class="day-tile ${tone}"><div class="day-n">${esc(n)}</div><div class="day-l">${esc(label)}</div></div>`;
+  $('#day-body').innerHTML = `
+    <div class="muted small">${esc(fmtDate(s.date))}</div>
+    <div class="day-grid">
+      ${tile(s.seen, 'patients seen')}
+      ${tile(secs(s.avgRxMs), 'average prescription time')}
+      ${tile(s.allergiesCaught, 'allergies caught', s.allergiesCaught ? 'red' : '')}
+      ${tile(s.safetyWarnings, 'safety warnings', s.safetyWarnings ? 'amber' : '')}
+      ${tile(s.certificates, 'certificates')}
+      ${tile(s.referrals, 'referrals')}
+      ${tile(s.labOrders, 'lab orders')}
+      ${tile(s.teachback.asked ? `${s.teachback.understood}/${s.teachback.asked}` : '–', 'teach-back understood', s.teachback.asked && s.teachback.understood === s.teachback.asked ? 'green' : '')}
+    </div>
+    ${s.fastest ? `<p class="small">Fastest visit: <strong>${esc(s.fastest.patient)}</strong> in ${esc(secs(s.fastest.ms))} (Rx timer).</p>` : ''}
+    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor · Pharmacy orders (demo): ${esc(s.orders)}</p>
+    <h3>Overdue and due this week</h3>
+    ${s.due.length ? `<ul class="day-due">${s.due.map((x) => `<li class="${x.status === 'overdue' ? 'od' : ''}"><strong>${esc(x.patient)}</strong>: ${esc(x.text)} <span class="tag">${esc(x.status)} · ${esc(fmtDate(x.due))}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing overdue.</p>'}
+    ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Teach-back</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${v.teachback == null ? '–' : v.teachback ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
+    <p class="day-speech">🔊 ${esc(d.speech)}</p>`;
+  const dlg = $('#day-dialog');
+  if (!dlg.open) dlg.showModal();
+}
+
+async function showDaySummary({ speak: doSpeak = true } = {}) {
+  const d = await api.daySummary();
+  openDaySummary(d);
+  if (doSpeak) await say(d.speech);
+  return d;
 }
 
 // ---------------------------------------------------------------- final confirmation card
@@ -1139,6 +1186,10 @@ async function closePatientView() {
 }
 
 // ---------------------------------------------------------------- sample visits
+const isLastToken = (id) => {
+  const samples = state.queue.filter((q) => q.hasDemo);
+  return samples.length > 0 && samples.at(-1).id === id;
+};
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
   setSpeaker,
@@ -1175,7 +1226,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
   afterApproval: async (patient, t) => {
     await t.sleep(1500); // let the judge see the confirmed card with Print / PDF / WhatsApp
     closeConfirm();
@@ -1217,12 +1268,23 @@ const demo = createDemoPlayer({
         t.check();
         await t.sleep(2000);
       }
+      if (patient.demo.thenPatientSays) {
+        t.step('Order medicines', `“${patient.demo.thenPatientSays}” → pincode by voice → she picks “doosra” · the doctor never chooses, no fees`);
+        await pv.order(patient.demo.thenPatientSays, patient.pincode || '411038', 'doosra');
+        t.check();
+        await t.sleep(2000);
+      }
       const fam = (patient.family || []).filter((f) => f.getsMessages).map((f) => `${f.name.split(' ')[0]} (${f.relation})`);
       t.step('WhatsApp share', `to ${patient.name.split(' ')[0]}${fam.length ? ` and ${fam.join(', ')}` : ''}${state.health?.providers.tts === 'openai' ? ' · with MP3 voice note' : ''}`);
       pv.showShare();
       await t.sleep(3000);
     }
     await closePatientView();
+    if (isLastToken(patient.id)) {
+      t.step('Aaj ka summary', 'end of the day');
+      await showDaySummary();
+      t.check();
+    }
   },
 });
 

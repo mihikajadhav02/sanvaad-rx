@@ -17,7 +17,7 @@ const UI = {
 };
 const FOOD_ICON = { After: '🍽️ ✓', Before: '⏳🍽️', Any: '🍽️' };
 
-const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null };
+const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null, pharm: null };
 let engine = null;
 
 async function getJSON(url, opts) {
@@ -114,11 +114,75 @@ async function ask(text, source = 'typed') {
   $('#pv-ask-q').textContent = `❓ ${text}`;
   $('#pv-ask-a').textContent = '…';
   const r = await getJSON(`/api/visits/${visitId}/question`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, source }) });
+  if (r.intent === 'pharmacy') {
+    $('#pv-ask-a').className = 'pv-ask-a ok';
+    $('#pv-ask-a').textContent = `🛒 ${r.answer}`;
+    startPharmacy(r);
+    const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts });
+    setVoiceNote(info);
+    return r;
+  }
   $('#pv-ask-a').className = `pv-ask-a ${r.answered ? 'ok' : 'doctor'}`;
   $('#pv-ask-a').textContent = r.answered ? `💬 ${r.answer}` : `📨 ${r.answer} (${ui.toDoctor})`;
   const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts });
   setVoiceNote(info);
   return r;
+}
+
+// ---------------------------------------------------------------- pharmacy (demo)
+const PH_UI = {
+  mr: { title: 'औषधं घरी मागवा (डेमो)', pin: 'पिनकोड', order: 'हे निवडा', pickup: 'दुकानातून घ्या', km: 'किमी', min: 'मिनिटं' },
+  hi: { title: 'दवाइयां घर मंगवाइए (डेमो)', pin: 'पिनकोड', order: 'यह चुनें', pickup: 'दुकान से लें', km: 'किमी', min: 'मिनट' },
+  en: { title: 'Order your medicines (demo)', pin: 'Pincode', order: 'Choose', pickup: 'Pickup only', km: 'km', min: 'min' },
+};
+
+function startPharmacy(r) {
+  state.pharm = { lang: r.ttsLang || 'en', pincode: null, list: null, order: null };
+  const ui = PH_UI[state.ex.lang];
+  $('#pv-pharm').hidden = false;
+  $('#pv-pharm-title').textContent = `🛒 ${ui.title}`;
+  $('#pv-pin').placeholder = `${ui.pin}${r.pincodeOnRecord ? ` (${r.pincodeOnRecord})` : ''}`;
+  $('#pv-pharm-list').innerHTML = '';
+  $('#pv-pharm-status').textContent = '';
+  $('#pv-pharm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+async function submitPincode(text) {
+  const p = state.pharm;
+  const ui = PH_UI[state.ex.lang];
+  try {
+    const r = await getJSON('/api/pharmacy/pincode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: p.lang }) });
+    p.pincode = r.pincode;
+    p.list = r.pharmacies;
+    $('#pv-pin').value = r.pincode;
+    // The patient chooses; no fees or commissions are shown, and the doctor is not involved.
+    $('#pv-pharm-list').innerHTML = r.pharmacies
+      .map((ph, i) => `<button type="button" class="pv-ph" data-ph="${esc(ph.id)}"><span class="n">${i + 1}</span>
+        <span class="nm">${esc(ph.name)}</span>
+        <span class="small">${esc(ph.distanceKm)} ${ui.km} · ${ph.delivery ? `🛵 ${esc(ph.etaMinutes)} ${ui.min}` : `🏪 ${ui.pickup}`}${ph.note ? ` · ${esc(ph.note)}` : ''}</span></button>`)
+      .join('');
+    await speakPatient(r.say, p.lang, { ttsProvider: state.ex.tts });
+    return r;
+  } catch (e) {
+    $('#pv-pharm-status').textContent = e.message;
+    return null;
+  }
+}
+
+async function choosePharmacy(body) {
+  const p = state.pharm;
+  try {
+    const r = await getJSON(`/api/visits/${visitId}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, pincode: p.pincode, lang: p.lang }) });
+    p.order = r.order;
+    document.querySelectorAll('.pv-ph').forEach((b) => b.classList.toggle('chosen', b.dataset.ph === r.order.pharmacyId));
+    $('#pv-pharm-status').className = 'pv-pharm-status ok';
+    $('#pv-pharm-status').textContent = `✅ ${r.say}`;
+    await speakPatient(r.say, p.lang, { ttsProvider: state.ex.tts });
+    return r;
+  } catch (e) {
+    $('#pv-pharm-status').textContent = e.message;
+    return null;
+  }
 }
 
 function renderResult() {
@@ -193,6 +257,8 @@ async function teachBack(simulatedAnswer = null) {
 
 function setupEngine() {
   const onText = async (text) => {
+    if (state.listenFor === 'pincode') return submitPincode(text);
+    if (state.listenFor === 'pharmacy') return choosePharmacy({ text });
     if (state.listenFor === 'question') {
       $('#pv-ask-input').value = text;
       await ask(text, 'voice');
@@ -264,6 +330,26 @@ async function init() {
     const b = e.target.closest('[data-count]');
     if (b) submitAnswer({ count: Number(b.dataset.count), text: b.textContent, source: 'tap' });
   });
+  $('#pv-pin-go').addEventListener('click', () => {
+    const t = $('#pv-pin').value.trim();
+    if (t) submitPincode(t);
+  });
+  $('#pv-pin').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') $('#pv-pin-go').click();
+  });
+  $('#pv-pin-mic').addEventListener('click', async () => {
+    if (!engine) return;
+    state.listenFor = state.pharm?.list ? 'pharmacy' : 'pincode';
+    try {
+      await engine.listenOnce(`${state.ex.patient.language}-IN`);
+    } catch (e) {
+      $('#pv-pharm-status').textContent = e.message;
+    }
+  });
+  $('#pv-pharm-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-ph]');
+    if (b) choosePharmacy({ pharmacyId: b.dataset.ph });
+  });
   $('#pv-ask-send').addEventListener('click', () => {
     const t = $('#pv-ask-input').value.trim();
     if (t) ask(t, 'typed');
@@ -310,6 +396,22 @@ window.sanvaadPatient = {
     return ask(text, 'sample');
   },
   showShare: () => $('#pv-share').scrollIntoView({ behavior: 'smooth', block: 'center' }),
+  /** Sample visit: "Dawai mangwa do" -> spoken pincode -> spoken choice. */
+  order: async (request, pincodeSaid, choiceSaid) => {
+    await window.sanvaadPatient.ask(request);
+    const slow = async (el, text) => {
+      el.value = '';
+      for (const ch of text) {
+        el.value += ch;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    };
+    await slow($('#pv-pin'), pincodeSaid);
+    await submitPincode(pincodeSaid);
+    $('#pv-pharm-status').textContent = `🎤 “${choiceSaid}”`;
+    await new Promise((r) => setTimeout(r, 900));
+    return choosePharmacy({ text: choiceSaid });
+  },
   get explanation() {
     return state.ex;
   },

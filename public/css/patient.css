@@ -62,3 +62,13 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-share details { margin-top: 0.6rem; }
 .pv-share pre { white-space: pre-wrap; font: inherit; font-size: 0.95rem; background: #f7faf9; border-radius: 10px; padding: 0.7rem; }
 .pv-docs { display: flex; gap: 0.4rem; margin-left: auto; }
+.pv-pharm { margin-top: 1.2rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 16px; padding: 1rem; }
+.pv-pharm h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.pv-pharm-pin { display: flex; gap: 0.5rem; align-items: center; max-width: 520px; }
+.pv-pharm-list { display: grid; gap: 0.5rem; margin-top: 0.7rem; }
+.pv-ph { font: inherit; text-align: left; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 0.6rem; background: #fff; border: 1px solid #fed7aa; border-radius: 12px; padding: 0.6rem 0.8rem; cursor: pointer; min-height: 60px; }
+.pv-ph .n { grid-row: 1 / span 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #ffedd5; font-weight: 700; }
+.pv-ph .nm { font-weight: 700; }
+.pv-ph.chosen { border: 2px solid var(--green); background: #e8f5ec; }
+.pv-pharm-status { margin-top: 0.6rem; font-size: 1.05rem; }
+.pv-pharm-status.ok { color: var(--green); font-weight: 700; }

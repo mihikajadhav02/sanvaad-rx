@@ -13,11 +13,13 @@ Click **▶** next to a patient in the left queue. The visit types itself and ru
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
 | ▶ **15 Sunita** | "Pichli dawai continue karo, teen mahine" repeats her medicines for 90 days in one sentence. TSH and Vitamin D are ordered. |
-| ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. She asks *"Ye goli khaane se pehle leni hai ya baad mein?"* and the answer comes only from her prescription: *"khaane ke baad"*. Then the WhatsApp share. |
+| ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. She asks *"Ye goli khaane se pehle leni hai ya baad mein?"* and the answer comes only from her prescription: *"khaane ke baad"*. Then *"Dawai mangwa do"* → pincode → she picks "doosra" → **Order sent (demo)**, the WhatsApp share, and finally **"Aaj ka summary"**: 6 patients, 1 allergy caught, 2 safety warnings, 1 certificate, 1 referral, 2 lab orders, Ramesh's HbA1c overdue. Play the six samples in order to see the full day. |
 
 Every sample ends with the **patient view**: the explanation in the patient's language, teach-back, and **WhatsApp share** links for the patient and family. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice"). In **Any question?**, try `khaane se pehle ya baad?`, `ही गोळी कधी घ्यायची?` or `kitne din leni hai?`, which are answered from the prescription. Then try `daaru pi sakta hoon?`, which is sent to the doctor and appears in the health card's Pending box.
 
-Afterwards, open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
+Kamala's sample also shows the **referral letter** to orthopaedics, and Sunita's and Priya's show the **lab order**, in the print preview tabs.
+
+Afterwards, click **📊 Aaj ka summary** (or say it). Open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
 
 ## 2. Try your own sentences (type them, or use the mic in Chrome/Edge)
 
@@ -64,4 +66,4 @@ Red items block **confirmation** until removed or overridden with a reason. Noth
 - **Voice without a key** works in Chrome or Edge. In Firefox, type or use the sample visits. With `OPENAI_API_KEY` in `.env`, voice works in any browser.
 - **Readback voices** for the doctor are the browser's own voices, so they vary by computer.
 - **Patient voice:** with `OPENAI_API_KEY` set, explanations use an OpenAI voice (labelled AI-generated). Without a key, the browser's voice is used; with no Marathi voice, a Hindi voice reads the Devanagari text and the screen says so.
-- **Not built yet:** pharmacy, referral letter and lab order printing, and the day summary.
+- **Demos only:** the pharmacy order and WhatsApp sending are demos. Nothing goes to a real pharmacy, and WhatsApp opens with the message ready for a person to send.

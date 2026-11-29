@@ -196,3 +196,22 @@ test('the .env.example placeholder key counts as "key not set"', async () => {
   }
   delete process.env.OPENAI_API_KEY;
 });
+
+test('referral letter and lab order print views (after confirmation)', async () => {
+  const post = (url, body) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json());
+  const k = await post('/api/visits/open/p-kamala', { fresh: true });
+  const id = k.visit.id;
+  await post(`/api/visits/${id}/utterance`, { text: 'BP 142/86. Paracetamol 650 don vela paach divas. Orthopaedic la referral letter banva. Lipid profile test likho.' });
+  assert.equal((await fetch(`${base}/print/visit/${id}/lab`)).status, 403);
+  await post(`/api/visits/${id}/confirm`, { answer: 'yes' });
+  const ref = await (await fetch(`${base}/print/visit/${id}/doc/0`)).text();
+  assert.match(ref, /REFERRAL LETTER/);
+  assert.match(ref, /The Consultant, Orthopaedics/);
+  assert.match(ref, /Ms\. <strong>Kamala Jadhav<\/strong>, 67 years, female/);
+  assert.match(ref, /Sulfa drugs \(swelling of lips\)/);
+  assert.match(ref, /Clopidogrel 75 mg 0-1-0/);
+  const lab = await (await fetch(`${base}/print/visit/${id}/lab`)).text();
+  assert.match(lab, /LAB ORDER/);
+  assert.match(lab, /Lipid profile/);
+  assert.match(lab, /Fasting required/);
+});

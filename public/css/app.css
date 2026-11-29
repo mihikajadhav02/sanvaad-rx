@@ -294,3 +294,16 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .btn-wa { background: #25d366; color: #073b1c; border: 0; }
 .btn-wa:hover { background: #1fbe5a; }
 .wa-chip { display: inline-block; background: #e8f9ee; color: #0b6b30; border: 1px solid #b4ebc8; border-radius: 999px; padding: 0.2rem 0.7rem; text-decoration: none; }
+
+/* ---------- day summary ---------- */
+.day-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; margin: 0.6rem 0; }
+.day-tile { border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem; text-align: center; }
+.day-tile.red { background: var(--red-soft); border-color: #f3b8b2; color: var(--red); }
+.day-tile.amber { background: var(--amber-soft); border-color: #f5d9a8; color: var(--amber); }
+.day-tile.green { background: var(--green-soft); border-color: #b7dfc3; color: var(--green); }
+.day-n { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.day-l { font-size: 0.78rem; color: inherit; opacity: 0.85; }
+.day-due { padding-left: 1.1rem; }
+.day-due li.od strong { color: var(--red); }
+.day-speech { background: var(--accent-soft); color: var(--accent); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.92rem; }
+@media (max-width: 760px) { .day-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

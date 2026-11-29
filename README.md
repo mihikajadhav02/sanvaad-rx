@@ -34,7 +34,8 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
    - the explanation to the patient in Marathi, Hindi or English;
    - teach-back;
    - Priya's own question;
-   - the WhatsApp share.
+   - the WhatsApp share;
+   - for Priya (the last token): "Dawai mangwa do" → pincode by voice → she picks a pharmacy → then **"Aaj ka summary"** for the whole day.
 3. Or type your own lines: pick **Doctor** or **Patient**, type a sentence and press Enter. Each typed line goes through the same parser as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.
@@ -96,6 +97,19 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - `GENERIC CAPITALS strength (Brand)`;
   - signature line and the generics footer.
   - **Medical certificate** by voice ("Do din ka medical certificate banao").
+  - **Referral letter** by voice ("Orthopaedic ko referral letter banao" / "ऑर्थोपेडिकला रेफरल लेटर बनवा"). It is prefilled with complaints, findings, known conditions, allergies, regular medicines and today's medicines.
+  - **Lab order** from the tests ("CBC aur sugar test likho", or a template's tests), with a fasting note where needed.
+- **Pharmacy (demo):** in the patient view the patient says *"Dawai mangwa do"*.
+  - The app asks for the pincode by voice (digits or words, e.g. "char ek ek shunya teen aath").
+  - It lists the demo pharmacies with distance, delivery and ETA.
+  - The patient picks by number or name ("doosra", "Jan Aushadhi"), then sees "Order sent (demo)".
+  - The doctor never chooses the pharmacy and never sees any fee. Only the medicine list (with quantities) would go to the chosen pharmacy; nothing is actually sent.
+- **"Aaj ka summary"** (voice or the 📊 button), shown and spoken:
+  - patients seen, average and fastest prescription time;
+  - allergies caught and safety warnings (counted from every flag raised during each visit);
+  - certificates, referrals and lab orders;
+  - the teach-back pass rate, patient questions and pharmacy orders;
+  - overdue and due-this-week follow-ups and tests (e.g. Ramesh's HbA1c, Kamala's lipid profile).
 - **Health card:** alerts, current medicines, vitals sparklines (improving / worsening / stable), recent visits, pending items (including the patient's voice replies since the last visit), background. "Ramesh ka summary" reads it aloud.
 - **Timer and latency:**
   - The Rx timer runs from opening the patient to approval.
@@ -130,10 +144,9 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 
 ## Honest limitations
 
-- **Phase 4 isn't finished.** Not built yet:
-  - referral letter and lab order printing (they are captured in the draft but not printable yet);
-  - the pharmacy demo;
-  - the end-of-day summary.
+- **Demo integrations only:**
+  - The pharmacy order and WhatsApp sending are demos: nothing is transmitted to a pharmacy, and WhatsApp opens with the message ready for a person to send.
+  - Real WhatsApp Business API sending is out of scope.
 - **No OpenAI language model yet.** Understanding is rule-based. The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
 - **Voices:**
   - Without a key, quality depends on the browser's installed voices, and many systems have no Marathi voice.
@@ -153,7 +166,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 1. **Patient side:**
    - Real sending through the **WhatsApp Business API**: approved message templates, the PDF and voice note as media, delivery and read receipts, and patient opt-in and opt-out. Out of scope for this prototype.
    - Move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
-2. **Documents and day:** referral letter, lab order, pharmacy demo (patient picks by voice), "Aaj ka summary".
+2. **Pharmacy:** real integrations (Jan Aushadhi and local chemists) with stock checks, patient-side payment, and a delivery status sent back to the patient.
 3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
 4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
 
