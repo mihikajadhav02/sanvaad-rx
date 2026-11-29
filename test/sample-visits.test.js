@@ -1,6 +1,7 @@
 // Every seeded sample visit, played through the real visit API (as the "Play sample visit"
 // buttons do): consent -> patient line -> doctor line -> correction -> "theek hai" -> record updated.
 import { test, before, after } from 'node:test';
+import { startTestServer } from './helpers/server.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,19 +9,17 @@ import path from 'node:path';
 
 process.env.SANVAAD_SKIP_DOTENV = '1';
 delete process.env.OPENAI_API_KEY;
+// Nothing in this file may touch ./data (the developer's own server uses it).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-samples-'));
-const { createStore } = await import('../server/store.js');
-const { createApp } = await import('../server/index.js');
+process.env.DATA_DIR = tmp;
 const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
 
-let server, base;
+let base, stopServer;
 before(async () => {
-  const { app } = createApp({ store: createStore({ dataDir: tmp }) });
-  await new Promise((r) => (server = app.listen(0, r)));
-  base = `http://127.0.0.1:${server.address().port}`;
+  ({ base, stop: stopServer } = await startTestServer());
 });
-after(() => {
-  server?.close();
+after(async () => {
+  await stopServer?.();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 const post = async (url, body) => {

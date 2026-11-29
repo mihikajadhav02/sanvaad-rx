@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node server/index.js",
     "dev": "node --watch server/index.js",
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test --test-timeout=30000 \"test/*.test.js\"",
+    "test:repeat": "for i in $(seq 1 ${N:-30}); do node --test --test-timeout=30000 \"test/*.test.js\" > /dev/null 2>&1 || { echo \"run $i failed\"; exit 1; }; done; echo \"all ${N:-30} runs passed\"",
     "eval": "node eval/run.mjs"
   },
   "dependencies": {

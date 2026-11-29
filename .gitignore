@@ -9,3 +9,6 @@ data/
 node_modules/
 .DS_Store
 *.log
+
+# Private notes (video script, numbers, overnight report): never committed
+private/

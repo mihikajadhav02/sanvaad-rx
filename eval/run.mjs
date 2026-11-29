@@ -131,6 +131,18 @@ for (const engine of engines) {
   }
   if (tot.wrong) failedWrong = true;
 }
-fs.writeFileSync(path.join(root, 'eval/RESULTS.md'), md);
+// A run without the key must not erase the last OpenAI results (it can't reproduce them):
+// keep that section from the previous file, which says when it was generated.
+const resultsFile = path.join(root, 'eval/RESULTS.md');
+if (!useOpenAI && fs.existsSync(resultsFile)) {
+  const prev = fs.readFileSync(resultsFile, 'utf8');
+  const i = prev.indexOf('## OpenAI understanding');
+  if (i >= 0) {
+    const kept = prev.slice(i);
+    const when = /generated on (\d{4}-\d{2}-\d{2})/.exec(prev.slice(i))?.[1] || /on (\d{4}-\d{2}-\d{2})\./.exec(prev)?.[1];
+    md += kept.includes('_Kept from the last run with a key') ? kept : kept.replace(/^(## OpenAI understanding[^\n]*\n)/, `$1\n_Kept from the last run with a key${when ? ` (${when})` : ''}; \`npm run eval\` without a key only re-scores the rules parser._\n`);
+  }
+}
+fs.writeFileSync(resultsFile, md);
 console.log('\nWrote eval/RESULTS.md');
 process.exit(failedWrong ? 1 : 0);

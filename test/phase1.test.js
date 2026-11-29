@@ -1,5 +1,6 @@
 // Phase 1: seed loading, store, health card, and API basics. Runs with no API keys.
 import { test, before, after } from 'node:test';
+import { startTestServer } from './helpers/server.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,16 +14,13 @@ process.env.DATA_DIR = tmp;
 
 const { createStore } = await import('../server/store.js');
 const { buildHealthCard, trend } = await import('../server/healthcard.js');
-const { createApp } = await import('../server/index.js');
 
-let server, base;
+let base, stopServer;
 before(async () => {
-  const { app } = createApp({ store: createStore({ dataDir: tmp }) });
-  await new Promise((r) => (server = app.listen(0, r)));
-  base = `http://127.0.0.1:${server.address().port}`;
+  ({ base, stop: stopServer } = await startTestServer());
 });
-after(() => {
-  server?.close();
+after(async () => {
+  await stopServer?.();
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
