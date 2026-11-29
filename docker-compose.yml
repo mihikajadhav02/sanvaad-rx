@@ -7,6 +7,8 @@ services:
     ports:
       - "3000:3000"
     environment:
+      # The clinic's "today" (queue, day summary, daily caps) is India time, not the container's UTC.
+      TZ: ${TZ:-Asia/Kolkata}
       # Empty values mean "not set": the app falls back to browser speech, rules and browser voices.
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_STT_MODEL: ${OPENAI_STT_MODEL:-}
