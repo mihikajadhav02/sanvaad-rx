@@ -127,11 +127,18 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - It lists the demo pharmacies with distance, delivery and ETA.
   - The patient picks by number or name ("doosra", "Jan Aushadhi"), then sees "Order sent (demo)".
   - The doctor never chooses the pharmacy and never sees any fee. Only the medicine list (with quantities) would go to the chosen pharmacy; nothing is actually sent.
+- **After the visit (patient page):**
+  - **Refill alerts** for regular medicines: "Metformin runs out in 12 days" on the patient page and the health card.
+    - The run-out date is known when a visit continued the medicine for a set period. Otherwise it's estimated as 30 days from the last visit, because the demo records have no dispensing dates, and it's labelled "estimated".
+    - The patient taps Reorder or says *"haan" / "हो"*, which goes to the pharmacy demo with a 30-day quantity.
+  - **Reminder schedule** by morning / afternoon / night for every active medicine (today's and regular ones), with **▶ Play today's reminder** spoken in their language from fixed templates.
+  - **Tracking:** plays of the explanation, medicine lines, reminders and voice-note downloads are counted. When a patient is seen within 2 days of a due follow-up, it counts as "returned on time".
 - **"Aaj ka summary"** (voice or the 📊 button), shown and spoken:
   - patients seen, average and fastest prescription time;
   - allergies caught and safety warnings (counted from every flag raised during each visit);
   - certificates, referrals and lab orders;
   - the teach-back pass rate, patient questions and pharmacy orders;
+  - **voice notes played** (patients and plays) and **follow-ups returned on time**;
   - overdue and due-this-week follow-ups and tests (e.g. Ramesh's HbA1c, Kamala's lipid profile).
 - **Health card:** alerts, current medicines, vitals sparklines (improving / worsening / stable), recent visits, pending items (including the patient's voice replies since the last visit), background. "Ramesh ka summary" reads it aloud.
 - **Timer and latency:**
@@ -190,7 +197,8 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 
 ## Roadmap
 
-1. **Patient side:**
+1. **Reminders by phone:** real reminder phone calls and IVR in the patient's language (today the reminder is played on the patient page only), plus refill dates from pharmacy dispensing data instead of estimates.
+2. **Patient side:**
    - Real sending through the **WhatsApp Business API**: approved message templates, the PDF and voice note as media, delivery and read receipts, and patient opt-in and opt-out. Out of scope for this prototype.
    - Move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
 2. **Pharmacy:** real integrations (Jan Aushadhi and local chemists) with stock checks, patient-side payment, and a delivery status sent back to the patient.

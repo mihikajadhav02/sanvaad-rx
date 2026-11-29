@@ -19,6 +19,8 @@ Every sample ends with the **patient view**: the explanation in the patient's la
 
 Kamala's sample also shows the **referral letter** to orthopaedics, and Sunita's and Priya's show the **lab order**, in the print preview tabs.
 
+In the patient view, scroll to **Today's reminders** (▶ Play today's reminder) and the **refill alert** ("Metformin runs out in 12 days (estimated)" → Reorder, or say "haan").
+
 Afterwards, click **📊 Aaj ka summary** (or say it). Open **Settings** to see the access log (every read and write), latency, and **Reset demo data**.
 
 ## 2. Try your own sentences (type them, or use the mic in Chrome/Edge)

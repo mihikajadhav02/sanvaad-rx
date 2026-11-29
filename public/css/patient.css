@@ -1,6 +1,7 @@
 /* Patient view: large type, readable at arm's length, Devanagari friendly. */
 :root { --ink: #1b2a2f; --muted: #5f6f74; --line: #dde4e5; --accent: #0f766e; --soft: #e6f4f2; --red: #b42318; --green: #15803d; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Mangal', sans-serif; color: var(--ink); background: #f7faf9; font-size: 19px; line-height: 1.5; }
 .small { font-size: 0.8rem; color: var(--muted); }
 .pv-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.9rem 1.2rem; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -75,3 +76,14 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-blocked { background: #fef3e2; border: 2px solid #f59e0b; border-radius: 16px; padding: 0.9rem 1rem; margin: 0.4rem 0 0.8rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .pv-play-big { font-size: 1.5rem; min-height: 72px; padding: 0.9rem 1.8rem; }
 #pv-voice.err { color: #b42318; font-weight: 600; }
+.pv-rem, .pv-refill { margin-top: 1.2rem; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1rem; }
+.pv-rem-head { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.pv-rem h2, .pv-refill h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
+.pv-rem-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem; }
+.rem-slot { background: var(--soft); border-radius: 12px; padding: 0.6rem 0.8rem; }
+.rem-h { font-weight: 700; margin-bottom: 0.2rem; }
+.rem-slot ul { margin: 0; padding-left: 1.1rem; }
+.pv-refill { background: #fef3e2; border-color: #f5d9a8; }
+.refill-row { padding: 0.2rem 0; font-size: 1.05rem; }
+.refill-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }
+.small-mic { width: 52px; height: 52px; font-size: 1.3rem; }

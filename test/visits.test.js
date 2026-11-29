@@ -338,3 +338,32 @@ test('Group B: "patient pregnant hai" by voice; dropdown on the card; red flag r
   assert.equal(un.card.alerts.pregnancy, null);
   assert.equal(un.card.alerts.canBePregnant, true);
 });
+
+test('Group C: after-care endpoint, refill reorder by "haan", plays and follow-ups in the day summary', async () => {
+  const a = await post('/visits/open/p-ramesh', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'Azithromycin 500 roz ek vela teen divas' });
+  const ac = await (await fetch(`${base}/api/visits/${id}/aftercare`)).json();
+  assert.equal(ac.lang, 'mr');
+  assert.ok(ac.refills.every((x) => x.estimated));
+  assert.match(ac.refills[0].say, /दिवसांत संपेल\. पुन्हा मागवायची का\?/);
+  assert.equal(ac.schedule[0].label, 'सकाळी');
+  assert.match(ac.reminder, /^Ramesh, आजची औषधं\./);
+  // Health card shows the run-out tag on regular medicines.
+  const card = (await (await fetch(`${base}/api/patients/p-ramesh`)).json()).card;
+  assert.ok(card.currentMeds.find((m) => m.generic === 'Metformin').refill.daysLeft >= 0);
+  // Refill order through the pharmacy demo (Sunita's last visit was in August: her medicines have run out).
+  const o = await post('/patients/p-sunita/refill-order', { text: 'pehla', pincode: '411038', lang: 'mr' });
+  assert.equal(o.order.kind, 'refill');
+  assert.deepEqual(o.order.items.map((x) => x.generic), ['Levothyroxine', 'Vitamin D3']);
+  assert.equal(o.order.items[0].quantity, '30 tablets (30 days)');
+  assert.equal(o.order.pharmacy, 'Shree Medical (demo)');
+  // Plays are tracked and counted after confirmation.
+  await post(`/visits/${id}/played`, { kind: 'explanation', engine: 'openai' });
+  await post(`/visits/${id}/confirm`, { answer: 'yes' });
+  await post(`/visits/${id}/played`, { kind: 'reminder', engine: 'browser' });
+  const d = await (await fetch(`${base}/api/day-summary`)).json();
+  assert.ok(d.summary.voiceNotes.plays >= 1);
+  assert.ok(d.summary.voiceNotes.patients >= 1);
+  assert.ok('due' in d.summary.followUps && 'onTime' in d.summary.followUps);
+});

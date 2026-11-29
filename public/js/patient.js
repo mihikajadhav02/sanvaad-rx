@@ -17,7 +17,7 @@ const UI = {
 };
 const FOOD_ICON = { After: '🍽️ ✓', Before: '⏳🍽️', Any: '🍽️' };
 
-const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null, pharm: null };
+const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null, pharm: null, care: null };
 let engine = null;
 
 async function getJSON(url, opts) {
@@ -67,7 +67,9 @@ function render() {
   $('#pv-ask-title').textContent = ui.ask;
   $('#pv-ask-input').placeholder = ui.askPh;
   $('#pv-ask-mic').hidden = !engine;
-  $('#pv-share').hidden = !ex.items.length;
+  $('#pv-share').hidden = !ex.items.length || !ex.confirmed; // sharing needs the doctor's confirmation
+  $('#pv-blocked-play').textContent = { mr: '▶ स्पष्टीकरण ऐका', hi: '▶ जानकारी सुनिए', en: '▶ Play explanation' }[ex.lang];
+  $('#pv-blocked-hint').textContent = { mr: 'ब्राउझरने आवाज थांबवला: ऐकण्यासाठी टॅप करा.', hi: 'ब्राउज़र ने आवाज़ रोकी: सुनने के लिए टैप करें।', en: 'Your browser blocked sound: tap to play.' }[ex.lang];
   $('#pv-share-title').textContent = ui.share;
   $('#pv-share-preview').textContent = ui.preview;
   renderShare();
@@ -173,7 +175,8 @@ async function submitPincode(text) {
 async function choosePharmacy(body) {
   const p = state.pharm;
   try {
-    const r = await getJSON(`/api/visits/${visitId}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, pincode: p.pincode, lang: p.lang }) });
+    const url = p.refill ? `/api/patients/${state.ex.patient.id}/refill-order` : `/api/visits/${visitId}/pharmacy/order`;
+    const r = await getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, pincode: p.pincode, lang: p.lang, visitId }) });
     p.order = r.order;
     document.querySelectorAll('.pv-ph').forEach((b) => b.classList.toggle('chosen', b.dataset.ph === r.order.pharmacyId));
     $('#pv-pharm-status').className = 'pv-pharm-status ok';
@@ -249,11 +252,17 @@ function waitForTap(ms) {
 }
 
 // ---------------------------------------------------------------- speech
-async function say(text) {
+function recordPlay(kind, info) {
+  if (!info || info.blocked || info.engine === 'none') return;
+  fetch(`/api/visits/${visitId}/played`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, engine: info.engine }) }).catch(() => {});
+}
+
+async function say(text, kind = null) {
   state.speaking = true;
   render();
   try {
     const info = await speakPatient(text, state.ex.lang, { ttsProvider: state.ex.tts, onState: onVoiceState });
+    if (kind) recordPlay(kind, info);
     if (info.blocked) showBlocked(info.url);
     else $('#pv-blocked').hidden = true;
     setVoiceNote(info);
@@ -265,7 +274,49 @@ async function say(text) {
 }
 
 async function playAll() {
-  return say(state.ex.fullText);
+  return say(state.ex.fullText, 'explanation');
+}
+
+// ---------------------------------------------------------------- reminders + refills
+const CARE_UI = {
+  mr: { rem: 'आजची औषधं (आठवण)', play: '▶ आजची आठवण ऐका', refill: 'औषध संपत आहे', est: 'अंदाजे', reorder: 'पुन्हा मागवा', yes: '🎤 "हो" म्हणा' },
+  hi: { rem: 'आज की दवाइयां (याद)', play: '▶ आज की याद सुनिए', refill: 'दवा ख़त्म होने वाली है', est: 'अंदाज़न', reorder: 'दोबारा मंगवाएं', yes: '🎤 "हाँ" बोलिए' },
+  en: { rem: 'Today’s reminders', play: '▶ Play today’s reminder', refill: 'Running out', est: 'estimated', reorder: 'Reorder', yes: '🎤 Say "yes"' },
+};
+const SLOT_ICON = { morning: '🌅', afternoon: '☀️', night: '🌙', weekly: '📅', sos: '⚠️' };
+
+async function loadCare() {
+  try {
+    state.care = await getJSON(`/api/visits/${visitId}/aftercare?lang=${state.ex.lang}`);
+  } catch {
+    state.care = null;
+  }
+  renderCare();
+}
+
+function renderCare() {
+  const c = state.care;
+  const ui = CARE_UI[state.ex.lang];
+  $('#pv-rem').hidden = !c?.schedule.length;
+  $('#pv-refill').hidden = !c?.refills.some((r) => r.alert);
+  if (!c) return;
+  $('#pv-rem-title').textContent = `⏰ ${ui.rem}`;
+  $('#pv-rem-play').textContent = ui.play;
+  $('#pv-rem-grid').innerHTML = c.schedule
+    .map((sl) => `<div class="rem-slot"><div class="rem-h">${SLOT_ICON[sl.slot]} ${esc(sl.label)}</div><ul>${sl.items.map((i) => `<li><strong>${esc(i.name)}</strong> · ${esc(i.amount)}${i.food ? ` · ${esc(i.food)}` : ''}</li>`).join('')}</ul></div>`)
+    .join('');
+  const due = c.refills.filter((r) => r.alert);
+  $('#pv-refill').innerHTML = due.length
+    ? `<h2>💊 ${esc(ui.refill)}</h2>${due.map((r) => `<div class="refill-row"><span>${esc(r.say.split('.')[0])}.${r.estimated ? ` <span class="small">(${esc(ui.est)})</span>` : ''}</span></div>`).join('')}
+       <div class="refill-actions"><button type="button" class="pv-btn-link" data-refill-say>▶</button>
+       <button type="button" class="pv-btn" data-refill-go>${esc(ui.reorder)}</button>
+       ${engine ? `<button type="button" class="pv-mic small-mic" data-refill-mic title="${esc(ui.yes)}">🎤</button><span class="small">${esc(ui.yes)}</span>` : ''}</div>`
+    : '';
+}
+
+function startRefill() {
+  startPharmacy({ ttsLang: state.ex.lang, pincodeOnRecord: null, answer: '' });
+  state.pharm.refill = true;
 }
 
 // ---------------------------------------------------------------- teach-back
@@ -302,6 +353,10 @@ async function teachBack(simulatedAnswer = null) {
 
 function setupEngine() {
   const onText = async (text) => {
+    if (state.listenFor === 'refill') {
+      if (/^(?:\s*(?:हो|होय|हाँ|हां|हा|ho|hoy|haan|han|ha|yes|ok|okay|ji|जी)\b)/iu.test(text.trim())) return startRefill();
+      return;
+    }
     if (state.listenFor === 'pincode') return submitPincode(text);
     if (state.listenFor === 'pharmacy') return choosePharmacy({ text });
     if (state.listenFor === 'question') {
@@ -345,6 +400,7 @@ async function load(lang) {
   state.share = null;
   render();
   loadShare();
+  loadCare();
 }
 
 async function init() {
@@ -369,11 +425,27 @@ async function init() {
   $('#pv-play').addEventListener('click', () => (state.speaking ? stopPatientVoice() : playAll()));
   $('#pv-meds').addEventListener('click', (e) => {
     const b = e.target.closest('[data-say]');
-    if (b) say(state.ex.items.find((i) => i.medId === b.dataset.say).text);
+    if (b) say(state.ex.items.find((i) => i.medId === b.dataset.say).text, 'medicine');
   });
   $('#pv-tb-nums').addEventListener('click', (e) => {
     const b = e.target.closest('[data-count]');
     if (b) submitAnswer({ count: Number(b.dataset.count), text: b.textContent, source: 'tap' });
+  });
+  $('#pv-rem-play').addEventListener('click', () => state.care && say(state.care.reminder, 'reminder'));
+  $('#pv-refill').addEventListener('click', async (e) => {
+    if (e.target.closest('[data-refill-say]')) return say(state.care.refills.filter((r) => r.alert).map((r) => r.say).join(' '));
+    if (e.target.closest('[data-refill-go]')) return startRefill();
+    if (e.target.closest('[data-refill-mic]') && engine) {
+      state.listenFor = 'refill';
+      try {
+        await engine.listenOnce(`${state.ex.patient.language}-IN`);
+      } catch (err) {
+        $('#pv-pharm-status').textContent = err.message;
+      }
+    }
+  });
+  $('#pv-share-links').addEventListener('click', (e) => {
+    if (e.target.closest('[download]')) recordPlay('voice-note', { engine: 'download' });
   });
   $('#pv-pin-go').addEventListener('click', () => {
     const t = $('#pv-pin').value.trim();
@@ -446,6 +518,13 @@ window.sanvaadPatient = {
     return ask(text, 'sample');
   },
   showShare: () => $('#pv-share').scrollIntoView({ behavior: 'smooth', block: 'center' }),
+  /** Sample visits: show the reminder schedule and play today's reminder. */
+  playReminder: async () => {
+    if (!state.care) await loadCare();
+    if (!state.care?.schedule.length) return null;
+    $('#pv-rem').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return say(state.care.reminder, 'reminder');
+  },
   /** Sample visit: "Dawai mangwa do" -> spoken pincode -> spoken choice. */
   order: async (request, pincodeSaid, choiceSaid) => {
     await window.sanvaadPatient.ask(request);

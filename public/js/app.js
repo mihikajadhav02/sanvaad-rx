@@ -1248,6 +1248,8 @@ function openDaySummary(d) {
       ${tile(s.referrals, 'referrals')}
       ${tile(s.labOrders, 'lab orders')}
       ${tile(s.teachback.asked ? `${s.teachback.understood}/${s.teachback.asked}` : '–', 'teach-back understood', s.teachback.asked && s.teachback.understood === s.teachback.asked ? 'green' : '')}
+      ${tile(s.voiceNotes.patients ? `${s.voiceNotes.patients}/${s.seen}` : '0', `patients played their voice note (${s.voiceNotes.plays} plays)`)}
+      ${tile(s.followUps.due ? `${s.followUps.onTime}/${s.followUps.due}` : '–', 'follow-ups returned on time')}
     </div>
     ${s.fastest ? `<p class="small">Fastest visit: <strong>${esc(s.fastest.patient)}</strong> in ${esc(secs(s.fastest.ms))} (Rx timer).</p>` : ''}
     <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor · Pharmacy orders (demo): ${esc(s.orders)}</p>
@@ -1510,7 +1512,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
   afterApproval: async (patient, t) => {
     await t.sleep(1500); // let the judge see the confirmed card with Print / PDF / WhatsApp
     closeConfirm();
@@ -1546,6 +1548,11 @@ const demo = createDemoPlayer({
         await pv.teachBack(tb.sampleAnswer);
         t.check();
         await t.sleep(1500);
+      }
+      if ((patient.currentMeds || []).some((m) => !m.course)) {
+        t.step('Reminders', 'today’s schedule by morning / afternoon / night, spoken in the patient’s language');
+        await pv.playReminder();
+        t.check();
       }
       if (patient.demo.patientAsks) {
         t.step('Patient asks', `“${patient.demo.patientAsks}” · answered only from her prescription`);

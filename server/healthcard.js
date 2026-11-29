@@ -1,3 +1,5 @@
+import { refillStatus } from './aftercare.js';
+
 // Builds the one-screen health card ("medical resume") from a patient record.
 // Pure functions: the same structure drives the UI and, later, the spoken summary.
 
@@ -123,6 +125,7 @@ export function buildHealthCard(p, today = new Date().toISOString().slice(0, 10)
     currentMeds: (p.currentMeds || []).filter((m) => !m.till || m.till >= today).map((m) => ({
       generic: m.generic, brand: m.brand || null, strength: m.strength || null,
       frequency: m.frequency || null, food: m.food || null, since: m.since || null, till: m.till || null, course: Boolean(m.course),
+      refill: m.course ? null : refillStatus({ ...p, currentMeds: [m] }, today)[0] || null,
     })),
     vitals: vitalsSeries(p.vitals),
     recentVisits: visits.slice(0, 5).map((v) => ({ date: v.date, complaint: v.complaint, treatment: v.treatment })),

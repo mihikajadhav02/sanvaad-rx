@@ -57,7 +57,7 @@ export function renderHealthCard(card) {
 
   const meds = card.currentMeds.map(
     (m) => `<li><span class="generic">${esc(m.generic)}</span>${m.brand ? ` (${esc(m.brand)})` : ''} ${esc(m.strength || '')}
-      <span class="muted">· ${esc(m.frequency || '?')}${m.food ? ` · ${esc(m.food.toLowerCase())} food` : ''}${m.since ? ` · since ${esc(/^\d{4}-\d{2}-\d{2}$/.test(m.since) ? fmtDate(m.since) : m.since)}` : ''}${m.till ? ` · ${m.course ? 'course ' : ''}till ${esc(fmtDate(m.till))}` : ''}</span></li>`,
+      <span class="muted">· ${esc(m.frequency || '?')}${m.food ? ` · ${esc(m.food.toLowerCase())} food` : ''}${m.since ? ` · since ${esc(/^\d{4}-\d{2}-\d{2}$/.test(m.since) ? fmtDate(m.since) : m.since)}` : ''}${m.till ? ` · ${m.course ? 'course ' : ''}till ${esc(fmtDate(m.till))}` : ''}</span>${m.refill?.alert ? ` <span class="tag tag-refill">${m.refill.daysLeft <= 0 ? 'ran out' : `runs out in ${esc(m.refill.daysLeft)} days`}${m.refill.estimated ? ' (est.)' : ''}</span>` : ''}</li>`,
   );
 
   const vitals = card.vitals.map(

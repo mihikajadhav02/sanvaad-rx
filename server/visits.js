@@ -24,6 +24,7 @@ import { synthesize, cachedPath } from './providers/openai-tts.js';
 import fs from 'node:fs';
 import { todayISO } from './store.js';
 import { applyVisitToRecord } from './record.js';
+import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
 
@@ -524,7 +525,13 @@ export function visitsRouter(store) {
       s.approvedAt = new Date().toISOString();
       const durationMs = new Date(s.approvedAt) - new Date(s.startedAt);
       rememberFlags(s, flags);
-      db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags, flagsRaised: s.flagsRaised });
+      // Did the patient come back on time for a follow-up that was due? (Then it is no longer pending.)
+      const attendance = followUpAttendance(p, todayISO());
+      if (attendance.length) {
+        (p.followUpHistory ||= []).push(...attendance);
+        p.pending = (p.pending || []).filter((x) => !(x.type === 'followup' && attendance.some((a) => a.due === x.due)));
+      }
+      db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags, flagsRaised: s.flagsRaised, followUpAttendance: attendance });
       db().queue.status[s.patientId] = 'done';
       applyVisitToRecord(p, s, todayISO());
       store.logAccess('approve prescription', s.patientId);
@@ -551,7 +558,7 @@ export function visitsRouter(store) {
     const expected = target ? dosesPerDay(target.frequency) : null;
     return {
       ...ex,
-      patient: { name: p.name, language: p.language || 'en', phone: p.phone || null },
+      patient: { id: p.id, name: p.name, language: p.language || 'en', phone: p.phone || null },
       clinic: db().doctor.clinic.name,
       doctor: db().doctor.name,
       approved: s.status === 'approved',
@@ -626,6 +633,48 @@ export function visitsRouter(store) {
     store.logAccess(out.answered ? 'patient question answered' : 'patient question sent to doctor', p.id, out.intent);
     store.save();
     res.json({ ...entry, ttsLang: out.lang }); // 'hg' = Hinglish in Roman script
+  });
+
+  // ---- after the visit: refill alerts, reminder schedule, voice-note plays ----
+  r.get('/visits/:id/aftercare', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
+    const refills = refillStatus(p, todayISO()).map((x) => ({ ...x, say: REFILL_TEXT[lang](x) }));
+    const schedule = reminderSchedule(activeMeds(s.draft, p, todayISO()), lang);
+    res.json({ lang, refills, schedule, reminder: reminderText(schedule, p.name, lang) });
+  });
+
+  r.post('/visits/:id/played', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const kind = ['explanation', 'medicine', 'reminder', 'voice-note', 'answer'].includes(req.body?.kind) ? req.body.kind : 'explanation';
+    const play = { at: new Date().toISOString(), kind, engine: String(req.body?.engine || '').slice(0, 20) };
+    (s.plays ||= []).push(play);
+    const visit = db().visits.find((v) => v.id === s.id);
+    if (visit) (visit.plays ||= []).push(play);
+    store.save();
+    res.json({ plays: s.plays.length });
+  });
+
+  // Refill: the patient says "haan" -> same pharmacy demo, items = regular medicines running out (30 days).
+  r.post('/patients/:id/refill-order', (req, res) => {
+    const p = db().patients[req.params.id];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
+    const due = refillStatus(p, todayISO()).filter((x) => x.alert);
+    if (!due.length) return res.status(409).json({ error: 'Nothing is running out.' });
+    const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
+    const idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
+    if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
+    const ph = pharmacies[idx];
+    const items = due.map((x) => ({ generic: x.generic, brand: x.brand, strength: x.strength, form: null, quantity: (() => { const n = dosesPerDay(x.frequency); return n ? `${Math.ceil(n * 30)} tablets (30 days)` : '30 days'; })() }));
+    const order = { id: `ord-${Date.now().toString(36)}`, kind: 'refill', visitId: req.body?.visitId || null, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items, at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
+    (db().orders ||= []).push(order);
+    store.logAccess('refill order (demo)', p.id, ph.name);
+    store.save();
+    res.json({ order, say: orderSent(ph, lang) });
   });
 
   // ---- pharmacy demo: pincode -> nearby demo pharmacies -> patient picks -> order (demo) ----

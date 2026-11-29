@@ -61,6 +61,14 @@ export function computeDaySummary(db, today) {
     teachback: { asked: tb.length, understood: tb.filter((v) => v.teachback.passed).length },
     questions: { answered: questions.filter((q) => q.answered && q.intent !== 'pharmacy').length, toDoctor: questions.filter((q) => !q.answered).length },
     orders: (db.orders || []).filter((o) => o.at?.slice(0, 10) === today).length,
+    voiceNotes: {
+      plays: visits.reduce((n, v) => n + (v.plays || []).filter((x) => x.kind !== 'answer').length, 0),
+      patients: visits.filter((v) => (v.plays || []).some((x) => x.kind !== 'answer')).length,
+    },
+    followUps: {
+      due: visits.reduce((n, v) => n + (v.followUpAttendance || []).length, 0),
+      onTime: visits.reduce((n, v) => n + (v.followUpAttendance || []).filter((a) => a.onTime).length, 0),
+    },
     due,
     visits: visits.map((v) => ({ patient: name(v.patientId), ms: v.durationMs, teachback: v.teachback ? v.teachback.passed : null })),
   };
@@ -77,6 +85,8 @@ export function daySummarySpeech(s) {
   const d = [s.certificates && `${s.certificates} certificate`, s.referrals && `${s.referrals} referral`, s.labOrders && `${s.labOrders} lab order`].filter(Boolean);
   if (d.length) parts.push(`${d.join(', ')}.`);
   if (s.teachback.asked) parts.push(`Teach-back: ${s.teachback.asked} mein se ${s.teachback.understood} ne samjha.`);
+  if (s.voiceNotes.patients) parts.push(`${s.voiceNotes.patients} patient ne voice note suna.`);
+  if (s.followUps.due) parts.push(`Follow-up: ${s.followUps.due} mein se ${s.followUps.onTime} time pe aaye.`);
   const overdue = s.due.filter((x) => x.status === 'overdue');
   const soon = s.due.filter((x) => x.status === 'due soon');
   if (overdue.length) parts.push(`Overdue: ${overdue.map((x) => `${x.patient.split(' ')[0]} ka ${x.text.split(/ (ordered|due)/)[0]}`).join(', ')}.`);
