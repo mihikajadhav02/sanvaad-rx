@@ -147,3 +147,18 @@ test('POST /api/parse: patient complaint, doctor dictation, allergy flag, correc
   assert.equal(r.canApprove, true);
   assert.equal((await fetch(`${base}/api/parse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"patientId":"nobody","text":"x"}' })).status, 404);
 });
+
+test('provider status never claims OpenAI for a path that is not implemented', async () => {
+  const { providerStatus, OPENAI_IMPLEMENTED } = await import('../server/config.js');
+  process.env.OPENAI_API_KEY = 'test-placeholder';
+  try {
+    const s = providerStatus();
+    assert.equal(s.keys.OPENAI_API_KEY, 'set');
+    for (const k of ['voice', 'understanding', 'tts']) {
+      if (!OPENAI_IMPLEMENTED[k]) assert.notEqual(s.providers[k], 'openai', k);
+    }
+    assert.ok(!JSON.stringify(s).includes('test-placeholder'));
+  } finally {
+    delete process.env.OPENAI_API_KEY;
+  }
+});

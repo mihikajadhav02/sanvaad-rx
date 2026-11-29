@@ -31,7 +31,13 @@ function renderStatusChip() {
   const p = state.health.providers;
   chip.textContent = `Voice: ${PROVIDER_LABEL[p.voice]} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}`;
   chip.className = `status-chip ${p.voice === 'openai' ? 'status-ok' : 'status-local'}`;
-  chip.title = state.health.keys.OPENAI_API_KEY === 'set' ? 'OpenAI key set' : 'OpenAI key not set: using browser speech, rules and browser voices';
+  const keySet = state.health.keys.OPENAI_API_KEY === 'set';
+  if (state.health.openaiPending) chip.textContent += ' · key set (OpenAI not wired yet)';
+  chip.title = keySet
+    ? state.health.openaiPending
+      ? 'OpenAI key set. Providers marked browser/rules are not using OpenAI yet (Phase 5).'
+      : 'OpenAI key set'
+    : 'OpenAI key not set: using browser speech, rules and browser voices';
 
   const browserSpeech = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
   $('#speech-banner').hidden = !(p.voice === 'browser' && !browserSpeech);

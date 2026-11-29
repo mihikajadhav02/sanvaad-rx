@@ -40,16 +40,23 @@ export function getOpenAIKey() {
   return env('OPENAI_API_KEY', '');
 }
 
+// Which OpenAI paths exist in the code. A provider shows as "openai" only when the key is set
+// AND the path is implemented, so the status chip never claims more than is actually running.
+// Phase 5 flips these to true as each provider lands.
+export const OPENAI_IMPLEMENTED = { voice: false, understanding: false, tts: false };
+
 /** Provider status for /api/health and the header chip. No secret values. */
 export function providerStatus() {
   const key = hasOpenAIKey();
+  const use = (k) => key && OPENAI_IMPLEMENTED[k];
   return {
     keys: { OPENAI_API_KEY: key ? 'set' : 'not_set' },
     providers: {
-      voice: key ? 'openai' : 'browser',
-      understanding: key ? 'openai' : 'rules',
-      tts: key ? 'openai' : 'browser',
+      voice: use('voice') ? 'openai' : 'browser',
+      understanding: use('understanding') ? 'openai' : 'rules',
+      tts: use('tts') ? 'openai' : 'browser',
     },
+    openaiPending: key && !Object.values(OPENAI_IMPLEMENTED).every(Boolean),
     models: key ? { ...config.models } : null,
   };
 }
