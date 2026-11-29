@@ -45,6 +45,17 @@ function render() {
   $('#pv-draft').hidden = ex.approved;
   $('#pv-draft').textContent = ui.draft;
   showEmergency(ex.emergency?.text || null);
+  // An amended prescription: always the latest confirmed version, marked "updated".
+  const UPD = { mr: (v) => `अद्ययावत केलेलं औषधपत्र (आवृत्ती ${v})`, hi: (v) => `अपडेट किया गया पर्चा (संस्करण ${v})`, en: (v) => `Updated prescription (version ${v})` };
+  let badge = $('#pv-updated');
+  if (!badge) {
+    badge = document.createElement('div');
+    badge.id = 'pv-updated';
+    badge.className = 'pv-updated';
+    $('#pv-intro').before(badge);
+  }
+  badge.hidden = !ex.version;
+  if (ex.version) badge.textContent = `🔄 ${UPD[ex.lang](ex.version.v)} · ${new Date(ex.version.at).toLocaleString(ex.lang === 'en' ? 'en-IN' : `${ex.lang}-IN`, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`;
   $('#pv-play-label').textContent = state.speaking ? ui.listening : ui.listen;
   $('#pv-intro').textContent = ex.intro;
   $('#pv-docs').innerHTML = ex.pdf

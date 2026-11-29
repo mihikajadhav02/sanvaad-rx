@@ -131,8 +131,10 @@ export function renderPrescription({ session, patient, doctor, date, link = null
   const advice = d.advice.map((a) => a.text || a.original);
   const fu = d.followUp?.date ? fmtDate(d.followUp.date) : null;
 
+  const nv = session.versions?.length || 0; // versions only ever hold confirmed prescriptions
+  const versionNote = nv > 1 ? `<div class="sub" style="text-align:right">Version ${nv} · updated ${esc(fmtDate(session.versions.at(-1).at))}${session.versions.at(-1).reason ? ` · ${esc(session.versions.at(-1).reason)}` : ''}</div>` : '';
   const body = `${letterhead(doctor)}
-    ${patientLine(patient, date)}
+    ${patientLine(patient, date)}${versionNote}
     <div class="allergy">${allergies.length ? `ALLERGIES: ${esc(allergies.join(', ').toUpperCase())}` : 'Allergies: none known'}</div>
     <div class="grid">
       <div><h2>Complaints</h2>${complaints.length ? `<ul>${complaints.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '<div>—</div>'}</div>

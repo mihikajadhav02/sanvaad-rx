@@ -803,8 +803,14 @@ function renderDraftView() {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
     const tb = v.teachback;
     const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next: 🧑 Patient view to explain the medicines.';
-    ab.textContent = `✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Say “print karo”, “PDF download karo”, “WhatsApp bhejo”, or “agla patient”.`;
+    const vers = v.versions || [];
+    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Say “print karo”, “PDF download karo”, “WhatsApp bhejo”, or “agla patient”.`)}
+      <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
+      ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }
+  const amb = $('#amend-banner');
+  amb.hidden = !v.amending;
+  if (v.amending) amb.innerHTML = `✎ Amending to version ${esc(v.amending.version)}: ${esc(v.amending.reason)}. Change it by voice or tap, then say “Theek hai” to confirm v${esc(v.amending.version)}. The patient sees the last confirmed version until then.`;
 }
 
 function renderMicState() {
@@ -1110,6 +1116,26 @@ function wire() {
   $('#btn-ask-consent').addEventListener('click', () => askConsent().catch(showError));
   $$('[data-consent]').forEach((b) => b.addEventListener('click', () => handleConsentAnswer(b.dataset.consent, 'tap')));
 
+  // Amend a confirmed prescription (v2, v3...): reason required.
+  $('#approved-banner').addEventListener('click', async (e) => {
+    if (!e.target.closest('#btn-amend') || !state.visit) return;
+    const f = await askForm({
+      title: 'Amend this prescription',
+      intro: 'A new version is made with your reason. The patient keeps seeing the current version until you confirm the new one.',
+      submit: 'Start amending',
+      fields: [{ name: 'reason', label: 'Reason (saved with the new version)', type: 'textarea', required: true, full: true, maxlength: 200 }],
+      validate: (x) => (x.reason.trim().length < 3 ? ['reason', 'Please give a reason.'] : null),
+    });
+    if (!f) return;
+    try {
+      const r = await api.amend(state.visit.id, f.reason.trim());
+      applyVisit(r.visit);
+      renderAll();
+      say(r.say);
+    } catch (err) {
+      showError(err);
+    }
+  });
   $('#btn-undo').addEventListener('click', async () => {
     if (!state.visit) return;
     try {

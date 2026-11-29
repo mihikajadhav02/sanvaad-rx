@@ -176,7 +176,9 @@ export function createApp({ store = createStore() } = {}) {
     // The clinic's local date (an ISO timestamp's first 10 characters are the UTC date).
     const date = todayISO(session.approvedAt ? new Date(session.approvedAt) : new Date());
     const lang = ['mr', 'hi', 'en'].includes(patient.language) ? patient.language : 'en';
-    return { session, patient, doctor: store.db.doctor, date, lang, link: patientLink(req, session.id) };
+    // While an amendment is in progress, print the last confirmed version.
+    const pub = session.amending && session.versions?.length ? { ...session, draft: session.versions.at(-1).draft, status: 'approved' } : session;
+    return { session: pub, patient, doctor: store.db.doctor, date, lang, link: patientLink(req, session.id) };
   };
   app.get('/print/visit/:visitId/rx.pdf', async (req, res) => {
     const c = printCtx(req, res);

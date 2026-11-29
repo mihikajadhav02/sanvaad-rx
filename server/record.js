@@ -51,8 +51,16 @@ export function applyVisitToRecord(p, session, today) {
   if (Object.keys(vit).length) (p.vitals ||= []).push({ date: today, ...vit, ...(d.vitalsSource ? { source: d.vitalsSource } : {}) });
   if (vit.weightKg && (p.age ?? 99) < 18) p.weightKg = vit.weightKg;
 
+  applyMeds(p, d.medicines, today);
+  applyTestsAndFollowUp(p, d, session, today);
+  p.voiceReplies = []; // they belonged to "since the last visit"
+  p.isNew = false;
+  return p;
+}
+
+function applyMeds(p, medicines, today) {
   p.currentMeds ||= [];
-  for (const m of d.medicines) {
+  for (const m of medicines) {
     const till = m.durationDays != null ? addDays(today, m.durationDays) : null;
     const existing = p.currentMeds.find((c) => c.generic === m.generic);
     if (existing) {
@@ -69,6 +77,9 @@ export function applyVisitToRecord(p, session, today) {
     }
   }
 
+}
+
+function applyTestsAndFollowUp(p, d, session, today) {
   p.pending ||= [];
   for (const t of d.tests) {
     // A newly ordered test replaces an older "due / not done" note for the same test.
@@ -79,7 +90,31 @@ export function applyVisitToRecord(p, session, today) {
     p.pending = p.pending.filter((x) => !(x.type === 'followup' && x.fromVisit));
     p.pending.push({ type: 'followup', text: `Follow-up ${short(d.followUp.date)}`, due: d.followUp.date, fromVisit: session.id });
   }
-  p.voiceReplies = []; // they belonged to "since the last visit"
-  p.isNew = false;
+}
+
+/**
+ * A confirmed prescription was amended (v2, v3...): update this visit in the record in place, never
+ * add a second visit. Courses / tests this visit started that the new version dropped are removed.
+ */
+export function reviseVisitInRecord(p, session, oldDraft, visitDate) {
+  const d = session.draft;
+  const { complaint, treatment } = visitSummary(d);
+  const entry = (p.visits || []).find((v) => v.visitId === session.id);
+  if (entry) {
+    Object.assign(entry, {
+      complaint, treatment, diagnosis: d.diagnosis || null, version: session.versions?.length || 1,
+      prescription: { medicines: d.medicines, tests: d.tests, advice: d.advice, followUp: d.followUp, documents: d.documents },
+    });
+  }
+  const keep = new Set(d.medicines.map((m) => m.generic));
+  const dropped = new Set(oldDraft.medicines.map((m) => m.generic).filter((g) => !keep.has(g)));
+  p.currentMeds = (p.currentMeds || []).filter((c) => !(c.course && c.since === visitDate && dropped.has(c.generic)));
+  applyMeds(p, d.medicines, visitDate);
+  const lc = (x) => String(x).toLowerCase();
+  const goneTests = oldDraft.tests.filter((t) => !d.tests.some((n) => lc(n) === lc(t)));
+  p.pending = (p.pending || []).filter((x) => !(x.type === 'test' && x.ordered === visitDate && goneTests.some((t) => lc(x.text).startsWith(lc(t)))));
+  const newTests = d.tests.filter((t) => !oldDraft.tests.some((o) => lc(o) === lc(t)));
+  applyTestsAndFollowUp(p, { ...d, tests: newTests }, session, visitDate);
+  if (!d.followUp?.date) p.pending = p.pending.filter((x) => !(x.type === 'followup' && x.fromVisit === session.id));
   return p;
 }

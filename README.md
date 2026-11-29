@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 174 tests, no keys needed
+npm test                      # 175 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -118,6 +118,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - durations, food timing, vitals and tests;
   - brand → generic, keeping the brand ("Dolo 650" → PARACETAMOL 650 mg (Dolo 650));
   - about 60 OPD generics, with fuzzy matching that asks "Cefixime ya Cefuroxime?" instead of guessing.
+- **Versions after confirmation:** **✎ Amend prescription** asks for a reason and opens version 2 (then 3…). The doctor changes it by voice or tap and confirms it on the card as usual; until then the patient's page, print, PDF, answers and WhatsApp keep the last confirmed version. The new version is marked **"Updated (version 2)"** on the patient page and printed as *"Version 2 · updated …"*; the health record is updated in place (courses the new version dropped are removed). Every change (time, what changed, voice or typed / manual, amendments with their reason) is in **Settings → Access log**.
 - **"Undo karo"** (or the ↶ Undo button): undoes the last change to the draft, voice or manual, one step at a time, and reads back what was undone (*"Undo: Amoxicillin hataya."*). The undone line is struck through in the transcript; safety re-runs. Not after confirmation.
 - **Voice corrections:** "Nahi, do baar", "Paracetamol hatao", "Amoxicillin hatao, Azithromycin 500 roz ek baar teen din", "650 nahi 500", "Follow-up 5 tarikh", "Phir se bolo", "Ye patient ne kaha tha".
   - Self-corrections inside a sentence ("650… nahi, 500", "Amoxicillin… nahi, Azithromycin") keep only the final value, and the readback says only that.

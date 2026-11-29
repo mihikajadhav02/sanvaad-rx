@@ -29,7 +29,7 @@ import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } 
 import fs from 'node:fs';
 import { todayISO } from './store.js';
 import { patientLink } from './qr.js';
-import { applyVisitToRecord } from './record.js';
+import { applyVisitToRecord, reviseVisitInRecord } from './record.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
@@ -44,6 +44,14 @@ export function visitsRouter(store) {
   initUsage(store);
   const db = () => store.db;
   const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
+  // While a confirmed prescription is being amended, patients (page, print, PDF, answers, WhatsApp)
+  // keep seeing the last confirmed version; the doctor edits the draft.
+  const published = (s) => (s.amending && s.versions?.length ? s.versions.at(-1).draft : s.draft);
+  const isPublished = (s) => s.status === 'approved' || Boolean(s.amending);
+  /** "Added Amoxicillin; Paracetamol frequency 1-0-1" for the access log and version notes. */
+  function changeSummary(changes) {
+    return (changes || []).map((c) => [c.kind, c.generic || c.text || c.field || '', c.field && c.value != null ? `= ${c.value}` : ''].filter(Boolean).join(' ')).join('; ').slice(0, 200);
+  }
 
   function view(s) {
     const p = db().patients[s.patientId];
@@ -51,7 +59,8 @@ export function visitsRouter(store) {
     const flags = s.status === 'approved' && s.flagsAtApproval ? s.flagsAtApproval : checkSafety(s.draft, p);
     const lang = p.language || 'en';
     return {
-      id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null, confirmedAt: s.confirmedAt || null,
+      // While amending, the draft on screen is not the confirmed one (print / PDF still serve the last version).
+      id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null, confirmedAt: s.amending ? null : s.confirmedAt || null,
       patientLanguage: p.language || 'en', languageSource: s.langLocked ? 'set by voice' : s.langDetected ? 'detected' : 'record',
       consent: s.consent, doctorOnly: s.consent?.answer === 'no',
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
@@ -59,6 +68,8 @@ export function visitsRouter(store) {
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
       canUndo: s.status !== 'approved' && s.history.length > 0,
+      versions: (s.versions || []).map(({ v, at, reason, changes }) => ({ v, at, reason, changes })),
+      amending: s.amending || null,
     };
   }
 
@@ -307,6 +318,7 @@ export function visitsRouter(store) {
     line.effects = changes.length > 0;
     s.transcript.push(line);
     store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
+    if (changes.length && speaker === 'doctor') store.logAccess(`draft changed (${spoken ? 'voice' : source})${s.amending ? ' · amendment' : ''}`, p.id, changeSummary(changes));
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
   });
@@ -503,7 +515,7 @@ export function visitsRouter(store) {
       overridden: flags.filter((f) => f.overridden).map((f) => ({ message: f.message, reason: f.overrideReason })),
       blocking: blocking.map((f) => ({ severity: f.severity, message: f.message })),
       canConfirm: blocking.length === 0 && n + d.tests.length + d.documents.length > 0,
-      alreadyApproved: s.status === 'approved', confirmedAt: s.confirmedAt || null,
+      alreadyApproved: s.status === 'approved', confirmedAt: s.amending ? null : s.confirmedAt || null,
       summary,
     };
   }
@@ -514,7 +526,8 @@ export function visitsRouter(store) {
     for (const c of cmds) {
       if (c.name === 'day_summary') extra.daySummary = daySummaryPayload();
       if (!['approve', 'print', 'send', 'download_pdf'].includes(c.name)) continue;
-      if (!s.confirmedAt) {
+      if (!s.confirmedAt || s.amending) {
+        // (While amending, the new version is confirmed on the card before anything goes out.)
         extra.confirm = confirmCard(s);
         if (c.name !== 'approve') extra.pendingAction = c.name;
       } else if (c.name !== 'approve') extra.action = c.name;
@@ -610,6 +623,25 @@ export function visitsRouter(store) {
       const blocking = flags.filter((f) => f.blocking);
       return { ok: false, say: 'Pehle warning theek kijiye.', blocking };
     }
+    if (s.amending) {
+      // A new version (v2, v3...) of a confirmed prescription, with its reason; the record is updated in place.
+      const old = s.versions.at(-1).draft;
+      const v = s.versions.length + 1;
+      const changes = versionChanges(old, s.draft);
+      s.versions.push({ v, at: new Date().toISOString(), reason: s.amending.reason, draft: structuredClone(s.draft), changes });
+      s.status = 'approved';
+      s.flagsAtApproval = flags;
+      s.updatedAt = s.versions.at(-1).at;
+      rememberFlags(s, flags);
+      const visit = db().visits.find((x) => x.id === s.id);
+      if (visit) Object.assign(visit, { draft: s.draft, flags, version: v, updatedAt: s.updatedAt });
+      reviseVisitInRecord(p, s, old, visit?.date || todayISO());
+      store.logAccess(`approve amendment v${v}`, s.patientId, `${s.amending.reason} · ${changes}`);
+      store.logAccess('update health card', s.patientId);
+      delete s.amending;
+      s.history = [];
+      return { ok: true, say: `Version ${v} confirm ho gaya.`, version: v, durationMs: new Date(s.approvedAt) - new Date(s.startedAt), card: buildHealthCard(p) };
+    }
     if (s.status !== 'approved') {
       s.flagsAtApproval = flags;
       s.status = 'approved';
@@ -631,6 +663,22 @@ export function visitsRouter(store) {
     return { ok: true, say: 'Prescription approve ho gaya.', durationMs: new Date(s.approvedAt) - new Date(s.startedAt), card: buildHealthCard(p) };
   }
 
+  // Amend a confirmed prescription: needs a reason; the patient keeps the last version until the new one is confirmed.
+  r.post('/visits/:id/amend', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (s.status !== 'approved') return res.status(409).json({ error: s.amending ? 'Already being amended.' : 'Only a confirmed prescription can be amended; edit the draft instead.' });
+    const reason = String(req.body?.reason || '').trim().slice(0, 200);
+    if (reason.length < 3) return res.status(400).json({ error: 'A reason is required (it is saved with the new version).' });
+    s.versions ||= [{ v: 1, at: s.approvedAt, reason: null, draft: structuredClone(s.draft), changes: null }];
+    s.amending = { reason, startedAt: new Date().toISOString(), version: s.versions.length + 1 };
+    s.status = 'amending';
+    s.history = []; // undo stays within the amendment
+    store.logAccess(`amend prescription (v${s.amending.version})`, s.patientId, reason);
+    store.save();
+    res.json({ visit: view(s), say: `Version ${s.amending.version}: badlaav boliye, phir "theek hai".` });
+  });
+
   r.post('/visits/:id/approve', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
@@ -644,8 +692,9 @@ export function visitsRouter(store) {
   function explanationFor(s, lang) {
     const p = db().patients[s.patientId];
     const L = LANGS.includes(lang) ? lang : p.language || 'en';
-    const ex = buildExplanation(s.draft, p, L);
-    const target = teachBackTarget(s.draft);
+    const pub = published(s);
+    const ex = buildExplanation(pub, p, L);
+    const target = teachBackTarget(pub);
     const expected = target ? dosesPerDay(target.frequency) : null;
     return {
       ...ex,
@@ -653,11 +702,12 @@ export function visitsRouter(store) {
       emergency: s.emergency?.length ? { text: EMERGENCY_TEXT[L], signs: s.emergency.map((e) => e.en) } : null,
       clinic: db().doctor.clinic.name,
       doctor: db().doctor.name,
-      approved: s.status === 'approved',
+      approved: isPublished(s),
+      version: s.versions?.length > 1 ? { v: s.versions.length, at: s.versions.at(-1).at } : null,
       speechLang: SPEECH_LANG[L],
       aiVoiceNote: PHRASES.aiVoice[L],
-      followUp: s.draft.followUp?.date || null,
-      tests: s.draft.tests,
+      followUp: pub.followUp?.date || null,
+      tests: pub.tests,
       teachback: target
         ? { medId: target.id, question: teachBackQuestion(target, L), expected, sampleAnswer: TEACHBACK_RESULT.answer[L](expected), line: explainMedicine(target, L) }
         : null,
@@ -675,7 +725,7 @@ export function visitsRouter(store) {
     store.logAccess('patient explanation', s.patientId, ex.lang);
     store.save();
     // Warm the voice cache so "Play" starts at once.
-    if (ex.tts === 'openai' && s.draft.medicines.length) synthesize(ex.fullText, ex.lang).catch(() => {});
+    if (ex.tts === 'openai' && published(s).medicines.length) synthesize(ex.fullText, ex.lang).catch(() => {});
     res.json(ex);
   });
 
@@ -684,7 +734,7 @@ export function visitsRouter(store) {
     if (!s) return;
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.body?.lang) ? req.body.lang : p.language || 'en';
-    const target = teachBackTarget(s.draft);
+    const target = teachBackTarget(published(s));
     if (!target) return res.status(409).json({ error: 'No medicine to ask about.' });
     const text = String(req.body?.text || '').slice(0, 500);
     const heard = req.body?.count != null ? Number(req.body.count) : parseTimesPerDay(text);
@@ -732,7 +782,7 @@ export function visitsRouter(store) {
       ? { answered: false, intent: 'danger-sign', lang: L, answer: EMERGENCY_TEXT[L] || EMERGENCY_TEXT.en, medIds: [] }
       : isOrderRequest(text)
       ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
-      : s.status === 'approved' ? answerQuestion(s.draft, text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
+      : isPublished(s) ? answerQuestion(published(s), text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
     if (!out.answered) {
       // During the visit the draft may already hold the answer: offered to the doctor as a suggestion.
@@ -784,6 +834,24 @@ export function visitsRouter(store) {
 
   // ---- "Undo karo": the last change to the draft, voice or manual ----
   const RE_UNDO = /^\s*(?:undo|undo karo|undo kar|undo kara|undo kijiye|undo please|अनडू|अनडू करो|अनडू करा|pehle jaisa karo|pehle jaisa kar do|पहले जैसा करो|aadhi sarkha kara|पूर्ववत करा|पूर्ववत करो)[\s.!।]*$/iu;
+  /** What a new version changed, e.g. "added Cetirizine; Paracetamol: frequency 1-1-1 -> 1-0-1". */
+  function versionChanges(prev, cur) {
+    const parts = [];
+    const pv = new Map(prev.medicines.map((m) => [m.id, m]));
+    const cv = new Map(cur.medicines.map((m) => [m.id, m]));
+    for (const [id, m] of cv) if (!pv.has(id)) parts.push(`added ${printName(m)}`);
+    for (const [id, m] of pv) if (!cv.has(id)) parts.push(`removed ${printName(m)}`);
+    const F = { strength: 'strength', frequency: 'frequency', durationDays: 'days', food: 'food', dose: 'dose', brand: 'brand' };
+    for (const [id, m] of cv) {
+      const o = pv.get(id);
+      if (!o) continue;
+      const diffs = Object.entries(F).filter(([k]) => JSON.stringify(o[k] ?? null) !== JSON.stringify(m[k] ?? null)).map(([k, w]) => `${w} ${o[k] ?? '–'} -> ${m[k] ?? '–'}`);
+      if (diffs.length) parts.push(`${m.generic}: ${diffs.join(', ')}`);
+    }
+    for (const k of ['tests', 'advice', 'followUp', 'diagnosis', 'vitals', 'documents']) if (JSON.stringify(prev[k] ?? null) !== JSON.stringify(cur[k] ?? null)) parts.push(`${k === 'followUp' ? 'follow-up' : k} changed`);
+    return parts.join('; ') || 'no change';
+  }
+
   function undoText(cur, prev) {
     const parts = [];
     const byId = (d) => new Map(d.medicines.map((m) => [m.id, m]));
@@ -887,7 +955,7 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     const refills = refillStatus(p, todayISO()).map((x) => ({ ...x, say: REFILL_TEXT[lang](x) }));
-    const schedule = reminderSchedule(activeMeds(s.draft, p, todayISO()), lang);
+    const schedule = reminderSchedule(activeMeds(published(s), p, todayISO()), lang);
     res.json({ lang, refills, schedule, reminder: reminderText(schedule, p.name, lang) });
   });
 
@@ -939,13 +1007,13 @@ export function visitsRouter(store) {
     if (!s) return;
     const p = db().patients[s.patientId];
     const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
-    if (s.status !== 'approved') return res.status(409).json({ error: 'The prescription must be approved first.' });
+    if (!isPublished(s)) return res.status(409).json({ error: 'The prescription must be approved first.' });
     const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
     let idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
     if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
     const ph = pharmacies[idx];
     // Only the medicine list goes to the pharmacy the patient chose (demo: nothing is sent anywhere).
-    const order = { id: `ord-${Date.now().toString(36)}`, visitId: s.id, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items: orderLines(s.draft), at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
+    const order = { id: `ord-${Date.now().toString(36)}`, visitId: s.id, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items: orderLines(published(s)), at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
     (db().orders ||= []).push(order);
     store.logAccess('pharmacy order (demo)', p.id, ph.name);
     store.save();
@@ -971,12 +1039,12 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = patientLink(req, s.id); // same link as the QR code
-    const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)) });
+    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)) });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
-    if (providerStatus().providers.tts === 'openai' && s.draft.medicines.length) {
+    if (providerStatus().providers.tts === 'openai' && published(s).medicines.length) {
       try {
-        const out = await synthesize(buildExplanation(s.draft, p, lang).fullText, lang);
+        const out = await synthesize(buildExplanation(published(s), p, lang).fullText, lang);
         voiceNote = { url: `/api/tts/${out.hash}.mp3`, filename: `${p.name.split(' ')[0]}-medicines-${lang}.mp3` };
       } catch (e) {
         voiceNote = { error: e.message };
