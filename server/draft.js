@@ -134,7 +134,12 @@ export function applyActions(draftIn, actions, ctx = {}) {
         changes.push({ kind: 'diagnosis', text: a.text });
         break;
       case 'add_med': {
-        const existing = ctx.mode === 'edit' ? draft.medicines.find((m) => m.generic === a.med.generic) : null;
+        // Edit mode: naming a medicine already in the draft updates it, unless a *different brand*
+        // of the same salt is named (Dolo, then Crocin): that is added so the duplicate check fires.
+        const brandBase = (b) => String(b || '').toLowerCase().replace(/[\s\d.k]+$/i, '').trim();
+        const existing = ctx.mode === 'edit'
+          ? draft.medicines.find((m) => m.generic === a.med.generic && (!a.med.brand || !m.brand || brandBase(m.brand) === brandBase(a.med.brand)))
+          : null;
         if (existing) {
           const fields = mergeMed(existing, a.med);
           draft.focusMedId = existing.id;
@@ -155,10 +160,31 @@ export function applyActions(draftIn, actions, ctx = {}) {
         }
         break;
       }
-      case 'remove_med': {
-        const med = findMed(draft, a.generic);
+      case 'set_value': {
+        // "nahi, 500" right after a medicine: new strength (or ml dose for a syrup) of the focused medicine.
+        const med = focusMed(draft);
         if (!med) {
-          changes.push({ kind: 'not_found', generic: a.generic });
+          changes.push({ kind: 'no_target', change: a });
+          break;
+        }
+        if (a.unit === 'ml' || (med.perMl && a.unit !== 'mg')) {
+          Object.assign(med, { doseValue: a.value, doseUnit: 'ml', dose: `${a.value} ml` });
+        } else {
+          const from = med.strengthValue;
+          med.strengthValue = a.value;
+          med.strengthUnit = a.unit || med.strengthUnit || getDrug(med.generic)?.unit || 'mg';
+          med.strength = med.perMl ? `${a.value} mg/${med.perMl} ml` : `${a.value} ${med.strengthUnit}`;
+          if (med.brand && from != null && med.brand.includes(String(from))) med.brand = med.brand.replace(String(from), String(a.value));
+        }
+        draft.focusMedId = med.id;
+        changes.push({ kind: 'updated', medId: med.id, generic: med.generic, fields: ['strength'] });
+        break;
+      }
+      case 'remove_med': {
+        const med = a.target === 'focus' ? focusMed(draft) : findMed(draft, a.generic);
+        if (!med) {
+          // "Amoxicillin... nahi, Azithromycin" while dictating: nothing to remove, nothing to report.
+          if (!a.soft) changes.push({ kind: 'not_found', generic: a.generic });
           break;
         }
         removedAt = draft.medicines.indexOf(med);

@@ -1,88 +1,353 @@
-// Doctor workspace (Phase 1): header, queue, health card, settings, timer.
+// Doctor workspace: queue, health card, voice loop (consent, dictation, readback, voice edits,
+// approval), timer and latency measurement.
 import { api } from './api.js';
 import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL } from './util.js';
 import { renderHealthCard } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
+import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
+import { speak, stopSpeaking, ttsAvailable } from './tts.js';
+
+const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
+const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
+const GAP_MS = 1300; // listening gap after each readback item, for "nahi, do baar"
+const STATUS_LABEL = { waiting: 'Waiting', in_consultation: 'In consultation', done: 'Done' };
+const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
   health: null,
   doctor: null,
   queue: [],
-  current: null, // { patient, card }
+  patient: null,
+  card: null,
+  visit: null,
   speaker: 'doctor',
-  transcript: [],
-  draft: null,
-  flags: [],
-  missing: {},
-  timer: { start: null, stop: null, handle: null },
+  engine: 'none', // openai | browser | none (typing)
+  engineNote: '',
+  sttFailures: 0,
+  wantListening: false,
+  speaking: false,
+  seq: null, // running readback sequence { interrupted }
+  focusMedId: null,
+  consentListening: false,
+  consentTimer: null,
+  press: null,
+  chain: Promise.resolve(),
+  timerHandle: null,
+  doctorLang: localStorage.getItem('sanvaad.doctorLang') || 'en-IN',
 };
 
-const STATUS_LABEL = { waiting: 'Waiting', in_consultation: 'In consultation', done: 'Done' };
-const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
+// ---------------------------------------------------------------- engines
+const handlers = {
+  onLevel: (v) => ($('#mic-level-bar').style.width = `${Math.round(v * 100)}%`),
+  onSpeechStart: () => {
+    if (state.seq && !state.speaking) state.seq.interrupted = true; // doctor spoke during a readback gap
+  },
+  onState: () => renderMicState(),
+  onError: (e) => toast(e.message, true),
+};
+const clip = new ClipEngine({ ...handlers, onSegment: (seg) => onClip(seg) });
+const browser = new BrowserEngine({
+  ...handlers,
+  onText: (r) => onBrowserText(r),
+  onInterim: (t) => ($('#interim').textContent = t),
+});
+const eng = () => (state.engine === 'openai' ? clip : state.engine === 'browser' ? browser : null);
 
-// ---------- header ----------
-function renderStatusChip() {
-  const chip = $('#status-chip');
-  if (!state.health) {
-    chip.textContent = 'Server unreachable';
-    chip.className = 'status-chip status-bad';
+function chooseEngine() {
+  if (state.health?.providers.voice === 'openai' && clipRecordingSupported()) state.engine = 'openai';
+  else if (browserSpeechSupported()) state.engine = 'browser';
+  else state.engine = 'none';
+}
+
+const recLang = (speaker = state.speaker) => (speaker === 'patient' ? SPEECH_LANG[state.patient?.language] || 'hi-IN' : state.doctorLang);
+
+async function startListening() {
+  const e = eng();
+  if (!e) return toast('Voice needs Chrome/Edge or an OpenAI key here. You can type instead.', true);
+  state.wantListening = true;
+  try {
+    await e.startContinuous(recLang());
+  } catch (err) {
+    state.wantListening = false;
+    micError(err);
+  }
+  renderMicState();
+}
+function stopListening() {
+  state.wantListening = false;
+  eng()?.stop();
+  $('#interim').textContent = '';
+  renderMicState();
+}
+function pauseListening() {
+  const e = eng();
+  if (e?.active) e.pause();
+}
+function resumeListening() {
+  const e = eng();
+  if (!e) return;
+  if (e.active) e.resume();
+  else if (state.wantListening && !state.consentListening) e.startContinuous(recLang()).catch(micError);
+}
+function micError(err) {
+  toast(err?.name === 'NotAllowedError' ? 'Microphone permission denied. Allow the mic in the address bar, or type below.' : err?.message || String(err), true);
+}
+
+/** OpenAI transcription failed: fall back to browser speech (or typing) and say so in the chip. */
+function sttFailed(err) {
+  state.sttFailures++;
+  const fatal = [401, 403, 503].includes(err.status) || !err.status;
+  if (!fatal && state.sttFailures < 2) {
+    toast(`Transcription failed: ${err.message}. Please repeat.`, true);
     return;
   }
-  const p = state.health.providers;
-  chip.textContent = `Voice: ${PROVIDER_LABEL[p.voice]} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}`;
-  chip.className = `status-chip ${p.voice === 'openai' ? 'status-ok' : 'status-local'}`;
-  const keySet = state.health.keys.OPENAI_API_KEY === 'set';
-  if (state.health.openaiPending) chip.textContent += ' · key set (OpenAI not wired yet)';
-  chip.title = keySet
-    ? state.health.openaiPending
-      ? 'OpenAI key set. Providers marked browser/rules are not using OpenAI yet (Phase 5).'
-      : 'OpenAI key set'
-    : 'OpenAI key not set: using browser speech, rules and browser voices';
-
-  const browserSpeech = 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window;
-  $('#speech-banner').hidden = !(p.voice === 'browser' && !browserSpeech);
+  const was = state.wantListening;
+  clip.stop();
+  state.engine = browserSpeechSupported() ? 'browser' : 'none';
+  state.engineNote = 'OpenAI failed';
+  toast(`OpenAI speech failed (${err.message}). ${state.engine === 'browser' ? 'Switched to browser speech.' : 'Type below, or use Chrome/Edge for browser speech.'}`, true);
+  renderStatusChip();
+  if (was && state.engine === 'browser') startListening();
+  else renderMicState();
 }
 
-function renderHeader() {
-  const d = state.doctor;
-  if (!d) return;
-  $('#clinic-line').textContent = `${d.name}, ${d.qualifications} · Reg. ${d.registrationNo} · ${d.clinic.name}`;
+// ---------------------------------------------------------------- captured speech
+function onClip(seg) {
+  const speaker = state.consentListening ? 'patient' : state.speaker;
+  const lang = speaker === 'patient' ? state.patient?.language || 'hi' : 'hi';
+  const timing = { engine: 'openai', speechEndAt: seg.speechEndAt, cutAt: seg.cutAt };
+  const up0 = performance.now();
+  setInterim('Transcribing…');
+  // Upload starts at once (even if an earlier clip is still being handled); results are applied in order.
+  const stt = api.stt(seg.blob, { speaker, lang }).then((out) => {
+    timing.sttMs = performance.now() - up0;
+    return out;
+  });
+  stt.catch(() => {}); // handled in the chain
+  state.chain = state.chain.then(async () => {
+    let out;
+    try {
+      out = await stt;
+    } catch (err) {
+      setInterim('');
+      return sttFailed(err);
+    }
+    state.sttFailures = 0;
+    timing.sttServerMs = out.ms;
+    timing.queueMs = Math.max(0, performance.now() - up0 - timing.sttMs);
+    setInterim('');
+    if (!out.text) return;
+    if (state.consentListening) return handleConsentAnswer(out.text, 'voice');
+    await handleText(out.text, speaker, timing, 'voice');
+  });
 }
 
-// ---------- timer ----------
-function fmtElapsed(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-function startTimer() {
-  stopTimerTick();
-  state.timer = { start: Date.now(), stop: null, handle: null };
-  const tick = () => ($('#timer-value').textContent = fmtElapsed((state.timer.stop || Date.now()) - state.timer.start));
-  tick();
-  state.timer.handle = setInterval(tick, 500);
-  $('#timer').classList.add('running');
-}
-function stopTimerTick() {
-  if (state.timer.handle) clearInterval(state.timer.handle);
+function onBrowserText({ text, speechEndAt, finalAt }) {
+  setInterim('');
+  const timing = { engine: 'browser', speechEndAt, cutAt: finalAt };
+  state.chain = state.chain.then(() => (state.consentListening ? handleConsentAnswer(text, 'voice') : handleText(text, state.speaker, timing, 'voice')));
 }
 
-// ---------- queue ----------
-function renderQueue() {
-  const ol = $('#queue');
-  ol.innerHTML = state.queue
-    .map(
-      (q) => `<li>
-        <button type="button" class="queue-item ${state.current?.patient.id === q.id ? 'active' : ''}" data-id="${esc(q.id)}">
-          <span class="token">${esc(q.token)}</span>
-          <span class="q-main">
-            <span class="q-name">${esc(q.name)}</span>
-            <span class="q-sub">${esc(q.age ?? '')} ${esc(q.sex ?? '')} · <span class="lang">${esc(LANG_LABEL[q.language] || q.language)}</span></span>
-          </span>
-          <span class="chip chip-${esc(q.status)}">${esc(STATUS_LABEL[q.status] || q.status)}</span>
-        </button>
-      </li>`,
-    )
-    .join('');
+function setInterim(t) {
+  $('#interim').textContent = t;
+}
+
+// ---------------------------------------------------------------- utterances
+async function handleText(text, speaker, timing, source) {
+  if (!state.visit) return toast('Open a patient first.', true);
+  if (speaker === 'patient' && state.visit.consent?.answer !== 'yes') {
+    return toast(state.visit.doctorOnly ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.', true);
+  }
+  const mode = state.visit.draft.medicines.length ? 'edit' : 'dictation';
+  const p0 = performance.now();
+  let r;
+  try {
+    r = await api.utterance(state.visit.id, {
+      speaker, text, mode, source: source === 'voice' ? state.engine : source, focusMedId: state.focusMedId,
+    });
+  } catch (err) {
+    if (err.status === 409) {
+      toast(err.message);
+      return say('Prescription approve ho chuka hai. Agla patient boliye.');
+    }
+    return showError(err);
+  }
+  if (timing) timing.parseMs = performance.now() - p0;
+  applyVisit(r.visit);
+  const touched = [...r.changes].reverse().find((c) => c.medId && (c.kind === 'added' || c.kind === 'updated'));
+  if (touched) state.focusMedId = touched.medId;
+  renderTranscript();
+  renderDraftView();
+  const line = $('#last-change');
+  line.textContent = describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.';
+  line.hidden = false;
+
+  // What to say back, in order: readback of this line, then command results.
+  const sayParts = [];
+  if (r.readback) sayParts.push(r.readback.text);
+  let after = null;
+  for (const c of r.commands) {
+    if (c.name === 'approve' && r.approval) sayParts.push(r.approval.ok ? r.approval.say : `${r.approval.say} ${r.approval.blocking.map((f) => f.spoken || f.message).join(' ')}`);
+    if (c.name === 'patient_summary' && r.summary) sayParts.push(r.summary.text);
+    if (c.name === 'move_to_patient' && r.moved) sayParts.push(r.moved.say);
+    if (c.name === 'next_patient') after = () => openNext();
+    if (c.name === 'new_patient') after = () => createPatient(c.patient);
+    if (c.name === 'print' || c.name === 'day_summary' || c.name === 'export_record') toast(`“${c.name.replace(/_/g, ' ')}” arrives in Phase 4.`);
+  }
+  if (r.approval?.ok || r.moved) renderAll();
+
+  // Speech is not awaited (so the next clip is processed while this one is read back),
+  // except before switching patient, which would cut the speech off.
+  if (r.sequence) {
+    const run = (sayParts.length ? say(sayParts.join(' '), { timing }) : Promise.resolve()).then(() => runSequence(r.sequence, sayParts.length ? null : timing));
+    if (after) await run;
+  } else if (sayParts.length) {
+    const spoken = say(sayParts.join(' '), { timing });
+    if (after) await spoken;
+  } else if (timing) {
+    recordLatency(timing, performance.now(), speaker === 'patient' ? 'complaint' : 'draft');
+  }
+  if (after) await after();
+}
+
+// ---------------------------------------------------------------- speaking + latency
+let sayToken = 0;
+async function say(text, { lang = READBACK_LANG, timing = null } = {}) {
+  if (!text) return;
+  const mine = ++sayToken; // a newer readback replaces an older one
+  pauseListening();
+  state.speaking = true;
+  renderMicState();
+  const calledAt = performance.now();
+  await speak(text, { lang, onStart: (t) => timing && recordLatency(timing, t, 'readback', t - calledAt) });
+  if (mine !== sayToken) return;
+  state.speaking = false;
+  await sleep(180); // let the room go quiet before listening again
+  if (mine !== sayToken) return;
+  resumeListening();
+  renderMicState();
+}
+
+function recordLatency(timing, readyAt, kind, ttsStartMs = null) {
+  if (!timing?.speechEndAt) return;
+  const total = readyAt - timing.speechEndAt;
+  const parts = {
+    endpointMs: timing.cutAt != null ? timing.cutAt - timing.speechEndAt : null,
+    sttMs: timing.sttMs ?? null,
+    queueMs: timing.queueMs ?? null,
+    parseMs: timing.parseMs ?? null,
+    ttsStartMs,
+  };
+  const el = $('#latency');
+  el.hidden = false;
+  el.textContent = `${kind === 'readback' ? 'heard' : 'noted'} in ${(total / 1000).toFixed(1)} s`;
+  el.classList.toggle('slow', total > 2000);
+  const f = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(2)} s`);
+  el.title = `${timing.engine === 'openai' ? 'OpenAI' : 'Browser'} speech · pause detection ${f(parts.endpointMs)} · ${timing.engine === 'openai' ? 'upload + transcription' : 'recognition'} ${f(parts.sttMs)} · ${parts.queueMs > 50 ? `waited for previous line ${f(parts.queueMs)} · ` : ''}understanding ${f(parts.parseMs)} · voice start ${f(parts.ttsStartMs)}`;
+  console.info(`[latency] ${Math.round(total)} ms ${kind}`, Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v == null ? null : Math.round(v)])));
+  api.latency({ totalMs: total, ...parts, engine: timing.engine, kind }).catch(() => {});
+}
+
+/** Full readback: one medicine at a time, with a short listening gap after each for corrections. */
+async function runSequence(seq, timing) {
+  if (state.seq) state.seq.interrupted = true;
+  const token = { interrupted: false };
+  state.seq = token;
+  for (const [i, item] of seq.items.entries()) {
+    if (token.interrupted) break;
+    if (item.medId) {
+      state.focusMedId = item.medId;
+      renderDraftView();
+    }
+    const last = i === seq.items.length - 1;
+    await say(item.text + (last && !seq.red.length && seq.closing ? ` ${seq.closing}` : ''), { timing: i === 0 ? timing : null });
+    if (token.interrupted) break;
+    if (eng()?.active && !last) await waitGap(GAP_MS, token);
+  }
+  if (!token.interrupted && seq.red.length) await say(`${seq.red.join(' ')} ${seq.closing || ''}`);
+  if (state.seq === token) state.seq = null;
+}
+async function waitGap(ms, token) {
+  const end = performance.now() + ms;
+  while (performance.now() < end && !token.interrupted) await sleep(50);
+}
+
+// ---------------------------------------------------------------- consent
+async function askConsent() {
+  const v = state.visit;
+  if (!v || v.consent) return;
+  $('#consent-status').textContent = 'Asking…';
+  await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
+  const e = eng();
+  if (!e) {
+    $('#consent-status').textContent = 'Tap Yes or No.';
+    return;
+  }
+  state.consentListening = true;
+  renderMicState();
+  $('#consent-status').textContent = 'Listening for the answer (हो / हां / yes · नाही / नहीं / no)…';
+  try {
+    await e.listenOnce(SPEECH_LANG[state.patient.language] || 'hi-IN');
+  } catch (err) {
+    state.consentListening = false;
+    micError(err);
+    return;
+  }
+  clearTimeout(state.consentTimer);
+  state.consentTimer = setTimeout(() => {
+    if (!state.consentListening) return;
+    state.consentListening = false;
+    e.stop();
+    $('#consent-status').textContent = 'Did not hear an answer. Tap Yes or No, or ask again.';
+    if (state.wantListening) startListening();
+  }, 9000);
+}
+
+async function handleConsentAnswer(text, source) {
+  state.consentListening = false;
+  clearTimeout(state.consentTimer);
+  try {
+    const r = await api.consent(state.visit.id, source === 'tap' ? { answer: text, source } : { text, source });
+    applyVisit(r.visit);
+    renderAll();
+    await say(r.say.text, { lang: r.say.speechLang });
+  } catch (err) {
+    if (err.status === 422) $('#consent-status').textContent = `Heard “${text}”. Tap Yes or No.`;
+    else showError(err);
+  }
+  if (state.wantListening && !eng()?.active) startListening();
+  renderMicState();
+}
+
+// ---------------------------------------------------------------- patients / queue
+async function openPatient(id) {
+  if (state.seq) state.seq.interrupted = true;
+  stopSpeaking();
+  const r = await api.openVisit(id);
+  state.patient = r.patient;
+  state.card = r.card;
+  state.visit = r.visit;
+  state.focusMedId = null;
+  if (state.speaker === 'patient') setSpeaker('doctor');
+  $('#last-change').hidden = true;
+  $('#latency').hidden = true;
+  await refreshState();
+  renderAll();
+  if (!state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
+}
+
+async function openNext() {
+  const n = state.queue.find((q) => q.status === 'waiting');
+  if (n) return openPatient(n.id);
+  toast('Queue finished. “Aaj ka summary” arrives in Phase 4.');
+  return say('Queue khatam.');
+}
+
+async function createPatient(p) {
+  if (!p?.name) return toast('Name not heard. Say: “Naya patient, <name>, <age> saal”.', true);
+  const r = await api.newPatient(p);
+  await openPatient(r.patient.id);
 }
 
 async function refreshState() {
@@ -95,103 +360,218 @@ async function refreshState() {
   renderQueue();
 }
 
-// ---------- consultation ----------
-async function openPatient(id) {
-  await api.openPatient(id);
-  const { patient, card, draft } = await api.patient(id);
-  state.current = { patient, card };
-  state.transcript = [];
-  state.draft = draft;
-  state.flags = [];
-  state.missing = {};
-  $('#last-change').hidden = true;
-  $('#edit-mode').checked = false;
-  await refreshState();
+function applyVisit(v) {
+  state.visit = v;
+  if (state.focusMedId && !v.draft.medicines.some((m) => m.id === state.focusMedId)) state.focusMedId = null;
+  if (v.status === 'approved') refreshState().catch(() => {});
+}
 
-  const token = state.queue.find((q) => q.id === id)?.token;
-  $('#consult-empty').hidden = true;
-  $('#consult').hidden = false;
-  $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[patient.language] || patient.language}`;
-  $('#consult-name').textContent = patient.name;
+// ---------------------------------------------------------------- rendering
+function renderStatusChip() {
+  const chip = $('#status-chip');
+  if (!state.health) {
+    chip.textContent = 'Server unreachable';
+    chip.className = 'status-chip status-bad';
+    return;
+  }
+  const p = state.health.providers;
+  const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : 'typing only';
+  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${PROVIDER_LABEL[p.tts]}`;
+  chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
+  const keySet = state.health.keys.OPENAI_API_KEY === 'set';
+  chip.title = [
+    `Speech-to-text live: ${voice}${state.health.models && state.engine === 'openai' ? ` (${state.health.models.stt})` : ''}.`,
+    keySet ? 'OpenAI key set.' : 'OpenAI key not set.',
+    state.health.openaiPending ? 'Understanding and TTS use rules / browser voices until Phase 5.' : '',
+  ].join(' ');
+  $('#speech-banner').hidden = state.engine !== 'none';
+}
 
-  renderDraftView();
-  renderTranscript();
+function renderHeader() {
+  const d = state.doctor;
+  if (d) $('#clinic-line').textContent = `${d.name}, ${d.qualifications} · Reg. ${d.registrationNo} · ${d.clinic.name}`;
+}
 
+function renderQueue() {
+  $('#queue').innerHTML = state.queue
+    .map(
+      (q) => `<li>
+        <button type="button" class="queue-item ${state.patient?.id === q.id ? 'active' : ''}" data-id="${esc(q.id)}">
+          <span class="token">${esc(q.token)}</span>
+          <span class="q-main">
+            <span class="q-name">${esc(q.name)}</span>
+            <span class="q-sub">${esc(q.age ?? '')} ${esc(q.sex ?? '')} · <span class="lang">${esc(LANG_LABEL[q.language] || q.language)}</span></span>
+          </span>
+          <span class="chip chip-${esc(q.status)}">${esc(STATUS_LABEL[q.status] || q.status)}</span>
+        </button>
+      </li>`,
+    )
+    .join('');
+}
+
+function renderAll() {
+  const p = state.patient;
+  $('#consult-empty').hidden = Boolean(p);
+  $('#consult').hidden = !p;
+  if (!p) return;
+  const token = state.queue.find((q) => q.id === p.id)?.token;
+  $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[p.language] || p.language}`;
+  $('#consult-name').textContent = p.name;
   $('#card-empty').hidden = true;
-  const cardEl = $('#card');
-  cardEl.hidden = false;
-  cardEl.innerHTML = renderHealthCard(card);
+  $('#card').hidden = false;
+  $('#card').innerHTML = renderHealthCard(state.card);
   $('#btn-export').disabled = false;
-  startTimer();
+  renderConsent();
+  renderTranscript();
+  renderDraftView();
+  renderTimer();
+  renderMicState();
+}
+
+function renderConsent() {
+  const v = state.visit;
+  const panel = $('#consent-panel');
+  const banner = $('#consent-banner');
+  const patientBtn = $('[data-speaker="patient"]');
+  if (!v.consent) {
+    panel.hidden = false;
+    banner.hidden = true;
+    $('#consent-text').textContent = v.consentPrompt.text;
+    $('#consent-text').lang = v.consentPrompt.lang;
+    const g = v.consentPrompt.giver;
+    $('#consent-giver').textContent = g.relation === 'self' ? '' : `· asking ${g.name} (${g.relation})`;
+    $('#consent-status').textContent = '';
+  } else {
+    panel.hidden = true;
+    banner.hidden = false;
+    const c = v.consent;
+    const who = c.by?.relation && c.by.relation !== 'self' ? ` by ${c.by.name} (${c.by.relation})` : '';
+    banner.className = `consent-banner ${c.answer === 'no' ? 'no' : ''}`;
+    banner.textContent = c.answer === 'yes'
+      ? `Consent recorded${who} at ${fmtTime(c.timestamp)}${c.transcript ? ` (“${c.transcript}”)` : ''}. Patient audio is transcribed, never stored.`
+      : `No consent${who}: doctor-only dictation. Patient audio is not recorded.`;
+  }
+  patientBtn.disabled = v.consent?.answer !== 'yes';
+  patientBtn.title = patientBtn.disabled ? 'Needs the patient’s consent' : '';
 }
 
 function renderTranscript() {
   const el = $('#transcript');
-  el.innerHTML = state.transcript.length
-    ? state.transcript
-        .map((l) => `<div class="line line-${esc(l.speaker)}"><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}</div>`)
+  const lines = state.visit?.transcript || [];
+  const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button' };
+  el.innerHTML = lines.length
+    ? lines
+        .map((l) => `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}"><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`)
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
 }
 
 function renderDraftView() {
-  $('#draft').innerHTML = renderDraft(state.draft, { flags: state.flags, missing: state.missing });
-}
-
-async function submitLine(text) {
-  if (!state.current) return;
-  state.transcript.push({ speaker: state.speaker, text, at: Date.now() });
-  renderTranscript();
-  const r = await api.parse({
-    patientId: state.current.patient.id, speaker: state.speaker, text, draft: state.draft,
-    mode: $('#edit-mode').checked ? 'edit' : 'dictation',
-  });
-  state.draft = r.draft;
-  state.flags = r.flags;
-  state.missing = r.missing;
-  renderDraftView();
-  const line = $('#last-change');
-  line.textContent = describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.';
-  line.hidden = false;
-  for (const c of r.commands) {
-    if (c.name === 'next_patient') {
-      const n = nextWaiting();
-      if (n) await openPatient(n.id);
-    }
+  const v = state.visit;
+  if (!v) return;
+  const locked = v.status === 'approved';
+  $('#draft').innerHTML = renderDraft(v.draft, { flags: v.flags, missing: v.missing, focusId: state.focusMedId, locked });
+  $('#btn-approve').disabled = locked || !v.canApprove;
+  $('#btn-approve').title = v.canApprove ? 'Approve (or say “theek hai”)' : 'Resolve the red / yellow items first';
+  $('#btn-move-last').disabled = locked;
+  const ab = $('#approved-banner');
+  ab.hidden = !locked;
+  if (locked) {
+    const ms = new Date(v.approvedAt) - new Date(v.startedAt);
+    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}. Say “agla patient” for the next patient. (Printing arrives in Phase 4.)`;
   }
 }
 
-async function overrideFlag(flagId) {
-  const f = state.flags.find((x) => x.id === flagId);
-  const reason = prompt(`Override this warning?\n\n${f?.message || ''}\n\nReason (required):`);
-  if (!reason || !reason.trim()) return;
-  state.draft.overrides = { ...state.draft.overrides, [flagId]: reason.trim() };
-  const r = await api.safety({ patientId: state.current.patient.id, draft: state.draft });
-  state.flags = r.flags;
-  state.missing = r.missing;
-  renderDraftView();
+function renderMicState() {
+  const e = eng();
+  const mic = $('#mic-btn');
+  const mode = e?.mode || 'off';
+  mic.classList.toggle('listening', mode === 'continuous' || mode === 'once');
+  mic.classList.toggle('ptt', mode === 'ptt');
+  mic.classList.toggle('speaking', state.speaking);
+  mic.setAttribute('aria-pressed', String(mode !== 'off'));
+  $('#rec-dot').classList.toggle('on', mode !== 'off' && !state.speaking && !e?.paused);
+  const label = state.engine === 'openai' ? 'OpenAI' : 'browser';
+  let text;
+  if (!e) text = 'Voice needs Chrome/Edge, or an OpenAI key. Type below.';
+  else if (state.speaking) text = 'Speaking… (mic paused)';
+  else if (state.consentListening) text = 'Listening for consent…';
+  else if (mode === 'ptt') text = 'Recording… release to send';
+  else if (mode === 'continuous') text = `Listening (${label}) · ${state.speaker === 'doctor' ? 'Doctor' : 'Patient'} · tap to stop`;
+  else text = 'Tap to listen · hold to talk (or hold Space)';
+  $('#mic-status').textContent = text;
 }
 
-function nextWaiting() {
-  return state.queue.find((q) => q.status === 'waiting');
+// ---------------------------------------------------------------- timer
+function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function renderTimer() {
+  clearInterval(state.timerHandle);
+  const v = state.visit;
+  if (!v) return;
+  const start = new Date(v.startedAt).getTime();
+  const tick = () => ($('#timer-value').textContent = fmtElapsed((v.approvedAt ? new Date(v.approvedAt).getTime() : Date.now()) - start));
+  tick();
+  $('#timer').classList.toggle('running', !v.approvedAt);
+  if (!v.approvedAt) state.timerHandle = setInterval(tick, 500);
 }
 
-// ---------- settings ----------
+// ---------------------------------------------------------------- misc UI
+function setSpeaker(s) {
+  if (s === 'patient' && state.visit?.consent?.answer !== 'yes') {
+    toast(state.visit?.doctorOnly ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent first.', true);
+    return;
+  }
+  state.speaker = s;
+  $$('.speaker-toggle .seg').forEach((x) => x.classList.toggle('active', x.dataset.speaker === s));
+  if (state.engine === 'browser' && browser.active) browser.setLang(recLang());
+  renderMicState();
+}
+
+let toastTimer;
+function toast(msg, isError = false) {
+  let el = $('#toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.append(el);
+  }
+  el.className = `toast ${isError ? 'err' : ''}`;
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 5000);
+}
+function showError(err) {
+  console.error(err);
+  toast(err?.message || String(err), true);
+}
+
 async function openSettings() {
   const dlg = $('#settings');
   const h = state.health;
   $('#settings-providers').innerHTML = h
     ? `OpenAI key: <strong>${h.keys.OPENAI_API_KEY === 'set' ? 'set' : 'key not set'}</strong>.
-       Voice: ${esc(PROVIDER_LABEL[h.providers.voice])}, understanding: ${esc(PROVIDER_LABEL[h.providers.understanding])}, TTS: ${esc(PROVIDER_LABEL[h.providers.tts])}.
+       Voice live now: <strong>${esc(state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser (Web Speech)' : 'typing only')}</strong>${state.engineNote ? ` (${esc(state.engineNote)})` : ''}.
+       Understanding: ${esc(PROVIDER_LABEL[h.providers.understanding])}, TTS: ${esc(PROVIDER_LABEL[h.providers.tts])}.
        ${h.models ? `<div class="small">Models: STT ${esc(h.models.stt)}, LLM ${esc(h.models.llm)}, TTS ${esc(h.models.tts)} (${esc(h.models.ttsVoice)})</div>` : ''}`
     : 'Server unreachable.';
+  $('#doctor-lang').value = state.doctorLang;
   try {
+    const m = await api.metrics();
+    $('#latency-stats').innerHTML = m.count
+      ? `Median <strong>${(m.medianMs / 1000).toFixed(2)} s</strong> · 90th percentile ${(m.p90Ms / 1000).toFixed(2)} s · ${m.under2s}% under 2 s (${m.count} measured)
+         <div class="log-wrap" style="max-height:140px;margin-top:0.4rem"><table class="log"><thead><tr><th>Time</th><th>Total</th><th>Engine</th><th>Pause</th><th>STT</th><th>Parse</th><th>Voice</th></tr></thead><tbody>
+         ${m.recent.map((x) => `<tr><td>${esc(fmtTime(x.at))}</td><td>${(x.totalMs / 1000).toFixed(2)} s</td><td>${esc(x.engine)}</td><td>${x.endpointMs ?? '–'}</td><td>${x.sttMs ?? '–'}</td><td>${x.parseMs ?? '–'}</td><td>${x.ttsStartMs ?? '–'}</td></tr>`).join('')}
+         </tbody></table></div>`
+      : 'No measurements yet. Speak a medicine line to measure.';
     const log = await api.accessLog();
     $('#access-log').innerHTML = log.entries.length
-      ? log.entries
-          .map((e) => `<tr><td>${esc(fmtTime(e.time))}</td><td>${esc(e.action)}</td><td>${esc(e.patientName || e.patientId || '–')}</td></tr>`)
-          .join('')
+      ? log.entries.map((e) => `<tr><td>${esc(fmtTime(e.time))}</td><td>${esc(e.action)}</td><td>${esc(e.patientName || e.patientId || '–')}</td></tr>`).join('')
       : '<tr><td colspan="3" class="muted">No access yet.</td></tr>';
   } catch {
     $('#access-log').innerHTML = '<tr><td colspan="3" class="muted">Could not load the access log.</td></tr>';
@@ -199,70 +579,201 @@ async function openSettings() {
   if (!dlg.open) dlg.showModal();
 }
 
-// ---------- wiring ----------
+// ---------------------------------------------------------------- mic button + push-to-talk
+async function pressStart() {
+  const e = eng();
+  if (!e) return toast('Voice needs Chrome/Edge or an OpenAI key here. Type below instead.', true);
+  if (state.seq) state.seq.interrupted = true;
+  stopSpeaking();
+  state.press = { at: performance.now(), wasContinuous: e.mode === 'continuous' };
+  if (!state.press.wasContinuous) state.press.started = e.pttStart(recLang()).catch((err) => micError(err));
+  renderMicState();
+}
+async function pressEnd() {
+  const p = state.press;
+  state.press = null;
+  const e = eng();
+  if (!p || !e) return;
+  const held = performance.now() - p.at;
+  if (p.wasContinuous) {
+    if (held < 450) stopListening();
+    return;
+  }
+  await p.started;
+  if (held < 300) {
+    e.pttCancel();
+    await startListening(); // a tap toggles continuous listening
+  } else e.pttEnd();
+  renderMicState();
+}
+
+// ---------------------------------------------------------------- wiring
 function wire() {
   $('#queue').addEventListener('click', (e) => {
     const btn = e.target.closest('.queue-item');
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
-  $('#btn-next').addEventListener('click', () => {
-    const n = nextWaiting();
-    if (n) openPatient(n.id).catch(showError);
+  $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  $('#btn-new-patient').disabled = false;
+  $('#btn-new-patient').title = 'Or say: “Naya patient, <name>, <age> saal”';
+  $('#btn-new-patient').addEventListener('click', () => {
+    const name = prompt('New patient name:');
+    if (!name) return;
+    const age = prompt('Age (years):');
+    createPatient({ name, age: age ? Number(age) : null }).catch(showError);
   });
-  $('#btn-settings').addEventListener('click', () => openSettings().catch(showError));
-  $('#btn-reset').addEventListener('click', async () => {
-    if (!confirm('Reset all demo data to the original seed? Visits and changes made today will be lost.')) return;
-    await api.reset();
-    stopTimerTick();
-    state.current = null;
-    $('#timer-value').textContent = '--:--';
-    $('#timer').classList.remove('running');
-    $('#consult').hidden = true;
-    $('#consult-empty').hidden = false;
-    $('#card').hidden = true;
-    $('#card-empty').hidden = false;
-    $('#btn-export').disabled = true;
-    await refreshState();
-    await openSettings();
+
+  const mic = $('#mic-btn');
+  mic.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try {
+      mic.setPointerCapture(e.pointerId); // keep receiving pointerup if the finger slides off
+    } catch {
+      /* synthetic or already-released pointer */
+    }
+    pressStart();
   });
-  $('#btn-export').addEventListener('click', () => {
-    if (state.current) window.location.href = `/api/patients/${encodeURIComponent(state.current.patient.id)}/export`;
+  mic.addEventListener('pointerup', () => pressEnd());
+  mic.addEventListener('pointercancel', () => pressEnd());
+  mic.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (eng()?.mode === 'continuous') stopListening();
+      else startListening();
+    }
   });
+  // Hold Space anywhere (outside text fields) for push-to-talk.
+  const typing = (t) => t.closest('input, textarea, select, button, [contenteditable]');
+  document.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.repeat || typing(e.target) || !state.visit || $('#settings').open) return;
+    e.preventDefault();
+    pressStart();
+  });
+  document.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || !state.press) return;
+    e.preventDefault();
+    pressEnd();
+  });
+
+  $$('.speaker-toggle .seg').forEach((b) => b.addEventListener('click', () => setSpeaker(b.dataset.speaker)));
+
   $('#transcript-input').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey) return;
     e.preventDefault();
     const text = e.target.value.trim();
     if (!text) return;
     e.target.value = '';
-    submitLine(text).catch(showError);
+    state.chain = state.chain.then(() => handleText(text, state.speaker, null, 'typed')).catch(showError);
   });
+
+  $('#btn-ask-consent').addEventListener('click', () => askConsent().catch(showError));
+  $$('[data-consent]').forEach((b) => b.addEventListener('click', () => handleConsentAnswer(b.dataset.consent, 'tap')));
+
+  $('#btn-readback').addEventListener('click', async () => {
+    if (!state.visit) return;
+    const r = await api.readback(state.visit.id).catch(showError);
+    if (r) runSequence(r.sequence, null);
+  });
+  $('#btn-approve').addEventListener('click', async () => {
+    try {
+      const r = await api.approve(state.visit.id);
+      applyVisit(r.visit);
+      renderAll();
+      say(r.approval.say);
+    } catch (err) {
+      if (err.status === 409 && err.data?.approval) {
+        toast(err.data.approval.blocking.map((f) => f.message).join(' '), true);
+        say(err.data.approval.say);
+      } else showError(err);
+    }
+  });
+  $('#btn-move-last').addEventListener('click', async () => {
+    try {
+      const r = await api.moveLast(state.visit.id);
+      applyVisit(r.visit);
+      renderAll();
+      toast(r.moved.say);
+    } catch (err) {
+      toast(err.data?.moved?.say || err.message, true);
+    }
+  });
+
   $('#draft').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-override]');
-    if (b) overrideFlag(b.dataset.override).catch(showError);
+    const rm = e.target.closest('[data-remove]');
+    if (rm) {
+      state.chain = state.chain.then(() => handleText(`${rm.dataset.remove} hatao`, 'doctor', null, 'button')).catch(showError);
+      return;
+    }
+    const ov = e.target.closest('[data-override]');
+    if (ov) {
+      const f = state.visit.flags.find((x) => x.id === ov.dataset.override);
+      const reason = prompt(`Override this warning?\n\n${f?.message || ''}\n\nReason (required):`);
+      if (reason && reason.trim()) {
+        api.override(state.visit.id, { flagId: ov.dataset.override, reason }).then((r) => {
+          applyVisit(r.visit);
+          renderDraftView();
+        }).catch(showError);
+      }
+      return;
+    }
+    const row = e.target.closest('[data-med-id]');
+    if (row) {
+      state.focusMedId = row.dataset.medId;
+      renderDraftView();
+    }
   });
-  $$('.speaker-toggle .seg').forEach((b) =>
-    b.addEventListener('click', () => {
-      state.speaker = b.dataset.speaker;
-      $$('.speaker-toggle .seg').forEach((x) => x.classList.toggle('active', x === b));
-    }),
-  );
+
+  $('#btn-settings').addEventListener('click', () => openSettings().catch(showError));
+  $('#doctor-lang').addEventListener('change', (e) => {
+    state.doctorLang = e.target.value;
+    localStorage.setItem('sanvaad.doctorLang', state.doctorLang);
+    if (state.engine === 'browser' && browser.active && state.speaker === 'doctor') browser.setLang(state.doctorLang);
+  });
+  $('#btn-reset').addEventListener('click', async () => {
+    if (!confirm('Reset all demo data to the original seed? Visits and changes made today will be lost.')) return;
+    stopListening();
+    stopSpeaking();
+    await api.reset();
+    clearInterval(state.timerHandle);
+    Object.assign(state, { patient: null, card: null, visit: null, focusMedId: null });
+    $('#timer-value').textContent = '--:--';
+    $('#timer').classList.remove('running');
+    $('#card').hidden = true;
+    $('#card-empty').hidden = false;
+    $('#btn-export').disabled = true;
+    renderAll();
+    await refreshState();
+    await openSettings();
+  });
+  $('#btn-export').addEventListener('click', () => {
+    if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;
+  });
 }
 
-function showError(err) {
-  console.error(err);
-  alert(err?.message || String(err));
+/** Test hook (only with ?debug=1): inject a recorded clip as if the mic had captured it. */
+function installDebugHook() {
+  if (new URLSearchParams(location.search).get('debug') !== '1') return;
+  window.sanvaadDebug = {
+    clip: (blob) => {
+      const t = performance.now();
+      onClip({ blob, mime: blob.type, speechEndAt: t, cutAt: t, reason: 'debug' });
+    },
+    state: () => ({ engine: state.engine, visit: state.visit?.id, speaking: state.speaking }),
+  };
 }
 
 async function init() {
+  installDebugHook();
   wire();
   try {
     state.health = await api.health();
   } catch {
     state.health = null;
   }
+  chooseEngine();
   renderStatusChip();
+  renderMicState();
   await refreshState();
-  // Deep link for demos: /?open=p-ramesh opens that patient directly.
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.queue.some((q) => q.id === openId)) await openPatient(openId);
 }

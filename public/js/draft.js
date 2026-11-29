@@ -17,12 +17,13 @@ function flagHtml(f) {
   return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}">
     <span class="flag-dot" aria-hidden="true"></span>
     <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}</span>
-    ${f.severity === 'red' && !f.overridden && f.code !== 'ambiguous' ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override…</button>` : ''}
+    ${f.severity === 'red' && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override…</button>` : ''}
   </div>`;
 }
 
-export function renderDraft(draft, { flags = [], missing = {} } = {}) {
+export function renderDraft(draft, { flags = [], missing = {}, focusId = null, locked = false } = {}) {
   if (!draft) return '';
+  flagHtml.locked = locked;
   const byMed = {};
   const general = [];
   for (const f of flags) (f.medId ? (byMed[f.medId] ||= []) : general).push(f);
@@ -45,7 +46,7 @@ export function renderDraft(draft, { flags = [], missing = {} } = {}) {
       const miss = missing[m.id] || [];
       const mf = byMed[m.id] || [];
       const worst = mf.find((f) => f.severity === 'red' && !f.overridden) ? 'red' : mf.find((f) => f.severity === 'amber') ? 'amber' : mf.find((f) => f.severity === 'yellow') ? 'yellow' : '';
-      return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${draft.focusMedId === m.id ? 'focus' : ''}">
+      return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${focusId === m.id ? 'focus' : ''}" data-med-id="${esc(m.id)}" title="Tap to select: corrections like “nahi, do baar” apply to it">
         <td class="num">${i + 1}</td>
         <td><div class="med-name">${printName(m)}${m.brand ? ` <span class="brand">(${esc(m.brand)})</span>` : ''}</div>
           <div class="muted small">${esc(m.source === 'template' ? 'from template' : m.source === 'repeat' ? 'continued' : '')}</div></td>
@@ -53,8 +54,9 @@ export function renderDraft(draft, { flags = [], missing = {} } = {}) {
         ${cell(esc(m.frequency), miss.includes('frequency'))}
         ${cell(m.durationDays != null ? `${esc(m.durationDays)} days` : m.frequency === 'SOS' ? 'as needed' : '', miss.includes('duration'))}
         <td class="${m.food ? '' : 'soft-missing'}">${m.food ? esc(FOOD[m.food] || m.food) : 'food?'}</td>
+        <td>${locked ? '' : `<button type="button" class="row-remove" data-remove="${esc(m.generic)}" aria-label="Remove ${esc(m.generic)}" title="Remove">✕</button>`}</td>
       </tr>
-      ${mf.length ? `<tr class="flag-row"><td></td><td colspan="5">${mf.map(flagHtml).join('')}</td></tr>` : ''}`;
+      ${mf.length ? `<tr class="flag-row"><td></td><td colspan="6">${mf.map(flagHtml).join('')}</td></tr>` : ''}`;
     })
     .join('');
 
@@ -69,7 +71,7 @@ export function renderDraft(draft, { flags = [], missing = {} } = {}) {
     <div class="draft-box"><div class="draft-label">Diagnosis</div><div class="draft-body">${draft.diagnosis ? esc(draft.diagnosis) : '<span class="missing-text">Not stated</span>'}</div></div>
     <div class="draft-box wide"><div class="draft-label">Medicines</div><div class="draft-body">
       ${draft.medicines.length
-        ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th></tr></thead><tbody>${rows}</tbody></table>`
+        ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}</tbody></table>`
         : '<span class="muted">No medicines yet. Try “Paracetamol 650 teen baar paanch din”.</span>'}
       ${general.map(flagHtml).join('')}
     </div></div>
@@ -87,7 +89,11 @@ export function describeChanges(changes, commands = []) {
     switch (c.kind) {
       case 'added': return c.replaces ? `${c.replaces} → ${c.generic}` : `Added ${c.generic}`;
       case 'removed': return c.replacedBy ? null : `Removed ${c.generic}`;
-      case 'updated': return `${c.generic}: ${c.fields.join(', ') || 'no change'}`;
+      case 'updated': {
+        const F = { strength: 'strength', strengthValue: 'strength', strengthUnit: 'strength', perMl: 'strength', dose: 'dose', doseValue: 'dose', doseUnit: 'dose', frequency: 'when', durationDays: 'days', food: 'food', form: 'form', brand: 'brand' };
+        const fields = [...new Set(c.fields.map((f) => F[f] || f))];
+        return `${c.generic}: changed ${fields.join(', ') || 'nothing'}`;
+      }
       case 'not_found': return `${c.generic} is not in the prescription`;
       case 'no_target': return 'No medicine to change yet';
       case 'template': return `Template: ${c.name}`;

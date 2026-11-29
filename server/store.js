@@ -38,10 +38,12 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
         current: null,
         nextToken: Math.max(0, ...Object.values(tokens)) + 1,
       },
-      visits: [],
+      visits: [], // approved visits
+      sessions: {}, // in-progress visits by id (survive a page refresh)
       documents: [],
       orders: [],
       accessLog: [],
+      metrics: { latency: [] },
     };
   }
 
@@ -56,7 +58,12 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
     if (fs.existsSync(file)) {
       try {
         db = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if (db && db.patients && db.queue) return db;
+        if (db && db.patients && db.queue) {
+          db.sessions ||= {};
+          db.metrics ||= { latency: [] };
+          db.visits ||= [];
+          return db;
+        }
       } catch {
         // Corrupt store: keep a copy for inspection and rebuild from seed.
         fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`);

@@ -75,3 +75,12 @@ test('in edit mode naming a medicine already in the draft updates it (child syru
   const m = r.draft.medicines[0];
   assert.deepEqual([m.form, m.strength, m.dose, m.frequency, m.durationDays], ['syrup', '250 mg/5 ml', '6.5 ml', '1-1-1', 3]);
 });
+
+test('edit mode: a different brand of the same salt is added (duplicate stays visible); same brand updates', () => {
+  let d = start('Dolo 650 teen baar paanch din');
+  const crocin = edit(d, 'Crocin 500 do baar teen din');
+  assert.deepEqual(crocin.draft.medicines.map((m) => m.brand), ['Dolo 650', 'Crocin 500']);
+  const same = edit(d, 'Dolo 500 do baar');
+  assert.equal(same.draft.medicines.length, 1);
+  assert.deepEqual([same.draft.medicines[0].strength, same.draft.medicines[0].frequency], ['500 mg', '1-0-1']);
+});

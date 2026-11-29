@@ -8,6 +8,7 @@ import { parseDoctor, parsePatient } from './parser.js';
 import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.js';
 import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
+import { visitsRouter } from './visits.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -121,6 +122,8 @@ export function createApp({ store = createStore() } = {}) {
     store.save();
     res.json({ ok: true, seededAt: store.db.seededAt });
   });
+
+  api.use(visitsRouter(store));
 
   api.use((_req, res) => res.status(404).json({ error: 'not found' }));
 

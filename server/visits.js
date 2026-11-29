@@ -1,0 +1,280 @@
+// In-progress visits (sessions) and the voice loop's server side:
+// consent, utterances -> draft + readback, overrides, approval, "ye patient ne kaha tha",
+// speech-to-text (OpenAI) and latency metrics.
+import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { parseDoctor, parsePatient, parseYesNo } from './parser.js';
+import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.js';
+import { checkSafety, canApprove } from './safety.js';
+import { changeReadback, fullReadback, cardSummary } from './readback.js';
+import { buildHealthCard } from './healthcard.js';
+import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver } from './lang.js';
+import { todayISO } from './store.js';
+import { hasOpenAIKey, providerStatus } from './config.js';
+import { transcribe } from './providers/openai-stt.js';
+
+const MAX_HISTORY = 30;
+const MAX_LATENCY = 500;
+
+export function visitsRouter(store) {
+  const r = express.Router();
+  const db = () => store.db;
+  const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
+
+  function view(s) {
+    const p = db().patients[s.patientId];
+    const flags = checkSafety(s.draft, p);
+    const lang = p.language || 'en';
+    return {
+      id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null,
+      consent: s.consent, doctorOnly: s.consent?.answer === 'no',
+      consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
+      transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags),
+      missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
+    };
+  }
+
+  function getSession(req, res) {
+    const s = db().sessions[req.params.id];
+    if (!s) {
+      res.status(404).json({ error: 'visit not found' });
+      return null;
+    }
+    return s;
+  }
+
+  // Open (or resume) today's visit for a patient. Also marks them "in consultation".
+  r.post('/visits/open/:patientId', (req, res) => {
+    const p = db().patients[req.params.patientId];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
+    store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
+      if (!s) {
+        s = { id: randomUUID(), patientId: p.id, status: 'active', startedAt: new Date().toISOString(), consent: null, transcript: [], draft: emptyDraft(p), history: [] };
+        d.sessions[s.id] = s;
+      }
+      if (d.queue.current && d.queue.current !== p.id && d.queue.status[d.queue.current] === 'in_consultation') d.queue.status[d.queue.current] = 'waiting';
+      if (!d.queue.order.includes(p.id)) {
+        d.queue.order.push(p.id);
+        d.queue.tokens[p.id] = d.queue.nextToken++;
+      }
+      if (d.queue.status[p.id] !== 'done') d.queue.status[p.id] = 'in_consultation';
+      d.queue.current = p.id;
+    });
+    res.json({ visit: view(s), patient: p, card: buildHealthCard(p) });
+  });
+
+  r.get('/visits/:id', (req, res) => {
+    const s = getSession(req, res);
+    if (s) res.json({ visit: view(s) });
+  });
+
+  // Spoken (or tapped) consent. For a child the consenting family member answers.
+  r.post('/visits/:id/consent', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const { text = null, source = 'tap' } = req.body || {};
+    const answer = req.body?.answer || (text ? parseYesNo(text) : null);
+    if (answer !== 'yes' && answer !== 'no') return res.status(422).json({ error: 'Could not tell yes or no', heard: text });
+    const entry = { timestamp: new Date().toISOString(), answer, language: p.language || 'en', transcript: text, source, by: consentGiver(p) };
+    store.write('record consent', p.id, () => {
+      s.consent = entry;
+      (p.consents ||= []).push(entry);
+    }, answer);
+    const lang = p.language || 'en';
+    res.json({ visit: view(s), say: { text: CONSENT_RESULT[answer][lang], speechLang: SPEECH_LANG[lang] } });
+  });
+
+  // One utterance from the doctor or the patient (spoken or typed).
+  r.post('/visits/:id/utterance', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const t0 = performance.now();
+    const p = db().patients[s.patientId];
+    const { speaker = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already approved. Say "agla patient" for the next patient.' });
+    if (speaker === 'patient' && s.consent?.answer !== 'yes') {
+      return res.status(403).json({ error: s.consent?.answer === 'no' ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.' });
+    }
+
+    const line = { id: randomUUID(), speaker, text: text.trim(), source, at: new Date().toISOString() };
+    let changes = [];
+    let commands = [];
+    let readback = null;
+    let sequence = null;
+    const extra = {};
+
+    if (speaker === 'patient') {
+      const complaint = parsePatient(line.text);
+      s.history.push({ lineId: line.id, draftBefore: s.draft });
+      s.draft = addComplaint(s.draft, complaint);
+      changes = [{ kind: 'complaint', text: complaint.summaryEn || complaint.original }];
+      extra.complaint = complaint;
+    } else {
+      const before = checkSafety(s.draft, p);
+      const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
+      const result = applyActions(draftIn, parseDoctor(line.text, ctxFor(p)), { ...ctxFor(p), mode: mode === 'edit' ? 'edit' : 'dictation' });
+      changes = result.changes;
+      commands = result.commands;
+      if (changes.length) {
+        s.history.push({ lineId: line.id, draftBefore: s.draft });
+        s.draft = result.draft;
+      }
+      const after = checkSafety(s.draft, p);
+      const seen = new Set(before.filter((f) => f.severity === 'red').map((f) => f.id));
+      readback = changeReadback(changes, s.draft, { newRedFlags: after.filter((f) => f.severity === 'red' && !f.overridden && !seen.has(f.id)) });
+
+      for (const c of commands) {
+        if (c.name === 'build_draft' || c.name === 'repeat_readback' || c.name === 'read_back') sequence = fullReadback(s.draft, after);
+        if (c.name === 'move_to_patient') extra.moved = moveLastToPatient(s, line.id);
+        if (c.name === 'patient_summary') {
+          const who = Object.values(db().patients).find((x) => x.name.toLowerCase().startsWith(String(c.patientName).toLowerCase()) || x.name.includes(c.patientName));
+          if (who) {
+            store.logAccess('read summary aloud', who.id);
+            extra.summary = { patientId: who.id, text: cardSummary(buildHealthCard(who)) };
+          } else extra.summary = { patientId: null, text: `${c.patientName} naam ka patient nahi mila.` };
+        }
+        if (c.name === 'approve') extra.approval = approve(s);
+      }
+    }
+    if (s.history.length > MAX_HISTORY) s.history.splice(0, s.history.length - MAX_HISTORY);
+    line.effects = changes.length > 0;
+    s.transcript.push(line);
+    store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
+    store.save();
+    res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
+  });
+
+  /** Undo the last doctor line's effects and re-file it as something the patient said. */
+  function moveLastToPatient(s, excludeLineId) {
+    const lineIdx = s.transcript.findLastIndex((l) => l.speaker === 'doctor' && l.effects && l.id !== excludeLineId);
+    if (lineIdx < 0) return { ok: false, say: 'Koi line nahi mili.' };
+    const l = s.transcript[lineIdx];
+    const hIdx = s.history.findLastIndex((h) => h.lineId === l.id);
+    if (hIdx < 0 || hIdx !== s.history.length - 1) return { ok: false, say: 'Sirf aakhri line badal sakte hain.' };
+    s.draft = s.history[hIdx].draftBefore;
+    s.history.splice(hIdx, 1);
+    l.speaker = 'patient';
+    l.movedFromDoctor = true;
+    s.draft = addComplaint(s.draft, parsePatient(l.text));
+    return { ok: true, lineId: l.id, say: 'Patient ki baat mein daal diya.' };
+  }
+
+  r.post('/visits/:id/move-last', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const moved = moveLastToPatient(s, null);
+    store.logAccess('move line to patient', s.patientId);
+    store.save();
+    res.status(moved.ok ? 200 : 409).json({ visit: view(s), moved });
+  });
+
+  r.post('/visits/:id/override', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const { flagId, reason } = req.body || {};
+    if (!flagId || !String(reason || '').trim()) return res.status(400).json({ error: 'flagId and a reason are required' });
+    store.write('override safety flag', s.patientId, () => {
+      s.draft.overrides = { ...s.draft.overrides, [flagId]: String(reason).trim().slice(0, 500) };
+    }, flagId);
+    res.json({ visit: view(s) });
+  });
+
+  r.post('/visits/:id/readback', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    res.json({ sequence: fullReadback(s.draft, checkSafety(s.draft, p)) });
+  });
+
+  function approve(s) {
+    const p = db().patients[s.patientId];
+    const flags = checkSafety(s.draft, p);
+    if (!canApprove(flags)) {
+      const blocking = flags.filter((f) => f.blocking);
+      return { ok: false, say: 'Pehle warning theek kijiye.', blocking };
+    }
+    if (s.status !== 'approved') {
+      s.status = 'approved';
+      s.approvedAt = new Date().toISOString();
+      const durationMs = new Date(s.approvedAt) - new Date(s.startedAt);
+      db().visits.push({ id: s.id, patientId: s.patientId, date: todayISO(), startedAt: s.startedAt, approvedAt: s.approvedAt, durationMs, consent: s.consent, draft: s.draft, flags });
+      db().queue.status[s.patientId] = 'done';
+      store.logAccess('approve prescription', s.patientId);
+    }
+    return { ok: true, say: 'Prescription approve ho gaya.', durationMs: new Date(s.approvedAt) - new Date(s.startedAt) };
+  }
+
+  r.post('/visits/:id/approve', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const result = approve(s);
+    store.save();
+    res.status(result.ok ? 200 : 409).json({ visit: view(s), approval: result });
+  });
+
+  // New patient by voice or button. A seeded "new" patient with the same name is reused (demo).
+  r.post('/patients', (req, res) => {
+    const { name, age = null, sex = null } = req.body || {};
+    if (!name || !String(name).trim()) return res.status(400).json({ error: 'name is required' });
+    const clean = String(name).trim().slice(0, 80);
+    const existing = Object.values(db().patients).find((x) => x.name.toLowerCase() === clean.toLowerCase());
+    if (existing) return res.json({ patient: existing, created: false });
+    let id = `p-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new'}`;
+    while (db().patients[id]) id += '-2';
+    const p = {
+      id, name: clean, age: age == null ? null : Number(age), sex, phone: null, bloodGroup: null, language: 'hi', languages: [], abha: 'not linked',
+      city: null, isNew: true, family: [], allergies: [], chronic: [], currentMeds: [], vitals: [], visits: [], pending: [], voiceReplies: [],
+      background: { surgeries: [], family: [], lifestyle: [] }, consents: [],
+    };
+    store.write('create patient', id, (d) => {
+      d.patients[id] = p;
+      d.queue.order.push(id);
+      d.queue.tokens[id] = d.queue.nextToken++;
+      d.queue.status[id] = 'waiting';
+    });
+    res.status(201).json({ patient: p, created: true });
+  });
+
+  // ---- speech-to-text (OpenAI). Audio is held in memory only for the request. ----
+  r.post('/stt', express.raw({ type: () => true, limit: '25mb' }), async (req, res) => {
+    if (!hasOpenAIKey() || providerStatus().providers.voice !== 'openai') return res.status(503).json({ error: 'OpenAI key not set' });
+    const audio = req.body;
+    if (!Buffer.isBuffer(audio) || audio.length < 800) return res.status(400).json({ error: 'empty audio' });
+    const speaker = req.query.speaker === 'patient' ? 'patient' : 'doctor';
+    const lang = ['mr', 'hi', 'en'].includes(req.query.lang) ? req.query.lang : 'hi';
+    try {
+      const out = await transcribe(audio, { mimeType: req.headers['content-type'] || 'audio/webm', speaker, lang });
+      console.log(`[stt] ${out.ms} ms model=${out.model} (${out.attempt}) bytes=${audio.length} speaker=${speaker}`);
+      res.json(out);
+    } catch (e) {
+      console.warn(`[stt] failed: ${e.message}`);
+      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message });
+    }
+  });
+
+  // ---- latency: doctor stops speaking -> readback starts ----
+  r.post('/metrics/latency', (req, res) => {
+    const b = req.body || {};
+    const n = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : null);
+    const entry = { at: new Date().toISOString(), totalMs: n(b.totalMs), sttMs: n(b.sttMs), uploadMs: n(b.uploadMs), parseMs: n(b.parseMs), ttsStartMs: n(b.ttsStartMs), endpointMs: n(b.endpointMs), engine: String(b.engine || '').slice(0, 20), kind: String(b.kind || '').slice(0, 20) };
+    if (entry.totalMs == null) return res.status(400).json({ error: 'totalMs required' });
+    const m = db().metrics.latency;
+    m.push(entry);
+    if (m.length > MAX_LATENCY) m.splice(0, m.length - MAX_LATENCY);
+    store.save();
+    console.log(`[latency] ${entry.totalMs} ms total (endpoint ${entry.endpointMs ?? '-'} · stt ${entry.sttMs ?? '-'} · parse ${entry.parseMs ?? '-'} · tts start ${entry.ttsStartMs ?? '-'}) engine=${entry.engine} ${entry.kind}`);
+    res.json({ ok: true });
+  });
+
+  r.get('/metrics', (_req, res) => {
+    const m = db().metrics.latency;
+    const totals = m.map((x) => x.totalMs).sort((a, b) => a - b);
+    const pct = (q) => (totals.length ? totals[Math.min(totals.length - 1, Math.floor(q * totals.length))] : null);
+    res.json({ count: m.length, medianMs: pct(0.5), p90Ms: pct(0.9), under2s: totals.length ? Math.round((100 * totals.filter((t) => t < 2000).length) / totals.length) : null, recent: m.slice(-20).reverse() });
+  });
+
+  return r;
+}

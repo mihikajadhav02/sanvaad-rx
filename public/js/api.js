@@ -7,7 +7,7 @@ async function request(method, url, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `${method} ${url} failed (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `${method} ${url} failed (${res.status})`), { status: res.status, data });
   return data;
 }
 
@@ -20,4 +20,25 @@ export const api = {
   reset: () => request('POST', '/api/reset'),
   parse: (body) => request('POST', '/api/parse', body),
   safety: (body) => request('POST', '/api/safety', body),
+  openVisit: (patientId) => request('POST', `/api/visits/open/${encodeURIComponent(patientId)}`),
+  utterance: (visitId, body) => request('POST', `/api/visits/${visitId}/utterance`, body),
+  consent: (visitId, body) => request('POST', `/api/visits/${visitId}/consent`, body),
+  override: (visitId, body) => request('POST', `/api/visits/${visitId}/override`, body),
+  readback: (visitId) => request('POST', `/api/visits/${visitId}/readback`),
+  approve: (visitId) => request('POST', `/api/visits/${visitId}/approve`),
+  moveLast: (visitId) => request('POST', `/api/visits/${visitId}/move-last`),
+  newPatient: (body) => request('POST', '/api/patients', body),
+  latency: (body) => request('POST', '/api/metrics/latency', body),
+  metrics: () => request('GET', '/api/metrics'),
+  /** Upload one audio clip for transcription. Returns { text, ms, model }. */
+  async stt(blob, { speaker, lang }) {
+    const res = await fetch(`/api/stt?speaker=${encodeURIComponent(speaker)}&lang=${encodeURIComponent(lang)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': blob.type || 'audio/webm' },
+      body: blob,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || `Transcription failed (${res.status})`), { status: res.status });
+    return data;
+  },
 };

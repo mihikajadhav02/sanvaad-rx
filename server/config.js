@@ -23,7 +23,8 @@ export const config = {
   seedFile: env('SEED_FILE', path.join(ROOT, 'demo-data', 'seed.json')),
   // Model names are configurable; defaults are revisited in Phase 5 against current OpenAI docs.
   models: {
-    stt: env('OPENAI_STT_MODEL', 'gpt-4o-transcribe'),
+    // gpt-transcribe: current recommended STT model (gpt-4o-transcribe / whisper-1 shut down 26 Feb 2027).
+    stt: env('OPENAI_STT_MODEL', 'gpt-transcribe'),
     llm: env('OPENAI_LLM_MODEL', 'gpt-4o-mini'),
     tts: env('OPENAI_TTS_MODEL', 'gpt-4o-mini-tts'),
     ttsVoice: env('OPENAI_TTS_VOICE', 'alloy'),
@@ -43,7 +44,7 @@ export function getOpenAIKey() {
 // Which OpenAI paths exist in the code. A provider shows as "openai" only when the key is set
 // AND the path is implemented, so the status chip never claims more than is actually running.
 // Phase 5 flips these to true as each provider lands.
-export const OPENAI_IMPLEMENTED = { voice: false, understanding: false, tts: false };
+export const OPENAI_IMPLEMENTED = { voice: true, understanding: false, tts: false };
 
 /** Provider status for /api/health and the header chip. No secret values. */
 export function providerStatus() {

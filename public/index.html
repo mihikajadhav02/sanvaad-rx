@@ -60,26 +60,47 @@
           </div>
         </div>
 
+        <div class="consent-panel" id="consent-panel" hidden>
+          <div class="consent-q">
+            <div class="consent-label">Consent before recording <span id="consent-giver" class="muted"></span></div>
+            <div class="consent-text" id="consent-text" lang="mr"></div>
+          </div>
+          <div class="consent-actions">
+            <button type="button" class="btn btn-secondary" id="btn-ask-consent">🔊 Ask aloud</button>
+            <button type="button" class="btn btn-primary" data-consent="yes">Yes</button>
+            <button type="button" class="btn btn-secondary" data-consent="no">No</button>
+          </div>
+          <div class="consent-status small muted" id="consent-status"></div>
+        </div>
+        <div class="consent-banner" id="consent-banner" hidden></div>
+
         <div class="mic-row">
-          <button class="mic-btn" id="mic-btn" type="button" disabled aria-label="Start listening">
+          <button class="mic-btn" id="mic-btn" type="button" aria-label="Tap to listen, hold to talk" aria-pressed="false">
             <span class="mic-icon" aria-hidden="true">🎙</span>
           </button>
           <div class="mic-meta">
+            <div class="mic-status"><span class="rec-dot" id="rec-dot" aria-hidden="true"></span><span id="mic-status">Tap to listen · hold to talk (or hold Space)</span>
+              <span class="latency" id="latency" hidden></span></div>
             <div class="mic-level" aria-hidden="true"><span id="mic-level-bar"></span></div>
-            <div class="muted small">Voice listening arrives in Phase 3. For now, pick Doctor or Patient, type a line and press Enter.</div>
+            <div class="interim muted" id="interim" aria-live="polite"></div>
           </div>
         </div>
 
         <label class="field-label" for="transcript-input">Transcript</label>
         <div class="transcript" id="transcript" aria-live="polite"></div>
         <textarea id="transcript-input" class="text-input" rows="2"
-          placeholder="Type or dictate here. Using Wispr Flow? Click here and dictate."></textarea>
+          placeholder="Type or dictate here, then press Enter. Using Wispr Flow? Click here and dictate."></textarea>
 
         <div class="draft">
           <div class="draft-head">
             <h3>Prescription draft</h3>
-            <label class="edit-toggle small"><input type="checkbox" id="edit-mode" /> Correction mode (naming a medicine updates it)</label>
+            <div class="draft-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve</button>
+            </div>
           </div>
+          <div id="approved-banner" class="approved-banner" hidden></div>
           <div id="last-change" class="last-change" aria-live="polite" hidden></div>
           <div id="draft"></div>
         </div>
@@ -105,6 +126,19 @@
       <section>
         <h3>Providers</h3>
         <div id="settings-providers" class="muted">…</div>
+      </section>
+
+      <section>
+        <h3>Voice</h3>
+        <label class="small">Doctor's language for browser speech (no-key mode):
+          <select id="doctor-lang">
+            <option value="en-IN">English (India): Hinglish in Roman script</option>
+            <option value="hi-IN">Hindi: Devanagari</option>
+            <option value="mr-IN">Marathi: Devanagari</option>
+          </select>
+        </label>
+        <h3 style="margin-top:0.8rem">Latency: doctor stops speaking → readback starts</h3>
+        <div id="latency-stats" class="small muted">No measurements yet.</div>
       </section>
 
       <section>

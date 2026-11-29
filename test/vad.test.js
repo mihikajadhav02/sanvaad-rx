@@ -1,0 +1,63 @@
+// Voice activity detection (public/js/vad.js is a pure module shared with the browser).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Vad } from '../public/js/vad.js';
+
+/** Run a level script: [[rms, durationMs], ...] at 30 ms frames. Returns events with times. */
+function run(vad, script, opts) {
+  const events = [];
+  let t = 0;
+  for (const [rms, dur] of script) {
+    for (let x = 0; x < dur; x += 30) {
+      t += 30;
+      const ev = vad.tick(rms, t, opts);
+      if (ev) {
+        events.push({ ...ev, t });
+        if (ev.type === 'cut' || ev.type === 'recycle') vad.reset(t);
+      }
+    }
+  }
+  return events;
+}
+
+test('cuts ~550 ms after speech stops, reporting when speech ended', () => {
+  const ev = run(new Vad(), [[0.002, 600], [0.08, 1500], [0.002, 900]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut']);
+  const cut = ev[1];
+  assert.equal(cut.reason, 'pause');
+  assert.ok(cut.t - cut.speechEndAt >= 550 && cut.t - cut.speechEndAt < 620, `endpoint delay ${cut.t - cut.speechEndAt}`);
+  assert.ok(Math.abs(cut.speechEndAt - 2100) <= 30);
+});
+
+test('short pauses inside a sentence do not cut', () => {
+  const ev = run(new Vad(), [[0.002, 300], [0.08, 800], [0.002, 300], [0.08, 800], [0.002, 900]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut']);
+});
+
+test('a click or cough shorter than minSpeech is ignored', () => {
+  const ev = run(new Vad(), [[0.002, 600], [0.2, 90], [0.002, 1200]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start']);
+});
+
+test('long monologue is cut at max length; long silence recycles the clip', () => {
+  const v = new Vad({ maxClipMs: 3000 });
+  // After a max-length cut, continuing speech starts the next utterance.
+  assert.deepEqual(run(v, [[0.002, 300], [0.08, 3300]]).map((e) => e.type), ['speech-start', 'cut', 'speech-start']);
+  assert.deepEqual(run(new Vad(), [[0.002, 8200]]).map((e) => e.type), ['recycle']);
+});
+
+test('push-to-talk never cuts on pauses', () => {
+  const ev = run(new Vad(), [[0.08, 800], [0.002, 2000]], { pttMode: true });
+  // (speech from the very first frame: still detected after the short calibration)
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start']);
+});
+
+test('adapts to a noisy room: steady fan noise is not speech, louder voice is', () => {
+  const ev = run(new Vad(), [[0.02, 3000], [0.09, 1000], [0.02, 900]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut']);
+});
+
+test('speech straight after tapping the mic is still detected', () => {
+  const ev = run(new Vad(), [[0.08, 1200], [0.002, 900]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut']);
+});

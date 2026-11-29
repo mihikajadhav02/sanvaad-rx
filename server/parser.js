@@ -31,7 +31,7 @@ const FOOD_BEFORE = ['khaane se pehle', 'khane se pehle', 'khaane se pahle', 'kh
   'जेवणापूर्वी', 'जेवणाआधी', 'जेवणाच्या आधी', 'उपाशीपोटी', 'उपाशी पोटी', 'खाने से पहले', 'खाली पेट', 'empty stomach', 'before food',
   'before meals', 'before meal', 'before breakfast', 'nashte se pehle'];
 
-const COUNT_UNITS = ['baar', 'bar', 'vela', 'vel', 'veli', 'velā', 'times', 'time', 'dafa', 'daphe', 'बार', 'वेळा', 'वेळ', 'वेळी', 'दफा', 'दफ़ा'];
+const COUNT_UNITS = ['baar', 'bar', 'vela', 'vel', 'veli', 'velā', 'times', 'time', 'dafa', 'daphe', 'बार', 'वेळा', 'वेळ', 'वेळी', 'वेला', 'वेल', 'वेले', 'दफा', 'दफ़ा'];
 const WEEKLY = ['hafte mein 1 baar', 'hafte me 1 baar', 'hafte main 1 baar', 'hafte mein 1 bar', 'hafte me 1 bar', 'hafte mein 1 din',
   'week mein 1 baar', 'aathvadyatun ekda', 'aathavdyatun ekda', 'athvadyatun ekda', 'aathvadyatun 1 da', 'aathvadyatun 1 vela',
   'आठवड्यातून एकदा', 'आठवड्यातून 1 वेळा', 'आठवड्यातून 1 दा', 'हफ्ते में 1 बार', 'हफ़्ते में 1 बार', 'हफ्ते मे 1 बार', 'weekly', 'once a week',
@@ -56,7 +56,7 @@ const SLOT_WORDS = {
     'zoptana', 'झोपताना', 'shaam', 'sham', 'शाम', 'sandhyakali', 'sandhyakal', 'संध्याकाळी', 'संध्याकाळ', 'evening'],
 };
 
-const DAY_UNITS = ['din', 'dino', 'dinon', 'days', 'day', 'divas', 'diwas', 'divsanni', 'divasanni', 'divsan', 'divasan', 'divsa', 'दिन', 'दिनों', 'दिवस', 'दिवसांनी', 'दिवसां'];
+const DAY_UNITS = ['din', 'dino', 'dinon', 'days', 'day', 'divas', 'diwas', 'divsanni', 'divasanni', 'divsan', 'divasan', 'divsa', 'दिन', 'दिनों', 'दिवस', 'दिवसांनी', 'दिवसां', 'दिवसानी', 'दिवसाने'];
 const WEEK_UNITS = ['hafte', 'hafta', 'haftey', 'hafton', 'week', 'weeks', 'aathavde', 'aathavda', 'aathvade', 'aathvada', 'aathvadyani', 'हफ्ते', 'हफ़्ते', 'हफ्ता', 'आठवडे', 'आठवडा', 'आठवड्यांनी'];
 const MONTH_UNITS = ['mahina', 'mahine', 'mahino', 'mahinon', 'month', 'months', 'mahinyani', 'mahinyanni', 'महिना', 'महिने', 'महीने', 'महीना', 'महिन्यांनी'];
 
@@ -66,7 +66,7 @@ const reDays = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(DAY_UNITS)})(?:pasun|s
 const reWeeks = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(WEEK_UNITS)})${RB}`, 'iu');
 const reMonths = new RegExp(`(\\d+(?:\\.\\d+)?)\\s*(?:${alt(MONTH_UNITS)})${RB}`, 'iu');
 
-const REMOVE_CUES = ['hatao', 'hata do', 'hatado', 'hata dijiye', 'hatayein', 'hatava', 'hatwa', 'hatva', 'kadha', 'kadhun taka', 'kadhun tak',
+const REMOVE_CUES = ['nahi chahiye', 'nahin chahiye', 'नहीं चाहिए', 'hatao', 'hata do', 'hatado', 'hata dijiye', 'hatayein', 'hatava', 'hatwa', 'hatva', 'kadha', 'kadhun taka', 'kadhun tak',
   'band karo', 'band kara', 'band kar do', 'remove', 'delete', 'cancel', 'nako', 'mat do', 'mat dena', 'nikalo', 'nikal do', 'stop',
   'हटाओ', 'हटा दो', 'काढा', 'काढून टाका', 'बंद करो', 'बंद करा', 'नको', 'निकालो'];
 
@@ -365,7 +365,8 @@ function buildMedicine(mention, segment) {
     const bm = /^\s*(\d+(?:\.\d+)?)(\s*k)?(?![\d.])/i.exec(after);
     if (bm && !/^\s*\d+\s*(?:baar|bar|vela|din|divas|days?|ml)/i.test(after)) brand = `${brand} ${bm[1]}${bm[2] ? 'K' : ''}`;
   }
-  const removeCue = hasPhrase(rest, REMOVE_CUES);
+  const onlyNegation = reNegWord.test(rest) && !/\d/.test(rest) && !meaningful(rest.replace(new RegExp(`${LB}${NEG}`, 'giu'), ' '));
+  const removeCue = hasPhrase(rest, REMOVE_CUES) || onlyNegation;
   if (removeCue) {
     return { type: 'remove_med', generic: drug.generic, spoken: mention.text, ambiguous: mention.ambiguous };
   }
@@ -605,18 +606,82 @@ function matchDict(clause, dict) {
   return hits;
 }
 
-const reValueChange = new RegExp(
-  `(\\d+(?:\\.\\d+)?|do|don|दो|दोन)\\s*(mg|ml|mcg)?\\s*(?:nahi|nahin|nai|नहीं|नाही|not)\\s*,?\\s*(\\d+(?:\\.\\d+)?)\\s*(mg|ml|mcg)?\\s*(\\S+)?`,
-  'iu',
-);
+let reValueChangeCache = null;
+const reValueChange = {
+  exec(s) {
+    reValueChangeCache ||= new RegExp(`(\\d+(?:\\.\\d+)?|do|don|दो|दोन)\\s*(mg|ml|mcg)?\\s*(?:${alt(NEG_WORDS)})${RB}\\s*,?\\s*(\\d+(?:\\.\\d+)?)\\s*(mg|ml|mcg)?\\s*(\\S+)?`, 'iu');
+    return reValueChangeCache.exec(s);
+  },
+};
 
 /** Meaningful leftover text (ignores fillers / punctuation). */
 function meaningful(s) {
   return s
     .replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ')
     .split(/\s+/)
-    .filter((w) => w && !FILLERS.includes(w) && !['hai', 'aahe', 'he', 'ahe', 'है', 'आहे', 'ka', 'ki', 'ke', 'aur', 'add', 'karo', 'kara', 'nahi', 'nahin', 'नाही', 'नहीं'].includes(w))
+    .filter((w) => w && !FILLERS.includes(w) && !NEG_WORDS.includes(w) && !['hai', 'aahe', 'he', 'ahe', 'है', 'आहे', 'ka', 'ki', 'ke', 'aur', 'add', 'karo', 'kara'].includes(w))
     .join(' ');
+}
+
+// ---------- self-corrections ("650 nahi, 500", "teen baar... nahi, do baar", "Amoxicillin... nahi, Azithromycin") ----------
+// Spellings vary between transcripts ("nahiin", "nahee", "nhi", "नहिं"): keep this list generous.
+export const NEG_WORDS = ['nahi', 'nahin', 'nahiin', 'nahii', 'nahee', 'nahim', 'nai', 'nhi', 'nahi ji', 'naahi', 'naahin', 'नहीं', 'नही', 'नहिं', 'नहि', 'नई', 'नाही', 'नाहीं',
+  'no', 'not', 'sorry', 'matlab', 'i mean', 'मतलब', 'correction', 'galat', 'गलत', 'chuk', 'चूक'];
+const NEG = `(?:${alt(NEG_WORDS)})${RB}`;
+const SEP = '[\\s,;:.…-]*';
+const TIME_UNITS = [...COUNT_UNITS, ...DAY_UNITS, ...WEEK_UNITS, ...MONTH_UNITS];
+const DOSE_UNITS = ['mg', 'ml', 'mcg', 'iu', 'k', 'एमजी', 'एमएल'];
+const ALL_UNITS = alt([...TIME_UNITS, ...DOSE_UNITS]);
+const reNumFix = new RegExp(`(?<![\\d.])(\\d+(?:\\.\\d+)?)(?:\\s*(${ALL_UNITS})${RB})?${SEP}${NEG}${SEP}(\\d+(?:\\.\\d+)?)(?:\\s*(${ALL_UNITS})${RB})?`, 'iu');
+const reWordTwoBeforeNeg = new RegExp(`${LB}(?:do|don|दो|दोन)(?=${SEP}${NEG})`, 'giu');
+const SLOT_ALL = Object.values(SLOT_WORDS).flat();
+const reSlotFix = new RegExp(`${LB}(?:${alt(SLOT_ALL)})${RB}${SEP}${NEG}${SEP}((?:${alt(SLOT_ALL)})${RB})`, 'iu');
+const reFoodFix = new RegExp(`${LB}(?:${alt([...FOOD_AFTER, ...FOOD_BEFORE])})${RB}${SEP}${NEG}${SEP}((?:${alt([...FOOD_AFTER, ...FOOD_BEFORE])})${RB})`, 'iu');
+const reNegWord = new RegExp(`${LB}${NEG}`, 'iu');
+const isTimeUnit = (u) => !!u && TIME_UNITS.includes(u.toLowerCase());
+
+/**
+ * Resolve spoken self-corrections inside one sentence so only the final value remains.
+ * "paracetamol 650 nahi, 500" -> "paracetamol 500"; "3 baar, nahi, 2 baar" -> "2 baar";
+ * "raat ko nahi subah" -> "subah"; "khaane se pehle nahi khaane ke baad" -> "khaane ke baad".
+ * A bare "650 nahi 500" with no medicine before it is left alone: it corrects the draft (change_value).
+ * Returns { text, removed: [generic] } where removed lists medicines the speaker took back.
+ */
+export function selfCorrect(sentence) {
+  let s = sentence.replace(reWordTwoBeforeNeg, '2');
+  for (let guard = 0; guard < 10; guard++) {
+    const m = reNumFix.exec(s);
+    if (!m) break;
+    const [whole, , unitX, y, unitY] = m;
+    const drugBefore = findDrugMentions(s.slice(0, m.index), { fuzzy: false }).length > 0;
+    if (!isTimeUnit(unitX) && !isTimeUnit(unitY) && !drugBefore) break;
+    const unit = unitY || unitX || '';
+    s = `${s.slice(0, m.index)}${y}${unit ? ` ${unit}` : ''}${s.slice(m.index + whole.length)}`;
+  }
+  for (const re of [reSlotFix, reFoodFix]) {
+    for (let guard = 0; guard < 5; guard++) {
+      const m = re.exec(s);
+      if (!m) break;
+      s = `${s.slice(0, m.index)}${m[1]}${s.slice(m.index + m[0].length)}`;
+    }
+  }
+  // Drug corrections: "amoxicillin, nahi, azithromycin 500 ..." drops amoxicillin and its details.
+  const removed = [];
+  for (let guard = 0; guard < 5; guard++) {
+    const ms = findDrugMentions(s);
+    let cutDone = false;
+    for (let i = 0; i + 1 < ms.length; i++) {
+      const between = s.slice(ms[i].end, ms[i + 1].start);
+      if (reNegWord.test(between) && !hasPhrase(between, REMOVE_CUES)) {
+        removed.push(ms[i].drug.generic);
+        s = s.slice(0, ms[i].start) + s.slice(ms[i + 1].start);
+        cutDone = true;
+        break;
+      }
+    }
+    if (!cutDone) break;
+  }
+  return { text: s.replace(/\s{2,}/g, ' ').replace(/^[\s,;]+/, ''), removed };
 }
 
 /**
@@ -625,13 +690,33 @@ function meaningful(s) {
  */
 export function parseDoctor(text, ctx = {}) {
   const actions = [];
-  for (const sentenceRaw of splitSentences(text)) {
+  const softened = String(text ?? '').replace(/\.{2,}|…/g, ', ').replace(/\s+[-–—]+\s+/g, ', ');
+  for (const sentenceRaw of splitSentences(softened)) {
     const np = parseNewPatient(sentenceRaw);
     if (np) {
       actions.push({ type: 'command', name: 'new_patient', patient: np, original: sentenceRaw });
       continue;
     }
-    const sentence = numberize(normalize(sentenceRaw));
+    let pre = numberize(normalize(sentenceRaw));
+    // A clip that *starts* with "nahi" corrects the medicine just dictated (the speaker paused
+    // and the previous clip was already sent): "nahi, 500" / "nahi, Azithromycin 500 ...".
+    const lead = actions.length === 0 ? new RegExp(`^\\s*${NEG}[\\s,;:.…-]*`, 'iu').exec(pre) : null;
+    if (lead) {
+      const rest = pre.slice(lead[0].length);
+      const firstDrug = findDrugMentions(rest)[0];
+      const bare = /^(\d+(?:\.\d+)?)\s*(mg|ml|mcg)?\s*$/iu.exec(rest.trim());
+      if (firstDrug && firstDrug.start <= 2) {
+        actions.push({ type: 'remove_med', target: 'focus', soft: true });
+        pre = rest;
+      } else if (bare) {
+        actions.push({ type: 'set_value', value: Number(bare[1]), unit: bare[2] || null });
+        continue;
+      }
+    }
+    const corrected = selfCorrect(pre);
+    const sentence = corrected.text;
+    // A medicine the speaker took back may already be in the draft (edit mode): remove it if so.
+    for (const g of corrected.removed) actions.push({ type: 'remove_med', generic: g, soft: true });
     let lastMed = null; // last add_med in this sentence, for "Azithromycin 500 roz ek vela, teen divas"
     let lastRepeat = null; // "Pichli dawai continue karo, teen mahine"
     let lastCert = null; // "Do din ka medical certificate banao, aaram ke liye"
