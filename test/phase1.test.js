@@ -162,3 +162,27 @@ test('provider status never claims OpenAI for a path that is not implemented', a
     delete process.env.OPENAI_API_KEY;
   }
 });
+
+test('A4 print views: prescription (draft watermark, generic caps + brand) and certificate', async () => {
+  const post = (url, body) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).then((r) => r.json());
+  const open = await post('/api/visits/open/p-irfan', { fresh: true });
+  const id = open.visit.id;
+  await post(`/api/visits/${id}/utterance`, { text: 'Acidity wala template lagao. Smoking kam karo. Do din ka medical certificate banao, aaram ke liye.' });
+  let html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
+  assert.match(html, /DRAFT · NOT APPROVED/);
+  assert.match(html, /PANTOPRAZOLE 40 mg<\/span> <span class="sub">\(Pan 40\)<\/span>/);
+  assert.match(html, /Reg\. No\. <strong>MMC-DEMO-04821<\/strong>/);
+  assert.match(html, /Generic medicines with the same salt and strength may be used\./);
+  assert.match(html, /Allergies: none known/);
+  await post(`/api/visits/${id}/approve`);
+  html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
+  assert.doesNotMatch(html, /DRAFT · NOT APPROVED/);
+  const cert = await (await fetch(`${base}/print/visit/${id}/doc/0`)).text();
+  assert.match(cert, /MEDICAL CERTIFICATE/);
+  assert.match(cert, /Mr\. <strong>Mohammed Irfan Shaikh<\/strong>, aged 34 years/);
+  assert.match(cert, /advised rest for <strong>2 \(two\) days<\/strong>/);
+  assert.match(cert, /acidity \/ gastritis/);
+  const ram = await post('/api/visits/open/p-ramesh', { fresh: true });
+  assert.match(await (await fetch(`${base}/print/visit/${ram.visit.id}/rx`)).text(), /ALLERGIES: PENICILLIN \(SKIN RASH\)/);
+  assert.equal((await fetch(`${base}/print/visit/nope/rx`)).status, 404);
+});

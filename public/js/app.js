@@ -241,7 +241,8 @@ async function handleText(text, speaker, timing, source) {
     if (c.name === 'move_to_patient' && r.moved) sayParts.push(r.moved.say);
     if (c.name === 'next_patient') after = () => aglaPatient();
     if (c.name === 'new_patient') after = () => createPatient(c.patient);
-    if (c.name === 'print' || c.name === 'day_summary' || c.name === 'export_record') toast(`“${c.name.replace(/_/g, ' ')}” arrives in Phase 4.`);
+    if (c.name === 'print') openPrint('rx');
+    if (c.name === 'day_summary' || c.name === 'export_record') toast(`“${c.name.replace(/_/g, ' ')}” arrives later in Phase 4.`);
   }
   if (r.approval?.ok) {
     state.card = r.approval.card;
@@ -616,7 +617,7 @@ function renderDraftView() {
   ab.hidden = !locked;
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
-    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}. Say “agla patient” for the next patient. (Printing arrives in Phase 4.)`;
+    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}. Say “print karo” to print, or “agla patient” for the next patient.`;
   }
 }
 
@@ -755,6 +756,13 @@ function wire() {
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
+  $('#btn-print').addEventListener('click', () => openPrint('rx'));
+  $('#btn-print-close').addEventListener('click', () => $('#print-dialog').close());
+  $('#btn-print-now').addEventListener('click', () => $('#print-frame').contentWindow?.print());
+  $('#print-tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-print-tab]');
+    if (b) openPrint(b.dataset.printTab);
+  });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-play]');
     if (b) playSample(b.dataset.play).catch(showError);
@@ -856,6 +864,11 @@ function wire() {
   });
 
   $('#draft').addEventListener('click', (e) => {
+    const pd = e.target.closest('[data-print-doc]');
+    if (pd) {
+      openPrint(pd.dataset.printDoc);
+      return;
+    }
     const rm = e.target.closest('[data-remove]');
     if (rm) {
       state.chain = state.chain.then(() => handleText(`${rm.dataset.remove} hatao`, 'doctor', null, 'button')).catch(showError);
@@ -909,6 +922,25 @@ function wire() {
   });
 }
 
+// ---------------------------------------------------------------- print preview
+const PRINTABLE = new Set(['medical_certificate', 'fitness_certificate']);
+const DOC_NAME = { rx: 'Prescription', medical_certificate: 'Medical certificate', fitness_certificate: 'Fitness certificate', referral: 'Referral letter', lab_order: 'Lab order' };
+
+/** Open the A4 preview: 'rx' or a document index. */
+function openPrint(which = 'rx') {
+  const v = state.visit;
+  if (!v) return;
+  const tabs = [{ key: 'rx', label: DOC_NAME.rx, url: `/print/visit/${v.id}/rx` }];
+  v.draft.documents.forEach((d, i) => {
+    if (PRINTABLE.has(d.kind)) tabs.push({ key: String(i), label: DOC_NAME[d.kind], url: `/print/visit/${v.id}/doc/${i}` });
+  });
+  const current = tabs.find((t) => t.key === String(which)) || tabs[0];
+  $('#print-tabs').innerHTML = tabs.map((t) => `<button type="button" class="seg ${t === current ? 'active' : ''}" data-print-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('');
+  $('#print-frame').src = current.url;
+  const dlg = $('#print-dialog');
+  if (!dlg.open) dlg.showModal();
+}
+
 // ---------------------------------------------------------------- sample visits
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
@@ -945,6 +977,19 @@ const demo = createDemoPlayer({
   stopSpeaking: () => {
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
+  },
+  extraSteps: (patient) => ['Print preview', ...(patient.demo.doctorSays.match(/certificate/i) ? ['Certificate'] : [])],
+  afterApproval: async (patient, t) => {
+    t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
+    openPrint('rx');
+    await t.sleep(3500);
+    const certIdx = state.visit.draft.documents.findIndex((d) => PRINTABLE.has(d.kind));
+    if (certIdx >= 0) {
+      t.step('Certificate', 'prefilled from the visit');
+      openPrint(certIdx);
+      await t.sleep(3500);
+    }
+    $('#print-dialog').close();
   },
 });
 

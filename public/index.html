@@ -108,6 +108,7 @@
               <select id="template-select" class="btn btn-secondary btn-sm" aria-label="Apply a template"><option value="">Template…</option></select>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-continue" title="Pichli dawai continue karo">Continue regular meds</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-print" title="Print karo">🖨 Print</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
               <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve</button>
             </div>
@@ -127,6 +128,20 @@
       <div id="card" hidden></div>
     </aside>
   </main>
+
+  <dialog id="print-dialog" class="dialog dialog-wide" aria-labelledby="print-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="print-title">Print preview</h2>
+        <div class="print-tabs" id="print-tabs"></div>
+        <div class="print-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-print-now">Print</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-print-close" aria-label="Close">✕</button>
+        </div>
+      </div>
+      <iframe id="print-frame" title="A4 print preview" class="print-frame"></iframe>
+    </div>
+  </dialog>
 
   <dialog id="settings" class="dialog" aria-labelledby="settings-title">
     <form method="dialog" class="dialog-inner">

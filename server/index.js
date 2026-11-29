@@ -9,6 +9,7 @@ import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.j
 import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
+import { renderPrescription, renderCertificate } from './print.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -129,6 +130,35 @@ export function createApp({ store = createStore() } = {}) {
   api.use((_req, res) => res.status(404).json({ error: 'not found' }));
 
   app.use('/api', api);
+
+  // ---- A4 print views (prescription and documents), draft or approved ----
+  const printCtx = (req, res) => {
+    const session = store.db.sessions[req.params.visitId];
+    if (!session) {
+      res.status(404).type('text/plain').send('Visit not found. Open the patient again and retry.');
+      return null;
+    }
+    const patient = store.db.patients[session.patientId];
+    const date = (session.approvedAt || new Date().toISOString()).slice(0, 10);
+    return { session, patient, doctor: store.db.doctor, date };
+  };
+  app.get('/print/visit/:visitId/rx', (req, res) => {
+    const c = printCtx(req, res);
+    if (!c) return;
+    store.logAccess('print prescription', c.patient.id);
+    store.save();
+    res.type('html').send(renderPrescription(c));
+  });
+  app.get('/print/visit/:visitId/doc/:index', (req, res) => {
+    const c = printCtx(req, res);
+    if (!c) return;
+    const doc = c.session.draft.documents[Number(req.params.index)];
+    if (!doc) return res.status(404).type('text/plain').send('Document not found.');
+    store.logAccess(`print ${doc.kind.replace(/_/g, ' ')}`, c.patient.id);
+    store.save();
+    if (doc.kind === 'medical_certificate' || doc.kind === 'fitness_certificate') return res.type('html').send(renderCertificate({ ...c, doc }));
+    res.status(501).type('text/plain').send('This document type is coming in a later step.');
+  });
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
   // Patient view deep link (Phase 4) and any other client route fall back to the SPA shell.
   app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'index.html')));

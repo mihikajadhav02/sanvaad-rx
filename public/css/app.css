@@ -270,3 +270,8 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .consult-head .btn-sm { margin-top: 0.3rem; }
 .banner-error { background: var(--red-soft); color: var(--red); border-bottom-color: #f3b8b2; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .banner:not([hidden]) ~ .workspace { height: auto; min-height: calc(100vh - 100px); }
+.dialog-wide { width: min(980px, 96vw); }
+.print-frame { width: 100%; height: min(78vh, 1100px); border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.print-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.print-tabs .seg { min-height: 36px; padding: 0.3rem 0.8rem; }
+.print-actions { display: flex; gap: 0.4rem; }
