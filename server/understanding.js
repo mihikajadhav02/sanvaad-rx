@@ -3,8 +3,8 @@
 // - with a key, OpenAI handles the medicines. Its JSON is validated against the drug list and the
 //   transcript (no invented numbers or brands), then the same safety rules run on the result.
 // Falls back to the rules parser if there is no key, the call fails, or it takes over 4 s.
-import { parseDoctor } from './parser.js';
-import { getDrug, findDrugMentions } from './drugs.js';
+import { parseDoctor, NEG_WORDS } from './parser.js';
+import { getDrug, findDrugMentions, dosesPerDay } from './drugs.js';
 import { normalize, numberize, titleCase } from './text.js';
 import { providerStatus } from './config.js';
 import { extractMedicines } from './providers/openai-llm.js';
@@ -20,11 +20,61 @@ export function numbersSaid(text) {
   return new Set((s.match(/\d+(?:\.\d+)?/g) || []).map(Number));
 }
 
-/** Should this line go to the LLM? Only when it is about medicines (saves time and money). */
-export function wantsLLM(text, ruleActions) {
+/** Is this line about medicines at all? (Lines without one never go to the LLM.) */
+export function wantsLLM(text, ruleActions, draft = null) {
   if (ruleActions.some((a) => a.type === 'template' || a.type === 'repeat_meds')) return false; // deterministic paths
-  if (ruleActions.some((a) => MED_ACTIONS.has(a.type))) return true;
-  return findDrugMentions(numberize(normalize(text))).length > 0;
+  const named = findDrugMentions(numberize(normalize(text))).length > 0;
+  if (ruleActions.some((a) => MED_ACTIONS.has(a.type))) {
+    // "Fever since two days" reads like a duration edit, but with no medicine in the draft and none
+    // named it can only be a complaint, unless a strength-like number suggests an unknown drug name.
+    const onlyEdits = ruleActions.every((a) => !MED_ACTIONS.has(a.type) || a.type === 'update_med' || a.type === 'change_value');
+    if (draft && !draft.medicines.length && !named && onlyEdits && ![...numbersSaid(text)].some((n) => n > 31)) return false;
+    return true;
+  }
+  return named;
+}
+
+const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const RE_CORRECTION = new RegExp(`(?<![\\p{L}\\p{M}])(?:${NEG_WORDS.map(esc).join('|')})(?![\\p{L}\\p{M}])`, 'iu');
+
+/**
+ * Latency routing. A "clean" medicine line is used straight from the rules parser (no network
+ * round trip); only lines the rules parser may get wrong go to GPT. Returns null when the line is
+ * clean, otherwise the reason it needs GPT.
+ * Clean = only new medicines (or removals of a named one), no correction word, every name matched
+ * without doubt, strength + frequency + duration present (duration not needed for SOS), and every
+ * number said is explained by the result (a stray number usually means a drug name the rules
+ * parser did not recognise).
+ */
+export function needsLLM(text, ruleActions) {
+  if (RE_CORRECTION.test(normalize(text))) return 'correction word';
+  const med = ruleActions.filter((a) => MED_ACTIONS.has(a.type));
+  if (!med.length) return 'drug name not matched';
+  if (med.some((a) => a.type !== 'add_med' && !(a.type === 'remove_med' && a.generic))) return 'edit of an earlier medicine';
+  const adds = med.filter((a) => a.type === 'add_med').map((a) => a.med);
+  if (adds.some((m) => m.ambiguous?.length)) return 'unclear drug name';
+  for (const m of adds) {
+    if (m.strengthValue == null) return 'strength missing';
+    if (!m.frequency) return 'frequency missing';
+    if (m.durationDays == null && m.frequency !== 'SOS') return 'duration missing';
+  }
+  const explained = new Set([1]);
+  for (const a of ruleActions) {
+    if (a.type === 'add_med') {
+      const m = a.med;
+      for (const v of [m.strengthValue, m.perMl, m.doseValue, dosesPerDay(m.frequency)]) if (v != null) explained.add(v);
+      for (const v of `${m.generic} ${m.brand || ''}`.match(/\d+/g) || []) explained.add(Number(v)); // "Vitamin D3"
+
+      if (m.strengthUnit === 'mg' && m.strengthValue >= 1000) explained.add(m.strengthValue / 1000);
+      if (m.durationDays != null) [1, 7, 30].forEach((k) => explained.add(m.durationDays / k));
+    } else {
+      // Non-medicine findings on the same line (vitals, follow-up, certificate days...).
+      for (const v of JSON.stringify(a).match(/\d+(?:\.\d+)?/g) || []) explained.add(Number(v));
+    }
+  }
+  const stray = [...numbersSaid(text)].filter((n) => !explained.has(n));
+  if (stray.length) return `unexplained number ${stray[0]}`;
+  return null;
 }
 
 function resolveDrug(name, brand) {
@@ -126,7 +176,10 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
   const ruleActions = parseDoctor(text, ctx);
   const result = { actions: ruleActions, understanding: 'rules', llmMs: null, fallback: null, dropped: [] };
   if (providerStatus().providers.understanding !== 'openai') return { ...result, fallback: 'key not set' };
-  if (!wantsLLM(text, ruleActions)) return { ...result, fallback: 'no medicines in this line' };
+  if (!wantsLLM(text, ruleActions, draft)) return { ...result, fallback: 'no medicines in this line' };
+  const reason = needsLLM(text, ruleActions);
+  if (!reason) return { ...result, fallback: 'clean line', routed: 'clean line' };
+  result.reason = reason;
   if (!allow('llm')) return { ...result, fallback: `daily OpenAI understanding limit reached (${limits().llm})` };
   const t0 = performance.now();
   try {
@@ -154,6 +207,7 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
       understanding: 'openai',
       llmMs: result.llmMs,
       fallback: null,
+      reason,
       dropped,
       model: out.model,
     };

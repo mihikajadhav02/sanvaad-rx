@@ -54,12 +54,13 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
   - **Low-confidence lines are not used:** empty lines, typical speech-to-text noise ("Thank you."), low browser confidence, repeated words, or a doctor line with nothing recognisable get *"Phir se boliye"*, and the draft is left unchanged. Typed lines are never rejected.
   - **The patient's language** is detected from their first answer (consent or complaint; "हो" is Marathi, "हाँ" Hindi). *"Marathi / Hindi / English mein bolo"* overrides it for the visit, and explanations and teach-back follow it.
   - **My vocabulary** (Settings): the doctor's own spellings or brand names, each mapped to a medicine in the list, so safety checks still apply. They are fed into the transcription keywords, the drug matcher and the OpenAI prompt.
-- **Understanding with OpenAI** (with a key): each doctor line that mentions medicines goes to GPT (`gpt-6-luna`, reasoning `none`, strict JSON schema) together with the current draft. GPT returns only the medicines that line adds, changes or removes, with corrections applied and the last value winning: "Paracetamol, 650? नहीं, actually 500." gives PARACETAMOL 500 mg.
+- **Understanding with OpenAI** (with a key): a doctor line that mentions medicines goes to GPT (`gpt-6-luna`, reasoning `none`, strict JSON schema) together with the current draft. GPT returns only the medicines that line adds, changes or removes, with corrections applied and the last value winning: "Paracetamol, 650? नहीं, actually 500." gives PARACETAMOL 500 mg.
   - The result is validated: names must match the drug list (otherwise flagged to confirm), any number must actually have been said (an invented strength or duration becomes "please confirm"), and a brand is kept only if it was spoken.
   - The same safety rules then run on the result.
+  - **Only lines that need it go to GPT.** A clean line (every name matched without doubt, strength, frequency and duration said, no correction word, and every number explained) uses the rules result at once, with no network round trip, so it stays under 2 s. A line goes to GPT when it has a correction word (nahi, नहीं, नाही, no, actually, sorry, I mean…), an unclear or unmatched name, a missing field, a number the rules could not place, or an edit of an earlier medicine.
   - Vitals, tests, templates, documents and commands always use the rules parser.
   - Falls back to the rules parser if there's no key, the call fails, or it takes over 4 s.
-  - The header chip shows "Understanding: OpenAI". The "heard in" breakdown shows which engine understood each line and how long the model took.
+  - The header chip shows "Understanding: OpenAI". The "heard in" chip shows which engine understood each line and why (for example "rules · clean line" or "OpenAI · correction word"), and its hover breakdown shows how long the model took.
   - A warm-up call at start-up avoids the slow first request.
 - **Understanding by rules** (always on; the no-key path and the fallback): a rule-based parser for Roman and Devanagari Hinglish/Marathi/English:
   - spoken numbers ("saade chhe sau", "पाचशे");
@@ -210,9 +211,10 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 - **Demo integrations only:**
   - The pharmacy order and WhatsApp sending are demos: nothing is transmitted to a pharmacy, and WhatsApp opens with the message ready for a person to send.
   - Real WhatsApp Business API sending is out of scope.
-- **Latency with OpenAI understanding:**
-  - Measured: about 0.9 s transcription + about 1.4 s understanding (median model time 1.36 s, 90th percentile about 2 s).
-  - So "heard in" is about **2.5–3 s** with a key, over the 2 s target. The rules parser alone takes about 0.02 s.
+- **Latency with a key:**
+  - Clean medicine lines (all fields said, names matched, no correction word) use the rules result at once: measured about 1.0–1.3 s transcription + 0.02 s understanding, plus 0.55 s pause detection, so "heard in" is about **1.6–1.9 s**.
+  - Lines with a correction word, an unclear or unmatched name, a missing strength, frequency or duration, or an edit of an earlier medicine go to GPT: about 1.2–1.6 s more, so **2.4–3 s** for those lines. In the eval, 38 of 53 medicine lines were clean.
+  - The "heard in" chip shows which engine handled each line and why; Settings shows the median for each.
   - The doctor's readback uses the browser voice to keep latency low; only patient-facing speech uses OpenAI.
 - **Voices:**
   - Without a key, quality depends on the browser's installed voices, and many systems have no Marathi voice.
@@ -233,9 +235,9 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 2. **Patient side:**
    - Real sending through the **WhatsApp Business API**: approved message templates, the PDF and voice note as media, delivery and read receipts, and patient opt-in and opt-out. Out of scope for this prototype.
    - Move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
-2. **Pharmacy:** real integrations (Jan Aushadhi and local chemists) with stock checks, patient-side payment, and a delivery status sent back to the patient.
-3. **Faster understanding:** use the rules result at once for clean lines, and send only lines with corrections or unclear names to GPT; or stream the model output. Either would bring "heard in" back under 2 s.
-4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
+3. **Pharmacy:** real integrations (Jan Aushadhi and local chemists) with stock checks, patient-side payment, and a delivery status sent back to the patient.
+4. **Faster corrections:** stream GPT's output so lines with corrections also come back under 2 s.
+5. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
 
 ## Project layout
 

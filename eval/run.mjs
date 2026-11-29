@@ -110,9 +110,13 @@ for (const engine of engines) {
   console.log(`Wrong drugs saved: ${tot.wrong}${tot.wrong ? '  <-- MUST BE 0' : ''}`);
   md += `| **All** | **${tot.n}** | **${pct(tot.pass, tot.n)}** | **${pct(tot.fieldsRight, tot.fields)}** | **${tot.wrong}** |\n\n`;
   if (engine === 'openai') {
-    const ms = res.rows.map((x) => x.r.ms).filter(Boolean).sort((a, b) => a - b);
-    const fell = res.rows.filter((x) => x.r.used.startsWith('rules') && !/no medicines|saw no medicine/.test(x.r.used)).length;
-    md += `Median time per line ${ms[Math.floor(ms.length / 2)]} ms; fell back to rules on ${fell} line(s).\n\n`;
+    const med = (xs) => { const t = xs.map((x) => x.r.ms).sort((a, b) => a - b); return t.length ? t[Math.floor(t.length / 2)] : null; };
+    const viaGpt = res.rows.filter((x) => x.r.used === 'openai');
+    const clean = res.rows.filter((x) => x.r.used === 'rules (clean line)');
+    const fell = res.rows.filter((x) => x.r.used.startsWith('rules') && !/no medicines|saw no medicine|clean line/.test(x.r.used)).length;
+    const line = `Routing: ${clean.length} clean line(s) used the rules result at once (median ${med(clean)} ms, no network); ${viaGpt.length} line(s) went to GPT (median ${med(viaGpt)} ms) because of a correction word, an unclear or unmatched name, or a missing field; fell back to rules on ${fell} line(s).`;
+    console.log(line);
+    md += `${line}\n\n`;
   }
   const misses = res.rows.filter((x) => !x.r.pass);
   if (misses.length) {

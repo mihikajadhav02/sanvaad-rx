@@ -1,7 +1,7 @@
 // OpenAI understanding: validation of GPT output and the fallbacks. No network: the extractor is mocked.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { llmToActions, understandDoctorLine, numbersSaid, wantsLLM } from '../server/understanding.js';
+import { llmToActions, understandDoctorLine, numbersSaid, wantsLLM, needsLLM } from '../server/understanding.js';
 import { emptyDraft, applyActions } from '../server/draft.js';
 import { parseDoctor } from '../server/parser.js';
 import { checkSafety } from '../server/safety.js';
@@ -125,5 +125,49 @@ test('daily caps: understanding falls back to rules when DAILY_LLM_LIMIT is reac
   } finally {
     delete process.env.OPENAI_API_KEY;
     delete process.env.DAILY_LLM_LIMIT;
+  }
+});
+
+test('latency routing: clean lines use the rules result at once; only risky lines go to GPT', async () => {
+  const route = (t) => needsLLM(t, parseDoctor(t, ctx));
+  // Clean: one or more medicines, all fields said, names matched without doubt.
+  for (const t of [
+    'Paracetamol 650 teen vela paach divas jevnanantar',
+    'Azithromycin 500 roz ek baar teen din',
+    'Pan 40 subah khaali pet do hafte',
+    'Metformin 500 BD after meals for one month',
+    'Vitamin D3 60000 IU weekly for 8 weeks',
+    'Ondansetron 4 SOS',
+    'Dolo 650 teen baar paanch din. Crocin 500 do baar teen din',
+    'Paracetamol hatao',
+  ]) assert.equal(route(t), null, t);
+  // Sent to GPT, with the reason shown in the "heard in" breakdown.
+  assert.equal(route('Paracetamol 650 nahi 500 teen baar paanch din'), 'correction word');
+  assert.equal(route('Azithromycin 500 once a day for 3 days, I mean 5 days'), 'correction word');
+  assert.equal(route('Amoxicillin sorry Azithromycin 500 once a day'), 'correction word');
+  assert.equal(route('Cefuxime 200 do baar paanch din'), 'unclear drug name');
+  assert.equal(route('Losix 40 once daily'), 'unclear drug name');
+  assert.equal(route('Paracetamol 650'), 'frequency missing');
+  assert.equal(route('Pantoprazole 40 subah khaali pet'), 'duration missing');
+  assert.equal(route('Paracetamol teen baar paanch din'), 'strength missing');
+  assert.equal(route('Paracetamol 650 teen vela paach divas, Xyzolin 200 do vela'), 'unexplained number 200');
+  assert.equal(route('Xyzolin 200 twice daily for 5 days'), 'edit of an earlier medicine');
+  // Complaint lines with a duration are not medicine lines.
+  assert.equal(wantsLLM('Patient has fever and cough since two days', parseDoctor('Patient has fever and cough since two days', ctx), emptyDraft(patient)), false);
+
+  process.env.OPENAI_API_KEY = 'sk-test-mocked-not-a-real-key-000000000000';
+  try {
+    let called = 0;
+    const extract = async () => { called++; return { data: { mentions_medicines: true, removed_ids: [], medicines: [med({ strength_value: 500, strength_unit: 'mg', frequency: '1-1-1', duration_days: 5 })] }, ms: 5, model: 'mock' }; };
+    const clean = await understandDoctorLine('Paracetamol 650 teen baar paanch din', emptyDraft(patient), ctx, { extract });
+    assert.equal(called, 0);
+    assert.equal(clean.understanding, 'rules');
+    assert.equal(clean.fallback, 'clean line');
+    const risky = await understandDoctorLine('Paracetamol 650 nahi 500 teen baar paanch din', emptyDraft(patient), ctx, { extract });
+    assert.equal(called, 1);
+    assert.equal(risky.understanding, 'openai');
+    assert.equal(risky.reason, 'correction word');
+  } finally {
+    delete process.env.OPENAI_API_KEY;
   }
 });

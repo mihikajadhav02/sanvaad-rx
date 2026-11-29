@@ -273,7 +273,7 @@ async function handleText(text, speaker, timing, source) {
   }
   const u = r.understanding;
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
-    ? u.engine === 'openai' ? ` · understood by OpenAI (${(u.ms / 1000).toFixed(1)} s)` : ` · rules parser (${u.fallback})`
+    ? u.engine === 'openai' ? ` · understood by OpenAI${u.reason ? ` (${u.reason})` : ''}, ${(u.ms / 1000).toFixed(1)} s` : ` · rules parser (${u.fallback})`
     : '';
   line.textContent = (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
   line.hidden = false;
@@ -398,15 +398,17 @@ function recordLatency(timing, readyAt, kind, ttsStartMs = null) {
     llmMs: timing.understanding?.engine === 'openai' ? timing.understanding.ms : null,
     ttsStartMs,
   };
-  const uEngine = timing.understanding ? (timing.understanding.engine === 'openai' ? 'OpenAI' : `rules${timing.understanding.fallback && timing.understanding.fallback !== 'key not set' ? `: ${timing.understanding.fallback}` : ''}`) : 'rules';
+  const tu = timing.understanding;
+  const uEngine = tu ? (tu.engine === 'openai' ? `OpenAI${tu.reason ? `: ${tu.reason}` : ''}` : `rules${tu.fallback && tu.fallback !== 'key not set' ? `: ${tu.fallback}` : ''}`) : 'rules';
+  const route = tu?.engine === 'openai' ? `OpenAI${tu.reason ? ` · ${tu.reason}` : ''}` : tu?.fallback === 'clean line' ? 'rules · clean line' : 'rules';
   const el = $('#latency');
   el.hidden = false;
-  el.textContent = `${kind === 'readback' ? 'heard' : 'noted'} in ${(total / 1000).toFixed(1)} s`;
+  el.textContent = `${kind === 'readback' ? 'heard' : 'noted'} in ${(total / 1000).toFixed(1)} s · ${route}`;
   el.classList.toggle('slow', total > 2000);
   const f = (ms) => (ms == null ? '–' : `${(ms / 1000).toFixed(2)} s`);
   el.title = `${timing.engine === 'openai' ? 'OpenAI' : 'Browser'} speech · pause detection ${f(parts.endpointMs)} · ${timing.engine === 'openai' ? 'upload + transcription' : 'recognition'} ${f(parts.sttMs)} · ${parts.queueMs > 50 ? `waited for previous line ${f(parts.queueMs)} · ` : ''}understanding ${f(parts.parseMs)} (${uEngine}${parts.llmMs != null ? `, model ${f(parts.llmMs)}` : ''}) · voice start ${f(parts.ttsStartMs)}`;
   console.info(`[latency] ${Math.round(total)} ms ${kind}`, Object.fromEntries(Object.entries(parts).map(([k, v]) => [k, v == null ? null : Math.round(v)])));
-  api.latency({ totalMs: total, ...parts, engine: timing.engine, kind, understanding: timing.understanding?.engine || 'rules' }).catch(() => {});
+  api.latency({ totalMs: total, ...parts, engine: timing.engine, kind, understanding: tu?.engine || 'rules', route }).catch(() => {});
 }
 
 /** Full readback: one medicine at a time, with a short listening gap after each for corrections. */
@@ -795,8 +797,9 @@ async function openSettings() {
     const m = await api.metrics();
     $('#latency-stats').innerHTML = m.count
       ? `Median <strong>${(m.medianMs / 1000).toFixed(2)} s</strong> · 90th percentile ${(m.p90Ms / 1000).toFixed(2)} s · ${m.under2s}% under 2 s (${m.count} measured)
+         ${['rules', 'openai'].filter((k) => m.byRoute?.[k]?.count).map((k) => `<div class="muted">${k === 'rules' ? 'Clean lines (rules, no GPT)' : 'Lines sent to GPT'}: median ${(m.byRoute[k].medianMs / 1000).toFixed(2)} s · ${m.byRoute[k].under2s}% under 2 s (${m.byRoute[k].count})</div>`).join('')}
          <div class="log-wrap" style="max-height:140px;margin-top:0.4rem"><table class="log"><thead><tr><th>Time</th><th>Total</th><th>Engine</th><th>Pause</th><th>STT</th><th>Understanding</th><th>Voice</th></tr></thead><tbody>
-         ${m.recent.map((x) => `<tr><td>${esc(fmtTime(x.at))}</td><td>${(x.totalMs / 1000).toFixed(2)} s</td><td>${esc(x.engine)}</td><td>${x.endpointMs ?? '–'}</td><td>${x.sttMs ?? '–'}</td><td>${x.parseMs ?? '–'} ${esc(x.understanding === 'openai' ? '(OpenAI)' : '(rules)')}</td><td>${x.ttsStartMs ?? '–'}</td></tr>`).join('')}
+         ${m.recent.map((x) => `<tr><td>${esc(fmtTime(x.at))}</td><td>${(x.totalMs / 1000).toFixed(2)} s</td><td>${esc(x.engine)}</td><td>${x.endpointMs ?? '–'}</td><td>${x.sttMs ?? '–'}</td><td>${x.parseMs ?? '–'} ${esc(x.route ? `(${x.route})` : x.understanding === 'openai' ? '(OpenAI)' : '(rules)')}</td><td>${x.ttsStartMs ?? '–'}</td></tr>`).join('')}
          </tbody></table></div>`
       : 'No measurements yet. Speak a medicine line to measure.';
     const log = await api.accessLog();

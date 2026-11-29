@@ -217,9 +217,9 @@ export function visitsRouter(store) {
       const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
       // OpenAI understanding for medicines when the key is set (validated), rules otherwise / as fallback.
       const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
-      extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, dropped: u.dropped, model: u.model || null };
+      extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, reason: u.reason || null, dropped: u.dropped, model: u.model || null };
       line.understanding = u.understanding;
-      if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (fallback: ${u.fallback})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
+      if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.reason ? ` [${u.reason}]` : ''}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (${u.fallback === 'clean line' ? 'clean line, no GPT' : `fallback: ${u.fallback}`})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
       // A spoken line we did not really hear: ask again, change nothing.
       const unsure = spoken ? lowConfidence(line.text, u.actions, { confidence: req.body?.confidence ?? null }) : null;
       if (unsure) {
@@ -875,7 +875,7 @@ export function visitsRouter(store) {
   r.post('/metrics/latency', (req, res) => {
     const b = req.body || {};
     const n = (x) => (Number.isFinite(Number(x)) ? Math.round(Number(x)) : null);
-    const entry = { at: new Date().toISOString(), totalMs: n(b.totalMs), sttMs: n(b.sttMs), uploadMs: n(b.uploadMs), parseMs: n(b.parseMs), llmMs: n(b.llmMs), ttsStartMs: n(b.ttsStartMs), endpointMs: n(b.endpointMs), engine: String(b.engine || '').slice(0, 20), kind: String(b.kind || '').slice(0, 20), understanding: b.understanding === 'openai' ? 'openai' : 'rules' };
+    const entry = { at: new Date().toISOString(), totalMs: n(b.totalMs), sttMs: n(b.sttMs), uploadMs: n(b.uploadMs), parseMs: n(b.parseMs), llmMs: n(b.llmMs), ttsStartMs: n(b.ttsStartMs), endpointMs: n(b.endpointMs), engine: String(b.engine || '').slice(0, 20), kind: String(b.kind || '').slice(0, 20), understanding: b.understanding === 'openai' ? 'openai' : 'rules', route: String(b.route || '').slice(0, 40) };
     if (entry.totalMs == null) return res.status(400).json({ error: 'totalMs required' });
     const m = db().metrics.latency;
     m.push(entry);
@@ -887,9 +887,17 @@ export function visitsRouter(store) {
 
   r.get('/metrics', (_req, res) => {
     const m = db().metrics.latency;
-    const totals = m.map((x) => x.totalMs).sort((a, b) => a - b);
-    const pct = (q) => (totals.length ? totals[Math.min(totals.length - 1, Math.floor(q * totals.length))] : null);
-    res.json({ count: m.length, medianMs: pct(0.5), p90Ms: pct(0.9), under2s: totals.length ? Math.round((100 * totals.filter((t) => t < 2000).length) / totals.length) : null, recent: m.slice(-20).reverse() });
+    const stats = (rows) => {
+      const t = rows.map((x) => x.totalMs).sort((a, b) => a - b);
+      const q = (k) => (t.length ? t[Math.min(t.length - 1, Math.floor(k * t.length))] : null);
+      return { count: t.length, medianMs: q(0.5), p90Ms: q(0.9), under2s: t.length ? Math.round((100 * t.filter((x) => x < 2000).length) / t.length) : null };
+    };
+    // Split by who understood the line: clean lines (rules, no network) vs lines sent to GPT.
+    const byRoute = {
+      rules: stats(m.filter((x) => x.understanding !== 'openai')),
+      openai: stats(m.filter((x) => x.understanding === 'openai')),
+    };
+    res.json({ ...stats(m), byRoute, recent: m.slice(-20).reverse() });
   });
 
   return r;

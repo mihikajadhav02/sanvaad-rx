@@ -22,5 +22,5 @@ A case passes when the draft afterwards has exactly the expected medicines with 
 | English | 18 | 100% | 100% | 0 |
 | **All** | **60** | **100%** | **100%** | **0** |
 
-Median time per line 1163 ms; fell back to rules on 0 line(s).
+Routing: 38 clean line(s) used the rules result at once (median 5 ms, no network); 15 line(s) went to GPT (median 1262 ms) because of a correction word, an unclear or unmatched name, or a missing field; fell back to rules on 0 line(s).
 
