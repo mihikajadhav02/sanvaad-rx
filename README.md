@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 169 tests, no keys needed
+npm test                      # 170 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -72,6 +72,8 @@ Things to know:
 This was tested locally by running the image as Railway does (`PORT=8080`, an empty root-owned volume, `RAILWAY_PUBLIC_DOMAIN` set). It has not been deployed to Railway itself.
 
 ## Try it without a microphone
+
+On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you through the queue, a visit (typed, exactly as it would be spoken), the safety flag, the confirmation card, the patient's view, the health card and Aaj ka summary. No key or microphone needed.
 
 1. Click **▶** next to any patient in the queue, or a **▶ sample visit** button on the start screen.
 2. The sample visit types that patient's lines as if spoken and runs the real pipeline:

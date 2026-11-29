@@ -2,6 +2,8 @@
 
 **Start:** `docker compose up --build`, then open **http://localhost:3000**. No keys are needed. All data is fictional.
 
+**Fastest start:** click **🧭 Take a 2-minute tour** on the start screen (best right after a fresh start or Reset demo data).
+
 ## 1. Watch a full visit (no microphone needed)
 
 Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. The dark bar at the top shows each step.

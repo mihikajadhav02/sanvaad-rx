@@ -380,3 +380,14 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .emergency-banner .em-note { font-weight: 400; font-size: 0.85rem; opacity: 0.9; margin-top: 0.3rem; }
 .qcard.urgent { border-color: #b42318; background: #fef3f2; }
 .q-urgent { color: #b42318; font-weight: 800; font-size: 0.85rem; margin-bottom: 0.2rem; }
+
+/* Guided tour */
+.tour-pop { position: fixed; z-index: 10000; background: #111827; color: #fff; border-radius: 14px; padding: 0.9rem 1rem; box-shadow: 0 12px 40px rgb(0 0 0 / 35%); font-size: 0.95rem; line-height: 1.45; }
+.tour-pop .tour-title { font-weight: 800; margin-bottom: 0.3rem; }
+.tour-pop .tour-row { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.7rem; }
+.tour-pop .tour-count { margin-right: auto; opacity: 0.7; font-size: 0.85rem; }
+.tour-pop .btn-ghost { color: #e5e7eb; }
+.tour-pop.tour-wait { opacity: 0.75; }
+.tour-pop.tour-wait .tour-row button { pointer-events: none; }
+.tour-focus { outline: 3px solid #f59e0b !important; outline-offset: 3px; border-radius: 10px; transition: outline-color 0.2s; }
+#btn-tour { margin-left: 0.5rem; }

@@ -7,6 +7,7 @@ import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
 import { createDemoPlayer } from './demo.js';
+import { startTour } from './tour.js';
 import { exposeAudioHost, unlockAudio, speakPatient, playHere } from './patient-voice.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
@@ -1979,6 +1980,10 @@ async function init() {
   installDebugHook();
   wire();
   wireQuestions();
+  $('#btn-tour').addEventListener('click', () => {
+    unlockAudio();
+    startTour();
+  });
   wireVoices();
   try {
     state.health = await api.health();
