@@ -61,10 +61,30 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   assert.equal(fix.visit.draft.medicines[0].frequency, '1-0-1');
   assert.equal(fix.readback.text, 'Paracetamol 650, din mein do baar, paanch din.');
 
-  const ok = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Theek hai' });
+  // "Theek hai" opens the final confirmation card; nothing is approved yet.
+  const card = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Theek hai' });
+  assert.equal(card.visit.status, 'active');
+  assert.equal(card.confirm.summary, '2 medicines. Confirm?');
+  // Printing before confirmation is refused.
+  assert.equal((await fetch(`${base}/print/visit/${id}/rx`)).status, 403);
+  assert.equal((await fetch(`${base}/print/visit/${id}/rx.pdf`)).status, 403);
+  // "Nahi" goes back to the draft; "haan" confirms (and approves).
+  assert.equal((await post(`/visits/${id}/confirm`, { text: 'nahi' })).cancelled, true);
+  const ok = await post(`/visits/${id}/confirm`, { text: 'haan' });
+  assert.equal(ok.confirmed, true);
   assert.equal(ok.approval.ok, true);
   assert.equal(ok.visit.status, 'approved');
-  assert.ok(ok.visit.approvedAt);
+  assert.ok(ok.visit.approvedAt && ok.visit.confirmedAt);
+  assert.match(ok.pdf.filename, /^Ramesh-Patil-\d{4}-\d{2}-\d{2}\.pdf$/);
+  const pdf = await fetch(`${base}${ok.pdf.url}`);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.match(pdf.headers.get('content-disposition'), /attachment; filename="Ramesh-Patil-/);
+  const bytes = Buffer.from(await pdf.arrayBuffer());
+  assert.equal(bytes.subarray(0, 5).toString(), '%PDF-');
+  // After confirmation, voice commands still work: "print karo" -> action, "bhejo" -> action.
+  const pr = await post(`/visits/${id}/utterance`, { text: 'Print karo' });
+  assert.equal(pr.action, 'print');
+  assert.equal((await post(`/visits/${id}/utterance`, { text: 'WhatsApp bhejo' })).action, 'send');
   const st = await (await fetch(`${base}/api/state`)).json();
   assert.equal(st.queue.items.find((q) => q.id === 'p-ramesh').status, 'done');
   assert.equal((await post(`/visits/${id}/utterance`, { text: 'Cetirizine 10 raat ko' })).status, 409);
@@ -178,7 +198,7 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   await post(`/visits/${id}/utterance`, { text: 'UTI template lagao. Paanch din baad follow-up.' });
   const early = await post(`/visits/${id}/question`, { text: 'Ye goli khaane se pehle leni hai ya baad mein?' });
   assert.equal(early.answered, false); // not approved yet: the doctor answers
-  await post(`/visits/${id}/approve`);
+  await post(`/visits/${id}/confirm`, { answer: 'yes' });
   const q = await post(`/visits/${id}/question`, { text: 'Ye goli khaane se pehle leni hai ya baad mein?', source: 'voice' });
   assert.equal(q.answer, 'Nitrofurantoin khaane ke baad leni hai.');
   assert.equal(q.ttsLang, 'hg');
@@ -188,7 +208,10 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.ok(p.card.pending.some((x) => x.kind === 'question' && /Daaru/.test(x.text)));
   const share = await (await fetch(`${base}/api/visits/${id}/share`)).json();
   assert.equal(share.lang, 'en');
-  assert.match(share.message, /^Hello Priya, your medicines from Deshpande Family Clinic:/);
+  assert.match(share.message, /^Hello Priya, your prescription from Dr\. Anjali Deshpande \(\d+ [A-Z][a-z]+\):/);
+  assert.match(share.message, /💊 Nitrofurantoin, known as Niftran: in the morning and at night one capsule each time, after food, for five days\./);
+  assert.match(share.message, new RegExp(`See your prescription, play the voice note and download the PDF: http://127\\.0\\.0\\.1:\\d+/p/${id}$`));
   assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
+  assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key
 });

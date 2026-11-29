@@ -46,6 +46,9 @@ function render() {
   $('#pv-draft').textContent = ui.draft;
   $('#pv-play-label').textContent = state.speaking ? ui.listening : ui.listen;
   $('#pv-intro').textContent = ex.intro;
+  $('#pv-docs').innerHTML = ex.pdf
+    ? `<a class="pv-btn-link" href="${esc(ex.pdf.url)}" download="${esc(ex.pdf.filename)}">⬇ PDF</a> <a class="pv-btn-link" href="/print/visit/${esc(visitId)}/rx" target="_blank" rel="noopener">📄 A4</a>`
+    : '';
   $('#pv-meds').innerHTML = ex.items
     .map(
       (it) => `<article class="med ${ex.teachback?.medId === it.medId ? 'tb-target' : ''}" data-med="${esc(it.medId)}">

@@ -275,3 +275,22 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .print-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .print-tabs .seg { min-height: 36px; padding: 0.3rem 0.8rem; }
 .print-actions { display: flex; gap: 0.4rem; }
+
+/* ---------- final confirmation card ---------- */
+.cc-patient { font-size: 1.15rem; font-weight: 700; }
+.cc-allergy { border: 2px solid var(--red); color: var(--red); font-weight: 700; border-radius: 8px; padding: 0.3rem 0.6rem; margin: 0.4rem 0; }
+.cc-allergy.none { border-color: var(--line); color: var(--muted); font-weight: 400; }
+.cc-meds { width: 100%; border-collapse: collapse; margin: 0.4rem 0; font-size: 0.95rem; }
+.cc-meds td, .cc-meds th { border-bottom: 1px solid var(--line); padding: 0.35rem 0.3rem; text-align: left; vertical-align: top; }
+.cc-meds th { font-size: 0.72rem; text-transform: uppercase; color: var(--muted); }
+.cc-row { margin: 0.25rem 0; font-size: 0.95rem; }
+.cc-k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-right: 0.3rem; }
+.cc-override { background: var(--amber-soft); color: var(--amber); border-radius: 8px; padding: 0.3rem 0.6rem; margin: 0.3rem 0; font-size: 0.9rem; }
+.cc-block { background: var(--red-soft); color: var(--red); border-radius: 8px; padding: 0.4rem 0.6rem; margin: 0.3rem 0; font-weight: 600; }
+.confirm-say { font-size: 1.05rem; font-weight: 600; color: var(--accent); margin: 0.6rem 0; }
+.confirm-buttons { display: flex; justify-content: flex-end; gap: 0.5rem; }
+.confirm-action-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.confirm-family { margin-top: 0.5rem; display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+.btn-wa { background: #25d366; color: #073b1c; border: 0; }
+.btn-wa:hover { background: #1fbe5a; }
+.wa-chip { display: inline-block; background: #e8f9ee; color: #0b6b30; border: 1px solid #b4ebc8; border-radius: 999px; padding: 0.2rem 0.7rem; text-decoration: none; }

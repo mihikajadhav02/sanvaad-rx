@@ -168,14 +168,13 @@ test('A4 print views: prescription (draft watermark, generic caps + brand) and c
   const open = await post('/api/visits/open/p-irfan', { fresh: true });
   const id = open.visit.id;
   await post(`/api/visits/${id}/utterance`, { text: 'Acidity wala template lagao. Smoking kam karo. Do din ka medical certificate banao, aaram ke liye.' });
+  assert.equal((await fetch(`${base}/print/visit/${id}/rx`)).status, 403); // confirm first
+  await post(`/api/visits/${id}/confirm`, { answer: 'yes' });
   let html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
-  assert.match(html, /DRAFT · NOT APPROVED/);
   assert.match(html, /PANTOPRAZOLE 40 mg<\/span> <span class="sub">\(Pan 40\)<\/span>/);
   assert.match(html, /Reg\. No\. <strong>MMC-DEMO-04821<\/strong>/);
   assert.match(html, /Generic medicines with the same salt and strength may be used\./);
   assert.match(html, /Allergies: none known/);
-  await post(`/api/visits/${id}/approve`);
-  html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
   assert.doesNotMatch(html, /DRAFT · NOT APPROVED/);
   const cert = await (await fetch(`${base}/print/visit/${id}/doc/0`)).text();
   assert.match(cert, /MEDICAL CERTIFICATE/);
@@ -183,6 +182,8 @@ test('A4 print views: prescription (draft watermark, generic caps + brand) and c
   assert.match(cert, /advised rest for <strong>2 \(two\) days<\/strong>/);
   assert.match(cert, /acidity \/ gastritis/);
   const ram = await post('/api/visits/open/p-ramesh', { fresh: true });
+  await post(`/api/visits/${ram.visit.id}/utterance`, { text: 'Azithromycin 500 roz ek baar teen din' });
+  await post(`/api/visits/${ram.visit.id}/confirm`, { answer: 'yes' });
   assert.match(await (await fetch(`${base}/print/visit/${ram.visit.id}/rx`)).text(), /ALLERGIES: PENICILLIN \(SKIN RASH\)/);
   assert.equal((await fetch(`${base}/print/visit/nope/rx`)).status, 404);
 });

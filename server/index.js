@@ -10,6 +10,7 @@ import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
+import { prescriptionPdf, pdfFilename } from './pdf.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -138,10 +139,24 @@ export function createApp({ store = createStore() } = {}) {
       res.status(404).type('text/plain').send('Visit not found. Open the patient again and retry.');
       return null;
     }
+    // Nothing prints or downloads until the doctor has confirmed the final card.
+    if (!session.confirmedAt) {
+      res.status(403).type('html').send('<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:2rem"><h2>Not confirmed yet</h2><p>Confirm the prescription first: say “theek hai” on the confirmation card, or tap Confirm.</p></body>');
+      return null;
+    }
     const patient = store.db.patients[session.patientId];
     const date = (session.approvedAt || new Date().toISOString()).slice(0, 10);
     return { session, patient, doctor: store.db.doctor, date };
   };
+  app.get('/print/visit/:visitId/rx.pdf', async (req, res) => {
+    const c = printCtx(req, res);
+    if (!c) return;
+    const pdf = await prescriptionPdf(c);
+    store.logAccess('download prescription PDF', c.patient.id);
+    store.save();
+    res.setHeader('Content-Disposition', `${req.query.inline ? 'inline' : 'attachment'}; filename="${pdfFilename(c.patient, c.date)}"`);
+    res.type('application/pdf').send(pdf);
+  });
   app.get('/print/visit/:visitId/rx', (req, res) => {
     const c = printCtx(req, res);
     if (!c) return;

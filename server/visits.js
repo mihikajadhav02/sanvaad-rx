@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { parseDoctor, parsePatient, parseYesNo } from './parser.js';
 import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.js';
 import { checkSafety, canApprove } from './safety.js';
-import { changeReadback, fullReadback, cardSummary } from './readback.js';
+import { changeReadback, fullReadback, cardSummary, FREQ_HINGLISH } from './readback.js';
+import { printName } from './drugs.js';
+import { pdfFilename } from './pdf.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay } from './parser.js';
@@ -35,7 +37,7 @@ export function visitsRouter(store) {
     const flags = s.status === 'approved' && s.flagsAtApproval ? s.flagsAtApproval : checkSafety(s.draft, p);
     const lang = p.language || 'en';
     return {
-      id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null,
+      id: s.id, patientId: s.patientId, status: s.status, startedAt: s.startedAt, approvedAt: s.approvedAt || null, confirmedAt: s.confirmedAt || null,
       consent: s.consent, doctorOnly: s.consent?.answer === 'no',
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
@@ -108,6 +110,15 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const { speaker = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
+    if (s.status === 'approved' && speaker !== 'patient') {
+      // Approved: only commands ("print karo", "bhejo", "agla patient") are allowed, no edits.
+      const acts = parseDoctor(text, ctxFor(p));
+      if (!acts.length || acts.some((a) => a.type !== 'command')) return res.status(409).json({ error: 'This prescription is already confirmed. Say "agla patient" for the next patient.' });
+      const extra = runOutputCommands(s, acts);
+      store.logAccess('doctor command', p.id, acts.map((a) => a.name).join(','));
+      store.save();
+      return res.json({ visit: view(s), line: null, changes: [], commands: acts, readback: null, sequence: null, ...extra, timings: { parseMs: 0 } });
+    }
     if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already approved. Say "agla patient" for the next patient.' });
     if (speaker === 'patient' && s.consent?.answer !== 'yes') {
       return res.status(403).json({ error: s.consent?.answer === 'no' ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.' });
@@ -151,7 +162,9 @@ export function visitsRouter(store) {
             extra.summary = { patientId: who.id, text: cardSummary(buildHealthCard(who)) };
           } else extra.summary = { patientId: null, text: `${c.patientName} naam ka patient nahi mila.` };
         }
-        if (c.name === 'approve') extra.approval = approve(s);
+        // "Theek hai", "print karo", "bhejo", "PDF": open the confirmation card first. Nothing is approved,
+        // printed, downloaded or sent until the doctor confirms the card.
+        if (['approve', 'print', 'send', 'download_pdf'].includes(c.name)) Object.assign(extra, runOutputCommands(s, [c]));
         if (c.name === 'day_summary') extra.daySummary = daySummaryPayload();
       }
     }
@@ -161,6 +174,85 @@ export function visitsRouter(store) {
     store.logAccess(speaker === 'patient' ? 'patient line' : 'doctor line', p.id, source);
     store.save();
     res.json({ visit: view(s), line, changes, commands, readback, sequence, ...extra, timings: { parseMs: Math.round(performance.now() - t0) } });
+  });
+
+  // ---- final confirmation card (before anything is printed, downloaded or sent) ----
+  const FOOD_EN = { After: 'after food', Before: 'before food', Any: 'any time' };
+  const MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const spokenDate = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+    return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]}` : null;
+  };
+  function confirmCard(s) {
+    const p = db().patients[s.patientId];
+    const d = s.draft;
+    const flags = s.status === 'approved' && s.flagsAtApproval ? s.flagsAtApproval : checkSafety(d, p);
+    const blocking = flags.filter((f) => f.blocking);
+    const n = d.medicines.length;
+    const fu = spokenDate(d.followUp?.date);
+    const summary = blocking.length
+      ? `${blocking.length} warning baaki hai. Pehle theek kijiye.`
+      : `${n} medicine${n === 1 ? '' : 's'}${d.tests.length ? `, ${d.tests.length} test${d.tests.length === 1 ? '' : 's'}` : ''}${fu ? `, follow-up ${fu}` : ''}. Confirm?`;
+    return {
+      patient: { name: p.name, age: p.age, sex: p.sex, phone: p.phone || null },
+      allergies: (p.allergies || []).map((a) => `${a.name}${a.reaction ? ` (${a.reaction.toLowerCase()})` : ''}`),
+      medicines: d.medicines.map((m) => ({
+        id: m.id, name: printName(m), generic: m.generic, brand: m.brand || null, strength: m.strength || null, dose: m.dose || null,
+        frequency: m.frequency || null, when: FREQ_HINGLISH[m.frequency] || m.frequency || null, days: m.durationDays ?? null, food: m.food ? FOOD_EN[m.food] : null,
+      })),
+      tests: d.tests, advice: d.advice.map((a) => a.text || a.original), followUp: d.followUp?.date || null,
+      documents: d.documents.map((x) => x.kind),
+      overridden: flags.filter((f) => f.overridden).map((f) => ({ message: f.message, reason: f.overrideReason })),
+      blocking: blocking.map((f) => ({ severity: f.severity, message: f.message })),
+      canConfirm: blocking.length === 0 && n + d.tests.length + d.documents.length > 0,
+      alreadyApproved: s.status === 'approved', confirmedAt: s.confirmedAt || null,
+      summary,
+    };
+  }
+
+  /** "Theek hai" / "print karo" / "bhejo" / "PDF": card if not confirmed yet, else the action. */
+  function runOutputCommands(s, cmds) {
+    const extra = {};
+    for (const c of cmds) {
+      if (c.name === 'day_summary') extra.daySummary = daySummaryPayload();
+      if (!['approve', 'print', 'send', 'download_pdf'].includes(c.name)) continue;
+      if (!s.confirmedAt) {
+        extra.confirm = confirmCard(s);
+        if (c.name !== 'approve') extra.pendingAction = c.name;
+      } else if (c.name !== 'approve') extra.action = c.name;
+      else extra.alreadyConfirmed = true;
+    }
+    return extra;
+  }
+
+  r.get('/visits/:id/confirm-card', (req, res) => {
+    const s = getSession(req, res);
+    if (s) res.json({ card: confirmCard(s) });
+  });
+
+  // Doctor answers the card: yes -> approve (if needed) + confirm; no -> back to the draft.
+  r.post('/visits/:id/confirm', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const text = String(req.body?.text || '');
+    const answer = req.body?.answer || parseYesNo(text) || (/\b(confirm|approve)\b/i.test(text) ? 'yes' : null);
+    if (answer === 'no') {
+      store.logAccess('confirmation cancelled', s.patientId);
+      store.save();
+      return res.json({ confirmed: false, cancelled: true, visit: view(s), say: 'Theek hai, draft mein wapas.' });
+    }
+    if (answer !== 'yes') return res.status(422).json({ error: 'Say “theek hai” to confirm or “nahi” to go back.', heard: text });
+    const card = confirmCard(s);
+    if (!card.canConfirm) return res.status(409).json({ confirmed: false, card, say: card.blocking.length ? 'Pehle red warning theek kijiye.' : 'Prescription khaali hai.' });
+    let approval = null;
+    if (s.status !== 'approved') {
+      approval = approve(s);
+      if (!approval.ok) return res.status(409).json({ confirmed: false, card: confirmCard(s), say: approval.say });
+    }
+    s.confirmedAt ||= new Date().toISOString();
+    store.logAccess('prescription confirmed', s.patientId);
+    store.save();
+    res.json({ confirmed: true, visit: view(s), approval, card: confirmCard(s), say: 'Confirm ho gaya. Print, PDF ya WhatsApp?', pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(db().patients[s.patientId], s.approvedAt.slice(0, 10)) } });
   });
 
   /** Every safety flag raised during the visit (for the day summary: "allergies caught"). */
@@ -265,6 +357,8 @@ export function visitsRouter(store) {
         ? { medId: target.id, question: teachBackQuestion(target, L), expected, sampleAnswer: TEACHBACK_RESULT.answer[L](expected), line: explainMedicine(target, L) }
         : null,
       teachbackResult: s.teachback || null,
+      confirmed: Boolean(s.confirmedAt),
+      pdf: s.confirmedAt ? { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, s.approvedAt.slice(0, 10)) } : null,
       tts: providerStatus().providers.tts,
     };
   }
@@ -375,7 +469,9 @@ export function visitsRouter(store) {
     if (!s) return;
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
-    const message = shareMessage(s.draft, p, db().doctor.clinic, lang);
+    if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
+    const link = `${req.protocol}://${req.get('host')}/p/${s.id}`;
+    const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: s.approvedAt.slice(0, 10) });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
     if (providerStatus().providers.tts === 'openai' && s.draft.medicines.length) {
@@ -388,7 +484,7 @@ export function visitsRouter(store) {
     }
     store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
     store.save();
-    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved' });
+    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, s.approvedAt.slice(0, 10)) } });
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----

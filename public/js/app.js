@@ -38,6 +38,7 @@ const state = {
   doctorLang: localStorage.getItem('sanvaad.doctorLang') || 'en-IN',
   templates: [],
   playingId: null,
+  confirm: { open: false, card: null, pendingAction: null, confirmed: false },
 };
 
 // ---------------------------------------------------------------- engines
@@ -200,6 +201,11 @@ function setInterim(t) {
 // ---------------------------------------------------------------- utterances
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
+  if (state.confirm.open && !state.confirm.confirmed && speaker === 'doctor') {
+    // The card is waiting for an answer: yes confirms, no goes back; anything else is an edit.
+    const answered = await answerConfirm(text, source === 'voice' ? state.engine : source, timing);
+    if (answered) return answered;
+  }
   if (speaker === 'patient' && state.visit.consent?.answer !== 'yes') {
     return toast(state.visit.doctorOnly ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.', true);
   }
@@ -248,6 +254,12 @@ async function handleText(text, speaker, timing, source) {
     state.card = r.approval.card;
     renderAll();
   } else if (r.moved) renderAll();
+  if (r.confirm) {
+    openConfirm(r.confirm, r.pendingAction || null);
+    sayParts.push(r.confirm.summary);
+  }
+  if (r.action) after = () => runAction(r.action);
+  if (r.alreadyConfirmed) sayParts.push('Pehle hi confirm ho chuka hai.');
 
   // Speech is not awaited (so the next clip is processed while this one is read back),
   // except before switching patient, which would cut the speech off. Callers that need to wait
@@ -293,21 +305,13 @@ async function runCommands(r, timing) {
 async function aglaPatient() {
   const v = state.visit;
   if (v && v.status !== 'approved' && v.draft.medicines.length) {
-    try {
-      const r = await api.approve(v.id);
-      applyVisit(r.visit);
-      state.card = r.approval.card;
-      renderAll();
-      await say(r.approval.say);
-    } catch (err) {
-      if (err.status === 409 && err.data?.approval) {
-        toast(`Not moving on: ${err.data.approval.blocking.map((f) => f.message).join(' ')}`, true);
-        await say(`${err.data.approval.say} ${err.data.approval.blocking.map((f) => f.spoken || '').join(' ')}`);
-        return;
-      }
-      throw err;
-    }
+    // Nothing is saved without the doctor's confirmation: show the card instead of moving on.
+    const card = await openConfirmFromServer();
+    toast('Confirm this prescription first (say “theek hai”), then “agla patient”.');
+    await say(`Pehle confirm kijiye. ${card?.summary || ''}`);
+    return;
   }
+  closeConfirm();
   await openNext();
 }
 
@@ -620,7 +624,7 @@ function renderDraftView() {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
     const tb = v.teachback;
     const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next: 🧑 Patient view to explain the medicines.';
-    ab.textContent = `✓ Approved in ${fmtElapsed(ms)}.${tbText} Say “print karo” to print, or “agla patient” for the next patient.`;
+    ab.textContent = `✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Say “print karo”, “PDF download karo”, “WhatsApp bhejo”, or “agla patient”.`;
   }
 }
 
@@ -760,6 +764,9 @@ function wire() {
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-print').addEventListener('click', () => openPrint('rx'));
+  $('#print-dialog').addEventListener('close', () => {
+    if (state.confirm.open && !$('#confirm-dialog').open) $('#confirm-dialog').showModal();
+  });
   $('#btn-patient-view').addEventListener('click', () => openPatientView());
   $('#btn-patient-close').addEventListener('click', () => closePatientView());
   $('#patient-dialog').addEventListener('close', () => {
@@ -848,18 +855,16 @@ function wire() {
     if (r) runSequence(r.sequence, null);
   });
   $('#btn-approve').addEventListener('click', async () => {
-    try {
-      const r = await api.approve(state.visit.id);
-      applyVisit(r.visit);
-      renderAll();
-      say(r.approval.say);
-    } catch (err) {
-      if (err.status === 409 && err.data?.approval) {
-        toast(err.data.approval.blocking.map((f) => f.message).join(' '), true);
-        say(err.data.approval.say);
-      } else showError(err);
-    }
+    const card = await openConfirmFromServer().catch(showError);
+    if (card) say(card.summary);
   });
+  $('#btn-confirm-yes').addEventListener('click', () => answerConfirm('yes', 'button'));
+  $('#btn-confirm-back').addEventListener('click', () => answerConfirm('no', 'button'));
+  $('#btn-confirm-close').addEventListener('click', () => closeConfirm());
+  $('#confirm-dialog').addEventListener('cancel', () => closeConfirm());
+  $('#act-print').addEventListener('click', () => runAction('print'));
+  $('#act-pdf').addEventListener('click', () => runAction('download_pdf'));
+  $('#act-send').addEventListener('click', () => runAction('send'));
   $('#btn-move-last').addEventListener('click', async () => {
     try {
       const r = await api.moveLast(state.visit.id);
@@ -930,6 +935,143 @@ function wire() {
   });
 }
 
+// ---------------------------------------------------------------- final confirmation card
+function openConfirm(card, pendingAction = null) {
+  state.confirm = { open: true, card, pendingAction, confirmed: Boolean(card.confirmedAt) };
+  renderConfirm();
+  const dlg = $('#confirm-dialog');
+  if (!dlg.open) dlg.showModal();
+}
+
+async function openConfirmFromServer(pendingAction = null) {
+  if (!state.visit) return null;
+  const { card } = await api.confirmCard(state.visit.id);
+  openConfirm(card, pendingAction);
+  return card;
+}
+
+function closeConfirm() {
+  state.confirm = { open: false, card: null, pendingAction: null, confirmed: false };
+  if ($('#confirm-dialog').open) $('#confirm-dialog').close();
+}
+
+function renderConfirm() {
+  const { card, confirmed } = state.confirm;
+  if (!card) return;
+  const sexAge = [card.patient.age != null ? `${card.patient.age} y` : '', card.patient.sex || ''].filter(Boolean).join(' ');
+  $('#confirm-card').innerHTML = `
+    <div class="cc-patient">${esc(card.patient.name)} <span class="muted small">${esc(sexAge)}</span></div>
+    <div class="cc-allergy ${card.allergies.length ? '' : 'none'}">${card.allergies.length ? `ALLERGIES: ${esc(card.allergies.join(', '))}` : 'No known allergies'}</div>
+    ${card.medicines.length ? `<table class="cc-meds"><thead><tr><th>Medicine</th><th>When</th><th>Days</th><th>Food</th></tr></thead><tbody>
+      ${card.medicines.map((m) => `<tr><td><strong>${esc(m.name)}</strong>${m.dose ? ` · ${esc(m.dose)}` : ''}</td><td>${esc(m.frequency || '?')}<div class="muted small">${esc(m.when || '')}</div></td><td>${m.days != null ? esc(m.days) : '?'}</td><td>${esc(m.food || '—')}</td></tr>`).join('')}
+    </tbody></table>` : '<div class="cc-row muted">No medicines.</div>'}
+    ${card.tests.length ? `<div class="cc-row"><span class="cc-k">Tests</span>${esc(card.tests.join(', '))}</div>` : ''}
+    ${card.advice.length ? `<div class="cc-row"><span class="cc-k">Advice</span>${esc(card.advice.join(' · '))}</div>` : ''}
+    <div class="cc-row"><span class="cc-k">Follow-up</span>${card.followUp ? esc(fmtDate(card.followUp)) : '—'}</div>
+    ${card.overridden.map((o) => `<div class="cc-override">Overridden: ${esc(o.message)} <em>Reason: ${esc(o.reason)}</em></div>`).join('')}
+    ${card.blocking.map((b) => `<div class="cc-block">● ${esc(b.message)}</div>`).join('')}`;
+  $('#confirm-say').textContent = confirmed ? 'Confirmed ✓' : card.summary;
+  $('#confirm-buttons').hidden = confirmed;
+  $('#btn-confirm-yes').disabled = !card.canConfirm;
+  $('#btn-confirm-yes').title = card.canConfirm ? '' : 'Resolve the red / yellow items first';
+  $('#confirm-actions').hidden = !confirmed;
+  $('#confirm-title').textContent = confirmed ? 'Print, PDF or WhatsApp' : 'Confirm before printing or sending';
+}
+
+/** Answer the open card by voice/typing/tap. Returns { spoken } if handled, or null if it was an edit. */
+async function answerConfirm(text, source, timing = null) {
+  try {
+    const r = await api.confirm(state.visit.id, { text, source });
+    if (r.cancelled) {
+      closeConfirm();
+      return { spoken: say(r.say, { timing }) };
+    }
+    applyVisit(r.visit);
+    if (r.approval?.card) state.card = r.approval.card;
+    state.confirm.card = r.card;
+    state.confirm.confirmed = true;
+    renderAll();
+    renderConfirm();
+    loadFamilyLinks();
+    const pending = state.confirm.pendingAction;
+    state.confirm.pendingAction = null;
+    const spoken = say(r.say, { timing });
+    if (pending) spoken.then(() => runAction(pending));
+    return { spoken };
+  } catch (err) {
+    if (err.status === 409) {
+      const card = err.data?.card;
+      if (card) {
+        state.confirm.card = card;
+        renderConfirm();
+      }
+      return { spoken: say(err.data?.say || 'Pehle warning theek kijiye.', { timing }) };
+    }
+    if (err.status === 422) {
+      // Not a yes/no: it is an edit. Close the card and treat the line as dictation.
+      closeConfirm();
+      toast('Back to the draft.');
+      return null;
+    }
+    showError(err);
+    return { spoken: Promise.resolve() };
+  }
+}
+
+async function loadFamilyLinks() {
+  try {
+    const sh = await api.share(state.visit.id);
+    state.share = sh;
+    $('#confirm-family').innerHTML = sh.links.length
+      ? `WhatsApp: ${sh.links.map((l) => `<a class="wa-chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name.split(' ')[0])}${l.relation !== 'patient' ? ` (${esc(l.relation)})` : ''}</a>`).join(' ')}`
+      : '<span class="muted">No phone number on record.</span>';
+  } catch {
+    $('#confirm-family').textContent = '';
+  }
+}
+
+/** After confirmation: print, PDF or WhatsApp (voice or tap). */
+async function runAction(name) {
+  const v = state.visit;
+  if (!v?.confirmedAt) return openConfirmFromServer(name);
+  if (name === 'print') return openPrint('rx');
+  if (name === 'download_pdf') return downloadPdf();
+  if (name === 'send') return sendWhatsApp();
+}
+
+function downloadPdf() {
+  const v = state.visit;
+  const a = document.createElement('a');
+  a.href = `/print/visit/${v.id}/rx.pdf`;
+  a.download = state.share?.pdf?.filename || '';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  toast('PDF downloaded.');
+}
+
+/** navigator.share with the PDF where supported (phones, Safari, Chrome); else the wa.me link. */
+async function sendWhatsApp() {
+  const sh = state.share || (state.share = await api.share(state.visit.id));
+  if (!sh.links.length) return toast('No phone number on record for this patient.', true);
+  try {
+    if (navigator.canShare) {
+      const blob = await (await fetch(sh.pdf.url)).blob();
+      const file = new File([blob], sh.pdf.filename, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text: sh.message, title: 'Prescription' });
+        toast('Shared with the PDF attached.');
+        return;
+      }
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return; // the doctor closed the share sheet
+    // NotAllowedError (no tap, e.g. voice) or unsupported: fall back to the link.
+  }
+  const w = window.open(sh.links[0].url, '_blank', 'noopener');
+  if (!w) toast('Tap “Send on WhatsApp” to open WhatsApp (the browser blocked the pop-up).');
+}
+
 // ---------------------------------------------------------------- print preview
 const PRINTABLE = new Set(['medical_certificate', 'fitness_certificate', 'referral']);
 const DOC_NAME = { rx: 'Prescription', medical_certificate: 'Medical certificate', fitness_certificate: 'Fitness certificate', referral: 'Referral letter', lab_order: 'Lab order' };
@@ -938,11 +1080,16 @@ const DOC_NAME = { rx: 'Prescription', medical_certificate: 'Medical certificate
 function openPrint(which = 'rx') {
   const v = state.visit;
   if (!v) return;
+  if (!v.confirmedAt) {
+    openConfirmFromServer('print');
+    return;
+  }
   const tabs = [{ key: 'rx', label: DOC_NAME.rx, url: `/print/visit/${v.id}/rx` }];
   v.draft.documents.forEach((d, i) => {
     if (PRINTABLE.has(d.kind)) tabs.push({ key: String(i), label: DOC_NAME[d.kind], url: `/print/visit/${v.id}/doc/${i}` });
   });
   if (v.draft.tests.length) tabs.push({ key: 'lab', label: DOC_NAME.lab_order, url: `/print/visit/${v.id}/lab` });
+  tabs.push({ key: 'pdf', label: 'PDF', url: `/print/visit/${v.id}/rx.pdf?inline=1` });
   const current = tabs.find((t) => t.key === String(which)) || tabs[0];
   $('#print-tabs').innerHTML = tabs.map((t) => `<button type="button" class="seg ${t === current ? 'active' : ''}" data-print-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('');
   $('#print-frame').src = current.url;
@@ -1028,11 +1175,16 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share'],
   afterApproval: async (patient, t) => {
+    await t.sleep(1500); // let the judge see the confirmed card with Print / PDF / WhatsApp
+    closeConfirm();
     t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
     openPrint('rx');
     await t.sleep(3500);
+    t.step('PDF', `${state.share?.pdf?.filename || 'A4 PDF'} · same content as the print`);
+    openPrint('pdf');
+    await t.sleep(2500);
     // Every other document of the visit: certificate, referral letter, lab order.
     const docs = [
       ...state.visit.draft.documents.map((d, i) => (PRINTABLE.has(d.kind) ? { key: i, label: DOC_NAME[d.kind] } : null)).filter(Boolean),

@@ -29,8 +29,8 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
    - the patient's complaint;
    - the doctor's dictation, with safety checks and a spoken readback;
    - a correction by voice;
-   - "Theek hai" to approve;
-   - the A4 print preview;
+   - "Theek hai", which opens the final confirmation card, and "Haan" to confirm;
+   - the A4 print preview and the PDF;
    - the explanation to the patient in Marathi, Hindi or English;
    - teach-back;
    - Priya's own question;
@@ -61,10 +61,19 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
 - **Consent:**
   - Asked aloud in the patient's language, or of the parent for a child.
   - A "no" switches to doctor-only dictation.
-- **Approval:**
-  - "Theek hai" or the Approve button; red or unconfirmed items block it.
-  - "Agla patient" saves the visit and opens the next token.
-  - The health card updates automatically: visit, vitals, course medicines with end dates, follow-up, tests.
+- **Final confirmation, before anything is printed, downloaded or sent:**
+  - "Theek hai", "Print karo", "Bhejo" or "PDF" (or the Approve or Print button) opens a confirmation card. It shows the patient, allergies, each medicine (generic and brand, strength, frequency, days, food), tests, advice, follow-up and any overridden flags.
+  - A one-line summary is read aloud: "2 medicines, follow-up 4 December. Confirm?"
+  - "Theek hai" / "haan" / Confirm approves it.
+  - "Nahi" goes back to the draft. Any other line counts as an edit: the card closes and the line is applied to the draft.
+  - Red and unconfirmed items block confirmation.
+  - The server refuses to print, make a PDF or share an unconfirmed visit.
+- **After confirmation, three actions, each also by voice:**
+  - **Print** ("print karo"): the A4 print view.
+  - **Download PDF** ("PDF download karo"): a real A4 PDF made on the server with pdfkit, named like `Ramesh-Patil-2026-11-29.pdf`.
+  - **Send on WhatsApp** ("WhatsApp bhejo"): a short message in the patient's language with the doctor, date, each medicine and when to take it, the follow-up, and a link to the patient's own page `/p/<visitId>`. On that page they can read the prescription, play the voice note and download the PDF. Family members who get messages get their own links. Where the browser supports `navigator.share` with files (phones, Safari, Chrome), the PDF is attached directly; otherwise it opens the `wa.me` link.
+  - "Agla patient" opens the next token once the visit is confirmed. If it isn't, the card opens first.
+  - On confirmation the health card updates automatically: visit, vitals, course medicines with end dates, follow-up, tests.
 - **Patient explanation:** after approval, **🧑 Patient view** (also at `/p/<visitId>`) explains each medicine in the patient's language.
   - Built from fixed, reviewed templates, never free LLM text, e.g. *"पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस."*
   - A morning / afternoon / night dose chart (🌅 ☀️ 🌙) and Devanagari medicine names.
@@ -73,10 +82,10 @@ To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm
 - **Teach-back:** one question about the most important medicine (an antibiotic first), e.g. *"अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?"*
   - Answer by voice or by tapping, in numbers or words in any of the three languages ("एकदा", "teen vela", "twice").
   - ✓ understood, or ✗ with the explanation repeated once and the question asked again. The result is saved on the visit.
-- **WhatsApp share:** the explanation and a text dose chart in the patient's language.
-  - A `wa.me` link for the patient and each family member who gets messages (Ramesh's son, Aarav's mother).
+- **WhatsApp from the patient view:**
+  - `wa.me` links for the patient and each family member who gets messages (Ramesh's son, Aarav's mother).
   - With a key, an MP3 voice note to download.
-  - Real WhatsApp Business sending is out of scope.
+  - **Real WhatsApp Business API sending is out of scope:** the app only prepares the message and opens WhatsApp (or the share sheet), and a person presses Send. See the roadmap.
 - **The patient's own question:** asked by voice or typing in the patient view, e.g. *"Ye goli khaane se pehle leni hai ya baad mein?"* → *"Nitrofurantoin khaane ke baad leni hai."*
   - Answered only from this patient's approved prescription, using fixed templates for food timing, how many times, how many days, and when.
   - Answered in the language of the question (Marathi, Hindi, Hinglish or English).
@@ -141,7 +150,9 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 
 ## Roadmap
 
-1. **Patient side:** real WhatsApp Business sending; move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
+1. **Patient side:**
+   - Real sending through the **WhatsApp Business API**: approved message templates, the PDF and voice note as media, delivery and read receipts, and patient opt-in and opt-out. Out of scope for this prototype.
+   - Move text-to-speech to the Realtime API before `gpt-4o-mini-tts` shuts down.
 2. **Documents and day:** referral letter, lab order, pharmacy demo (patient picks by voice), "Aaj ka summary".
 3. **OpenAI understanding:** an LLM extracts structured JSON, validated against the drug list and the same safety rules, with the rule parser as the fallback (and if it takes over 6 s).
 4. **Production:** ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
@@ -156,7 +167,8 @@ server/            Express API
   draft.js         applying parsed actions and voice edits to a draft
   visits.js        visit sessions, consent, readback, approval, speech-to-text
   record.js        writes an approved visit into the health record
-  print.js         A4 prescription and certificate
+  print.js         A4 prescription, certificate, referral letter, lab order
+  pdf.js           A4 prescription PDF (pdfkit)
   lang.js          patient-facing templates (mr / hi / en), consent, teach-back
   questions.js     patient questions answered from the prescription; WhatsApp message
   providers/       OpenAI speech-to-text and text-to-speech (cached)

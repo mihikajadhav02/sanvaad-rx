@@ -61,3 +61,4 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-btn-link { background: var(--soft); color: var(--accent); border: 1px solid #b8e0da; }
 .pv-share details { margin-top: 0.6rem; }
 .pv-share pre { white-space: pre-wrap; font: inherit; font-size: 0.95rem; background: #f7faf9; border-radius: 10px; padding: 0.7rem; }
+.pv-docs { display: flex; gap: 0.4rem; margin-left: auto; }

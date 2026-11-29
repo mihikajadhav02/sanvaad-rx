@@ -111,7 +111,7 @@
               <button type="button" class="btn btn-secondary btn-sm" id="btn-print" title="Print karo">🖨 Print</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-patient-view" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
               <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve</button>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve…</button>
             </div>
           </div>
           <div id="approved-banner" class="approved-banner" hidden></div>
@@ -141,6 +141,30 @@
         </div>
       </div>
       <iframe id="print-frame" title="A4 print preview" class="print-frame"></iframe>
+    </div>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog" aria-labelledby="confirm-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="confirm-title">Confirm before printing or sending</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-confirm-close" aria-label="Back to draft">✕</button>
+      </div>
+      <div id="confirm-card"></div>
+      <p class="confirm-say" id="confirm-say" aria-live="polite"></p>
+      <div class="confirm-buttons" id="confirm-buttons">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-back">Nahi: back to draft</button>
+        <button type="button" class="btn btn-primary btn-lg" id="btn-confirm-yes">Theek hai: confirm</button>
+      </div>
+      <div class="confirm-actions" id="confirm-actions" hidden>
+        <p class="small muted">Confirmed. Say “print karo”, “PDF download karo” or “WhatsApp bhejo”, or tap:</p>
+        <div class="confirm-action-row">
+          <button type="button" class="btn btn-secondary btn-lg" id="act-print">🖨 Print</button>
+          <button type="button" class="btn btn-secondary btn-lg" id="act-pdf">⬇ Download PDF</button>
+          <button type="button" class="btn btn-wa btn-lg" id="act-send">🟢 Send on WhatsApp</button>
+        </div>
+        <div class="confirm-family small" id="confirm-family"></div>
+      </div>
     </div>
   </dialog>
 

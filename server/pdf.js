@@ -1,0 +1,148 @@
+// A4 prescription as a real PDF (pdfkit, built-in Helvetica). Same content as the print view:
+// letterhead with registration number, allergies in bold, GENERIC CAPITALS + strength (Brand),
+// dose / when / duration / food, tests, advice, follow-up, signature, generics footer.
+import PDFDocument from 'pdfkit';
+import { printName } from './drugs.js';
+import { transliterate, DEVANAGARI } from './text.js';
+import { fmtDate } from './print.js';
+
+// Built-in PDF fonts cover Latin-1 only: transliterate Devanagari and map the few symbols we use.
+const SAFE = new Set('–—‘’“”•…'.split(''));
+export function pdfText(v) {
+  let s = String(v ?? '');
+  if (DEVANAGARI.test(s)) s = transliterate(s);
+  s = s.replace(/₂/g, '2').replace(/→/g, '->').replace(/☐/g, '[ ]').replace(/×/g, 'x');
+  return [...s].filter((c) => c.charCodeAt(0) <= 0xff || SAFE.has(c)).join('');
+}
+
+const SLOT = ['morning', 'afternoon', 'night'];
+function whenText(freq) {
+  if (!freq) return '-';
+  if (freq === 'SOS') return 'When needed (SOS)';
+  if (freq === 'Weekly') return 'Once a week';
+  const p = freq.split('-');
+  if (p.length === 3) return `${freq} (${p.map((x, i) => (x !== '0' ? SLOT[i] : null)).filter(Boolean).join(', ')})`;
+  return freq;
+}
+const FOOD = { After: 'After food', Before: 'Before food', Any: 'Any time' };
+
+export function pdfFilename(patient, date) {
+  return `${String(patient.name).trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'patient'}-${date}.pdf`;
+}
+
+/** Returns a Buffer with the A4 PDF. */
+export function prescriptionPdf({ session, patient, doctor, date }) {
+  const d = session.draft;
+  const doc = new PDFDocument({ size: 'A4', margins: { top: 42, bottom: 42, left: 44, right: 44 }, info: { Title: `Prescription - ${patient.name}`, Author: doctor.name, Subject: 'Prescription (demo data, fictional)' } });
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+  const W = doc.page.width - 88;
+  const L = 44;
+  const t = (s) => pdfText(s);
+
+  // Letterhead
+  const c = doctor.clinic;
+  const top = doc.y;
+  doc.font('Helvetica-Bold').fontSize(15).text(t(c.name), L, top, { width: W * 0.58 });
+  doc.font('Helvetica').fontSize(8.5).text(t(c.address), { width: W * 0.58 }).text(t(`Phone ${c.phone} · ${c.timings}`), { width: W * 0.58 });
+  const leftBottom = doc.y;
+  doc.font('Helvetica-Bold').fontSize(12.5).text(t(doctor.name), L + W * 0.55, top, { width: W * 0.45, align: 'right' });
+  doc.font('Helvetica').fontSize(8.5).text(t(doctor.qualifications), { width: W * 0.45, align: 'right' });
+  doc.font('Helvetica-Bold').text(t(`Reg. No. ${doctor.registrationNo}`), { width: W * 0.45, align: 'right' });
+  doc.y = Math.max(leftBottom, doc.y) + 5;
+  doc.moveTo(L, doc.y).lineTo(L + W, doc.y).lineWidth(1.5).stroke();
+  doc.moveDown(0.5);
+
+  // Patient line
+  const sex = patient.sex === 'M' ? 'Male' : patient.sex === 'F' ? 'Female' : '';
+  const y0 = doc.y;
+  doc.font('Helvetica').fontSize(10).text(t(`Patient: ${patient.name}${patient.age != null ? `, ${patient.age} y` : ''}${sex ? `, ${sex}` : ''}${patient.weightKg ? `, ${patient.weightKg} kg` : ''}`), L, y0, { width: W * 0.7 });
+  doc.text(t(`Date: ${fmtDate(date)}`), L + W * 0.7, y0, { width: W * 0.3, align: 'right' });
+  doc.moveDown(0.5);
+
+  // Allergies box
+  const allergies = (patient.allergies || []).map((a) => `${a.name}${a.reaction ? ` (${a.reaction.toLowerCase()})` : ''}`);
+  const by = doc.y;
+  const atext = allergies.length ? `ALLERGIES: ${allergies.join(', ').toUpperCase()}` : 'Allergies: none known';
+  doc.font(allergies.length ? 'Helvetica-Bold' : 'Helvetica').fontSize(10);
+  const ah = doc.heightOfString(t(atext), { width: W - 12 }) + 10;
+  doc.rect(L, by, W, ah).lineWidth(1.2).stroke();
+  doc.text(t(atext), L + 6, by + 5, { width: W - 12 });
+  doc.y = by + ah + 8;
+
+  const section = (title) => {
+    doc.moveDown(0.3);
+    doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#000').text(title.toUpperCase(), L, doc.y, { characterSpacing: 0.8 });
+    doc.font('Helvetica').fontSize(10);
+  };
+
+  const complaints = d.complaints.map((x) => x.en || x.original).filter(Boolean);
+  const v = d.vitals || {};
+  const vitals = [v.bp && `BP ${v.bp} mmHg`, v.tempF && `Temp ${v.tempF} °F`, v.pulse && `Pulse ${v.pulse}/min`, v.spo2 && `SpO2 ${v.spo2}%`, v.fastingSugar && `Fasting sugar ${v.fastingSugar}`, v.randomSugar && `Sugar ${v.randomSugar}`, v.weightKg && `Weight ${v.weightKg} kg`].filter(Boolean);
+  section('Complaints');
+  doc.text(t(complaints.length ? complaints.map((x) => `• ${x}`).join('\n') : '-'), { width: W });
+  section('Vitals');
+  doc.text(t(vitals.join(' · ') || '-'), { width: W });
+  if (d.findings.length) {
+    section('Findings');
+    doc.text(t(d.findings.join(', ')), { width: W });
+  }
+  section('Diagnosis');
+  doc.text(t(d.diagnosis || '-'), { width: W });
+
+  // Rx table
+  doc.moveDown(0.6);
+  doc.font('Helvetica-Bold').fontSize(18).text('Rx', L);
+  const cols = [{ k: '#', w: 18 }, { k: 'Medicine', w: W * 0.36 }, { k: 'Dose', w: W * 0.11 }, { k: 'When', w: W * 0.24 }, { k: 'Duration', w: W * 0.11 }];
+  cols.push({ k: 'Food', w: W - cols.reduce((s, x) => s + x.w, 0) });
+  const row = (cells, { bold = false, header = false } = {}) => {
+    const yy = doc.y;
+    let x = L;
+    let h = 0;
+    cells.forEach((cell, i) => {
+      doc.font(header ? 'Helvetica-Bold' : i === 1 && bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(header ? 8 : 9.5);
+      h = Math.max(h, doc.heightOfString(t(cell), { width: cols[i].w - 6 }));
+    });
+    cells.forEach((cell, i) => {
+      doc.font(header ? 'Helvetica-Bold' : i === 1 && bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(header ? 8 : 9.5);
+      doc.text(t(cell), x + 2, yy + 3, { width: cols[i].w - 6 });
+      x += cols[i].w;
+    });
+    doc.y = yy + h + 7;
+    doc.moveTo(L, doc.y - 2).lineTo(L + W, doc.y - 2).lineWidth(header ? 1.2 : 0.5).strokeColor(header ? '#000' : '#888').stroke().strokeColor('#000');
+  };
+  row(cols.map((x) => x.k.toUpperCase()), { header: true });
+  d.medicines.forEach((m, i) => {
+    const dose = m.dose || (m.form === 'syrup' ? '-' : m.form === 'capsule' ? '1 capsule' : '1 tablet');
+    const dur = m.durationDays != null ? `${m.durationDays} day${m.durationDays === 1 ? '' : 's'}` : m.frequency === 'SOS' ? 'As needed' : '-';
+    row([`${i + 1}.`, printName(m), dose, whenText(m.frequency), dur, FOOD[m.food] || '-'], { bold: true });
+  });
+  if (!d.medicines.length) doc.font('Helvetica').fontSize(10).text('No medicines.', L);
+
+  if (d.tests.length) {
+    section('Tests');
+    doc.text(t(d.tests.map((x) => `• ${x}`).join('\n')), { width: W });
+  }
+  const advice = d.advice.map((a) => a.text || a.original).filter(Boolean);
+  if (advice.length) {
+    section('Advice');
+    doc.text(t(advice.map((x) => `• ${x}`).join('\n')), { width: W });
+  }
+  if (d.followUp?.date) {
+    section('Follow-up');
+    doc.font('Helvetica-Bold').text(t(fmtDate(d.followUp.date)));
+  }
+
+  // Signature and footer near the bottom of the page
+  const sigY = Math.max(doc.y + 30, doc.page.height - 150);
+  doc.moveTo(L + W - 190, sigY).lineTo(L + W, sigY).lineWidth(0.8).stroke();
+  doc.font('Helvetica-Bold').fontSize(10).text(t(doctor.name), L + W - 260, sigY + 4, { width: 260, align: 'right' });
+  doc.font('Helvetica').fontSize(8.5).text(t(`${doctor.qualifications} · Reg. No. ${doctor.registrationNo}`), L + W - 260, doc.y, { width: 260, align: 'right' });
+  const fy = doc.page.height - 70;
+  doc.moveTo(L, fy).lineTo(L + W, fy).lineWidth(0.8).stroke();
+  doc.fontSize(8).text('Generic medicines with the same salt and strength may be used.', L, fy + 5, { width: W * 0.65 });
+  doc.text('Sanvaad Rx · demo data, fictional', L + W * 0.65, fy + 5, { width: W * 0.35, align: 'right' });
+  doc.end();
+  return done;
+}

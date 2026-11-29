@@ -49,7 +49,7 @@ export function createDemoPlayer(ctx) {
     if (token) return stop();
     token = { stopped: false };
     const d = patient.demo;
-    const steps = ['Consent', d.patientSays && 'Patient', 'Doctor', d.thenDoctorSays && 'Correction', 'Approve', ...(ctx.extraSteps?.(patient) || [])].filter(Boolean);
+    const steps = ['Consent', d.patientSays && 'Patient', 'Doctor', d.thenDoctorSays && 'Correction', 'Confirm', ...(ctx.extraSteps?.(patient) || [])].filter(Boolean);
     let n = 0;
     const step = (label, detail = '') => ctx.narrate(`Sample visit · ${patient.name} · step ${++n}/${steps.length + (d.doctorStarts ? 1 : 0)}: ${label}${detail ? ` · ${detail}` : ''}`);
     ctx.onPlaying(patient.id);
@@ -83,8 +83,10 @@ export function createDemoPlayer(ctx) {
         step('Doctor corrects by voice');
         await say(d.thenDoctorSays, 'doctor');
       }
-      step('Approve', '“Theek hai”');
+      step('Confirm', '“Theek hai” opens the final card · “Haan” confirms');
       await say('Theek hai', 'doctor');
+      await sleep(1200);
+      await say('Haan', 'doctor');
       for (const extra of ctx.afterApproval ? await ctx.afterApproval(patient, { step, check, sleep, type, say }) || [] : []) void extra;
       ctx.narrate(`Sample visit · ${patient.name} · done. Say “agla patient” or play another sample.`, { done: true });
     } catch (e) {

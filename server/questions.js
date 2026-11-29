@@ -4,7 +4,7 @@
 import { normalize, numberize, hasPhrase, DEVANAGARI } from './text.js';
 import { findDrugMentions } from './drugs.js';
 import { detectLanguage } from './parser.js';
-import { explainMedicine, medName, durationPhrase, doseChart, buildExplanation, numWord } from './lang.js';
+import { explainMedicine, medName, durationPhrase, doseChart, buildExplanation, numWord, dateWords } from './lang.js';
 
 // Hinglish (Roman Hindi) answers for questions asked in Roman script, e.g. "khaane se pehle ya baad mein?"
 const FOOD_HG = { After: 'khaane ke baad', Before: 'khaane se pehle, khaali pet', Any: 'khaane se pehle ya baad, kabhi bhi' };
@@ -101,28 +101,36 @@ export function answerQuestion(draft, text) {
 }
 
 // ---------------------------------------------------------------- WhatsApp
-const SLOTS = { mr: ['सकाळ', 'दुपार', 'रात्र'], hi: ['सुबह', 'दोपहर', 'रात'], en: ['Morning', 'Afternoon', 'Night'] };
-const HEAD = { mr: (n, c) => `नमस्कार ${n}, ${c} कडून तुमच्या औषधांची माहिती:`, hi: (n, c) => `नमस्ते ${n}, ${c} की ओर से आपकी दवाइयों की जानकारी:`, en: (n, c) => `Hello ${n}, your medicines from ${c}:` };
-const FOOT = { mr: 'काही प्रश्न असल्यास क्लिनिकला फोन करा.', hi: 'कोई सवाल हो तो क्लिनिक को फ़ोन करें।', en: 'Questions? Please call the clinic.' };
+const HEAD = {
+  mr: (n, dr, d) => `नमस्कार ${n}, ${dr} यांचं औषधपत्र (${d}):`,
+  hi: (n, dr, d) => `नमस्ते ${n}, ${dr} का पर्चा (${d}):`,
+  en: (n, dr, d) => `Hello ${n}, your prescription from ${dr} (${d}):`,
+};
+const LINK = {
+  mr: (u) => `औषधपत्र पहा, आवाज ऐका आणि PDF घ्या: ${u}`,
+  hi: (u) => `पर्चा देखें, आवाज़ सुनें और PDF लें: ${u}`,
+  en: (u) => `See your prescription, play the voice note and download the PDF: ${u}`,
+};
+
+/**
+ * Short WhatsApp message in the patient's language: doctor, date, each medicine with when to take
+ * it, tests, follow-up, and a link to the patient's own prescription page (/p/<visitId>).
+ */
+export function shareMessage(draft, patient, doctor, lang, { link = null, date = null } = {}) {
+  const ex = buildExplanation(draft, patient, lang);
+  const first = patient.name.split(' ')[0];
+  const lines = [HEAD[lang](first, doctor.name, date ? dateWords(date, lang) || date : ''), ''];
+  for (const it of ex.items) lines.push(`💊 ${it.text}`);
+  if (ex.tail.length) lines.push('', ...ex.tail);
+  if (link) lines.push('', LINK[lang](link));
+  return lines.join('\n').trim();
+}
 
 /** "+91 90000 00011" -> "919000000011" (wa.me wants digits with country code). */
 export function waPhone(phone) {
   const d = String(phone || '').replace(/\D/g, '');
   if (!d) return null;
   return d.length === 10 ? `91${d}` : d;
-}
-
-export function shareMessage(draft, patient, clinic, lang) {
-  const ex = buildExplanation(draft, patient, lang);
-  const first = patient.name.split(' ')[0];
-  const lines = [HEAD[lang](first, clinic.name), ''];
-  for (const it of ex.items) {
-    const c = it.chart;
-    const chart = c.note === 'SOS' ? '⚠️ SOS' : `🌅 ${SLOTS[lang][0]} ${c.morning ? '✅' : '—'}  ☀️ ${SLOTS[lang][1]} ${c.afternoon ? '✅' : '—'}  🌙 ${SLOTS[lang][2]} ${c.night ? '✅' : '—'}`;
-    lines.push(`💊 ${it.text}`, chart, '');
-  }
-  lines.push(...ex.tail, '', `${FOOT[lang]} ${clinic.phone}`);
-  return lines.join('\n').trim();
 }
 
 export function shareTargets(patient) {

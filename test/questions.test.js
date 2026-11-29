@@ -41,12 +41,12 @@ test('anything the prescription does not answer goes to the doctor', () => {
   assert.equal(ESCALATE.hg, 'Yeh sawaal main doctor ko bhej deti hoon.');
 });
 
-test('WhatsApp: message in the patient language with dose chart; patient and family links', () => {
+test('WhatsApp: short message in the patient language with a link to their prescription; patient and family links', () => {
   const p = { name: 'Ramesh Patil', phone: '+91 90000 00011', language: 'mr', currentMeds: [], family: [{ name: 'Sagar Patil', relation: 'son', phone: '+91 90000 00012', getsMessages: true }] };
-  const msg = shareMessage(ramesh, p, { name: 'Deshpande Family Clinic', phone: '+91 20 0000 0000' }, 'mr');
-  assert.match(msg, /^नमस्कार Ramesh, Deshpande Family Clinic कडून/);
-  assert.match(msg, /💊 पॅरासिटामॉल, जी डोलो नावाने मिळते/);
-  assert.match(msg, /🌅 सकाळ ✅  ☀️ दुपार ✅  🌙 रात्र ✅/);
+  const msg = shareMessage(ramesh, p, { name: 'Dr. Anjali Deshpande' }, 'mr', { link: 'http://localhost:3000/p/abc', date: '2026-11-29' });
+  assert.match(msg, /^नमस्कार Ramesh, Dr\. Anjali Deshpande यांचं औषधपत्र \(29 नोव्हेंबर\):/);
+  assert.match(msg, /💊 पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस\./);
+  assert.match(msg, /औषधपत्र पहा, आवाज ऐका आणि PDF घ्या: http:\/\/localhost:3000\/p\/abc$/);
   assert.deepEqual(shareTargets(p).map((t) => t.relation), ['patient', 'son']);
   assert.equal(waPhone('+91 90000 00012'), '919000000012');
   assert.equal(waPhone('9000000012'), '919000000012');

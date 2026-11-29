@@ -8,7 +8,7 @@ Click **▶** next to a patient in the left queue. The visit types itself and ru
 
 | Click | What to look for |
 |---|---|
-| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. Approve, then the A4 print, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
+| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. **"Theek hai" opens the final confirmation card** (allergies, medicines, follow-up; *"2 medicines, follow-up 4 December. Confirm?"*), and "Haan" confirms. Then the A4 print and **PDF**, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
 | ▶ **12 Aarav** (7 y, 22 kg) | Paracetamol 650 mg is flagged **red: "22 kg → 220–330 mg per dose"**. The correction to syrup 6.5 ml is accepted. His mother gives consent. |
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
@@ -29,7 +29,7 @@ Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line
 - `Amoxicillin... nahi, Azithromycin 500 roz ek baar teen din`
 - `Pantoprazole 40 add karo, subah khaali pet` · `Nahi, do baar` · `Paracetamol hatao`
 - `BP 132/84, temperature 100.4` · `CBC aur sugar test likho` · `Follow-up 5 tarikh`
-- `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · `Theek hai` · `Print karo` · `Agla patient`
+- `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · `Theek hai` (opens the confirmation card) → `Haan` (confirms) · `Print karo` · `PDF download karo` · `WhatsApp bhejo` · `Agla patient`
 
 **Doctor, Marathi:**
 - `Paracetamol 650 teen vela paach divas jevnanantar`
@@ -57,7 +57,7 @@ You'll get an English complaint summary, and the original words are kept.
 - On any patient: `Dolo 650 teen baar paanch din. Crocin 500 do baar teen din` → red duplicate.
 - On any patient: `Cefuxime 200 do baar` → red, "Cefixime ya Cefuroxime?" (it asks instead of guessing).
 
-Red items block **Approve** until removed or overridden with a reason.
+Red items block **confirmation** until removed or overridden with a reason. Nothing prints, downloads or sends before the card is confirmed. Try `Print karo` before confirming. WhatsApp opens with the message ready; real WhatsApp Business sending is out of scope.
 
 ## Notes
 
