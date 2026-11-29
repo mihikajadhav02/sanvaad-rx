@@ -213,3 +213,20 @@ test('referral letter and lab order print views (after confirmation)', async () 
   assert.match(lab, /Lipid profile/);
   assert.match(lab, /Fasting required/);
 });
+
+test('reset demo data: at most once a minute (public link safety)', async () => {
+  // The earlier export/reset test already used it; a second reset straight away is refused.
+  const again = await fetch(`${base}/api/reset`, { method: 'POST' });
+  assert.equal(again.status, 429);
+  const body = await again.json();
+  assert.match(body.error, /Try again in \d+ s/);
+  assert.ok(Number(again.headers.get('retry-after')) > 0);
+});
+
+test('demo banner shows on shared links only', async () => {
+  const { isLocalHost } = await import('../public/js/util.js');
+  for (const h of ['localhost', '127.0.0.1', '[::1]', '0.0.0.0']) assert.equal(isLocalHost(h), true, h);
+  for (const h of ['sanvaad-rx.up.railway.app', 'rx.example.in', '192.168.1.20']) assert.equal(isLocalHost(h), false, h);
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /Demo: fictional data\. Anyone with this link can see and reset it\./);
+});

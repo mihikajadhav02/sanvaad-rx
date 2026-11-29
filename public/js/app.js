@@ -1,7 +1,7 @@
 // Doctor workspace: queue, health card, voice loop (consent, dictation, readback, voice edits,
 // approval), timer and latency measurement.
 import { api } from './api.js';
-import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL } from './util.js';
+import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL, isLocalHost } from './util.js';
 import { renderHealthCard } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
@@ -1155,11 +1155,15 @@ function wire() {
   });
   $('#btn-reset').addEventListener('click', async () => {
     if (!confirm('Reset all demo data to the original seed? Visits and changes made today will be lost.')) return;
+    try {
+      await api.reset(); // first: if it is refused (once a minute), nothing on screen changes
+    } catch (err) {
+      return showError(err);
+    }
     demo.stop();
     $('#demo-bar').hidden = true;
     stopListening();
     stopSpeaking();
-    await api.reset();
     clearInterval(state.timerHandle);
     Object.assign(state, { patient: null, card: null, visit: null, focusMedId: null });
     $('#timer-value').textContent = '--:--';
@@ -1761,6 +1765,8 @@ function installDebugHook() {
 }
 
 async function init() {
+  // On a shared link (anything but this computer), say plainly that the data is fictional and public.
+  $('#demo-banner').hidden = isLocalHost(location.hostname) && !new URLSearchParams(location.search).has('demoBanner');
   exposeAudioHost(); // the embedded patient view plays through this page's (unlocked) audio player
   installDebugHook();
   wire();

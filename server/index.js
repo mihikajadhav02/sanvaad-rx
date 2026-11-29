@@ -124,7 +124,17 @@ export function createApp({ store = createStore() } = {}) {
     res.json({ total: store.db.accessLog.length, entries });
   });
 
+  // A public demo link can be reset by anyone: at most once a minute (RESET_COOLDOWN_SEC, 0 = off).
+  let lastResetAt = 0;
   api.post('/reset', (_req, res) => {
+    const cooldownMs = Math.max(0, Number(process.env.RESET_COOLDOWN_SEC ?? 60)) * 1000;
+    const waitMs = lastResetAt + cooldownMs - Date.now();
+    if (waitMs > 0) {
+      const s = Math.ceil(waitMs / 1000);
+      res.set('Retry-After', String(s));
+      return res.status(429).json({ error: `Demo data was reset less than a minute ago. Try again in ${s} s.`, retryAfter: s });
+    }
+    lastResetAt = Date.now();
     store.reset();
     setCustomVocabulary(store.db.vocabulary || []);
     store.logAccess('reset demo data');

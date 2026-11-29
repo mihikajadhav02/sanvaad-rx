@@ -28,3 +28,8 @@ export function fmtTime(iso) {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
+
+/** True when the page is served from this computer (the demo banner is only for shared links). */
+export function isLocalHost(host) {
+  return /^(localhost|127(\.\d+){3}|\[::1\]|::1|0\.0\.0\.0)$/i.test(String(host || ''));
+}

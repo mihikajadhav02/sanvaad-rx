@@ -353,3 +353,4 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .form-error { color: #b42318; font-size: 0.9rem; margin: 0.4rem 0 0; }
 @media (max-width: 520px) { .form-grid { grid-template-columns: 1fr; } }
 .form-grid .req { color: #b42318; }
+.banner-demo { background: #eef2ff; color: #3730a3; border-bottom-color: #c7d2fe; font-size: 0.85rem; padding: 0.3rem 1.2rem; }
