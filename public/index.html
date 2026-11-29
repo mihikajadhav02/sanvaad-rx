@@ -66,7 +66,7 @@
           </button>
           <div class="mic-meta">
             <div class="mic-level" aria-hidden="true"><span id="mic-level-bar"></span></div>
-            <div class="muted small">Voice listening arrives in Phase 3. You can type below now.</div>
+            <div class="muted small">Voice listening arrives in Phase 3. For now, pick Doctor or Patient, type a line and press Enter.</div>
           </div>
         </div>
 
@@ -76,16 +76,12 @@
           placeholder="Type or dictate here. Using Wispr Flow? Click here and dictate."></textarea>
 
         <div class="draft">
-          <h3>Prescription draft</h3>
-          <div class="draft-grid">
-            <div class="draft-box"><div class="draft-label">Complaints</div><div class="draft-body" id="draft-complaints"></div></div>
-            <div class="draft-box"><div class="draft-label">Vitals</div><div class="draft-body muted">–</div></div>
-            <div class="draft-box"><div class="draft-label">Diagnosis</div><div class="draft-body muted">–</div></div>
-            <div class="draft-box wide"><div class="draft-label">Medicines</div><div class="draft-body muted">Parser and safety checks arrive in Phase 2.</div></div>
-            <div class="draft-box"><div class="draft-label">Tests</div><div class="draft-body muted">–</div></div>
-            <div class="draft-box"><div class="draft-label">Advice</div><div class="draft-body muted">–</div></div>
-            <div class="draft-box"><div class="draft-label">Follow-up</div><div class="draft-body muted">–</div></div>
+          <div class="draft-head">
+            <h3>Prescription draft</h3>
+            <label class="edit-toggle small"><input type="checkbox" id="edit-mode" /> Correction mode (naming a medicine updates it)</label>
           </div>
+          <div id="last-change" class="last-change" aria-live="polite" hidden></div>
+          <div id="draft"></div>
         </div>
         <p class="disclaimer">Drafting aid only. The doctor checks and signs every prescription.</p>
       </div>

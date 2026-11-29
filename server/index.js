@@ -4,6 +4,10 @@ import express from 'express';
 import { config, providerStatus, ROOT } from './config.js';
 import { createStore } from './store.js';
 import { buildHealthCard } from './healthcard.js';
+import { parseDoctor, parsePatient } from './parser.js';
+import { emptyDraft, applyActions, addComplaint, missingFields } from './draft.js';
+import { checkSafety, canApprove } from './safety.js';
+import { todayISO } from './store.js';
 
 export function createApp({ store = createStore() } = {}) {
   const app = express();
@@ -43,7 +47,42 @@ export function createApp({ store = createStore() } = {}) {
   api.get('/patients/:id', (req, res) => {
     const p = store.readPatient(req.params.id, 'read health card');
     if (!p) return res.status(404).json({ error: 'patient not found' });
-    res.json({ patient: p, card: buildHealthCard(p) });
+    res.json({ patient: p, card: buildHealthCard(p), draft: emptyDraft(p) });
+  });
+
+  // Rule-based understanding of one utterance. Stateless: the client sends its current draft.
+  // (Phase 5 adds the LLM path in front of this, with this as the fallback.)
+  api.post('/parse', (req, res) => {
+    const { patientId, speaker = 'doctor', text = '', mode = 'dictation' } = req.body || {};
+    const p = store.db.patients[patientId];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    if (typeof text !== 'string' || text.length > 4000) return res.status(400).json({ error: 'text must be a string under 4000 characters' });
+    let draft = req.body.draft && typeof req.body.draft === 'object' ? req.body.draft : emptyDraft(p);
+    let changes = [];
+    let commands = [];
+    let complaint = null;
+    if (speaker === 'patient') {
+      complaint = parsePatient(text);
+      draft = addComplaint(draft, complaint);
+      changes = [{ kind: 'complaint', text: complaint.summaryEn || complaint.original }];
+    } else {
+      const r = applyActions(draft, parseDoctor(text, { templates: store.db.templates }), {
+        patient: p, templates: store.db.templates, today: todayISO(), mode: mode === 'edit' ? 'edit' : 'dictation',
+      });
+      ({ draft, changes, commands } = r);
+    }
+    store.logAccess('consultation update', p.id, speaker);
+    const flags = checkSafety(draft, p);
+    res.json({ draft, changes, commands, complaint, flags, canApprove: canApprove(flags), missing: Object.fromEntries(draft.medicines.map((m) => [m.id, missingFields(m)])) });
+  });
+
+  // Re-run safety on an edited draft (e.g. after an override with a reason).
+  api.post('/safety', (req, res) => {
+    const { patientId, draft } = req.body || {};
+    const p = store.db.patients[patientId];
+    if (!p || !draft) return res.status(400).json({ error: 'patientId and draft required' });
+    const flags = checkSafety(draft, p);
+    res.json({ flags, canApprove: canApprove(flags), missing: Object.fromEntries(draft.medicines.map((m) => [m.id, missingFields(m)])) });
   });
 
   // Open a patient for consultation: marks them "in consultation" in the queue.

@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Load .env from the project root if present (Node >= 20.12). Never logged.
+// Tests set SANVAAD_SKIP_DOTENV=1 so `npm test` always runs as if no key were configured.
 try {
-  process.loadEnvFile(path.join(ROOT, '.env'));
+  if (process.env.SANVAAD_SKIP_DOTENV !== '1') process.loadEnvFile(path.join(ROOT, '.env'));
 } catch {
   /* no .env: run with browser speech + rules + browser voices */
 }

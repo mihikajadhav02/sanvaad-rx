@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Make sure no key leaks into tests, whatever the developer's shell has.
+// Make sure no key leaks into tests, whatever the developer's shell or .env has.
+process.env.SANVAAD_SKIP_DOTENV = '1';
 delete process.env.OPENAI_API_KEY;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-test-'));
 process.env.DATA_DIR = tmp;
@@ -130,4 +131,19 @@ test('static shell and patient deep link are served', async () => {
   assert.equal(home.status, 200);
   assert.match(await home.text(), /Sanvaad Rx/);
   assert.equal((await fetch(`${base}/p/some-visit-id`)).status, 200);
+});
+
+test('POST /api/parse: patient complaint, doctor dictation, allergy flag, correction', async () => {
+  const post = (url, body) => fetch(`${base}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.json());
+  const { draft } = await (await fetch(`${base}/api/patients/p-ramesh`)).json();
+  assert.equal(draft.complaints[0].source, 'voice-reply');
+  let r = await post('/api/parse', { patientId: 'p-ramesh', speaker: 'patient', text: 'Don divas zale taap aahe', draft });
+  assert.deepEqual(r.complaint.symptoms, ['Fever']);
+  r = await post('/api/parse', { patientId: 'p-ramesh', speaker: 'doctor', text: 'Amoxicillin 500 teen vela paach divas', draft: r.draft });
+  assert.equal(r.flags[0].code, 'allergy');
+  assert.equal(r.canApprove, false);
+  r = await post('/api/parse', { patientId: 'p-ramesh', speaker: 'doctor', text: 'Amoxicillin hatao, Azithromycin 500 roz ek vela teen divas', draft: r.draft, mode: 'edit' });
+  assert.deepEqual(r.draft.medicines.map((m) => m.generic), ['Azithromycin']);
+  assert.equal(r.canApprove, true);
+  assert.equal((await fetch(`${base}/api/parse`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"patientId":"nobody","text":"x"}' })).status, 404);
 });

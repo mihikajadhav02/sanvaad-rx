@@ -18,4 +18,6 @@ export const api = {
   openPatient: (id) => request('POST', `/api/queue/${encodeURIComponent(id)}/open`),
   accessLog: () => request('GET', '/api/access-log?limit=200'),
   reset: () => request('POST', '/api/reset'),
+  parse: (body) => request('POST', '/api/parse', body),
+  safety: (body) => request('POST', '/api/safety', body),
 };

@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL } from './util.js';
 import { renderHealthCard } from './healthcard.js';
+import { renderDraft, describeChanges } from './draft.js';
 
 const state = {
   health: null,
@@ -10,6 +11,9 @@ const state = {
   current: null, // { patient, card }
   speaker: 'doctor',
   transcript: [],
+  draft: null,
+  flags: [],
+  missing: {},
   timer: { start: null, stop: null, handle: null },
 };
 
@@ -88,9 +92,14 @@ async function refreshState() {
 // ---------- consultation ----------
 async function openPatient(id) {
   await api.openPatient(id);
-  const { patient, card } = await api.patient(id);
+  const { patient, card, draft } = await api.patient(id);
   state.current = { patient, card };
   state.transcript = [];
+  state.draft = draft;
+  state.flags = [];
+  state.missing = {};
+  $('#last-change').hidden = true;
+  $('#edit-mode').checked = false;
   await refreshState();
 
   const token = state.queue.find((q) => q.id === id)?.token;
@@ -99,14 +108,7 @@ async function openPatient(id) {
   $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[patient.language] || patient.language}`;
   $('#consult-name').textContent = patient.name;
 
-  // Voice replies sent since the last visit pre-fill the complaints, marked with their date.
-  $('#draft-complaints').innerHTML = (patient.voiceReplies || []).length
-    ? `<ul>${patient.voiceReplies
-        .map(
-          (r) => `<li>“${esc(r.text)}” <span class="muted">${esc(r.translation || '')}</span> <span class="tag">from patient, ${esc(fmtDate(r.date, { short: true }))}</span></li>`,
-        )
-        .join('')}</ul>`
-    : '<span class="muted">–</span>';
+  renderDraftView();
   renderTranscript();
 
   $('#card-empty').hidden = true;
@@ -125,6 +127,44 @@ function renderTranscript() {
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
+}
+
+function renderDraftView() {
+  $('#draft').innerHTML = renderDraft(state.draft, { flags: state.flags, missing: state.missing });
+}
+
+async function submitLine(text) {
+  if (!state.current) return;
+  state.transcript.push({ speaker: state.speaker, text, at: Date.now() });
+  renderTranscript();
+  const r = await api.parse({
+    patientId: state.current.patient.id, speaker: state.speaker, text, draft: state.draft,
+    mode: $('#edit-mode').checked ? 'edit' : 'dictation',
+  });
+  state.draft = r.draft;
+  state.flags = r.flags;
+  state.missing = r.missing;
+  renderDraftView();
+  const line = $('#last-change');
+  line.textContent = describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.';
+  line.hidden = false;
+  for (const c of r.commands) {
+    if (c.name === 'next_patient') {
+      const n = nextWaiting();
+      if (n) await openPatient(n.id);
+    }
+  }
+}
+
+async function overrideFlag(flagId) {
+  const f = state.flags.find((x) => x.id === flagId);
+  const reason = prompt(`Override this warning?\n\n${f?.message || ''}\n\nReason (required):`);
+  if (!reason || !reason.trim()) return;
+  state.draft.overrides = { ...state.draft.overrides, [flagId]: reason.trim() };
+  const r = await api.safety({ patientId: state.current.patient.id, draft: state.draft });
+  state.flags = r.flags;
+  state.missing = r.missing;
+  renderDraftView();
 }
 
 function nextWaiting() {
@@ -187,9 +227,12 @@ function wire() {
     e.preventDefault();
     const text = e.target.value.trim();
     if (!text) return;
-    state.transcript.push({ speaker: state.speaker, text, at: Date.now() });
     e.target.value = '';
-    renderTranscript();
+    submitLine(text).catch(showError);
+  });
+  $('#draft').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-override]');
+    if (b) overrideFlag(b.dataset.override).catch(showError);
   });
   $$('.speaker-toggle .seg').forEach((b) =>
     b.addEventListener('click', () => {
