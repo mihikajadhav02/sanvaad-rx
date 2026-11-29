@@ -9,7 +9,7 @@
 // Both report timings with performance.now() so the app can measure
 // "doctor stopped speaking" -> "readback started".
 
-import { Vad, BargeIn } from './vad.js';
+import { Vad, BargeIn, mostlySilent, levelHint } from './vad.js';
 
 const now = () => performance.now();
 
@@ -104,9 +104,20 @@ export class ClipEngine {
     this.rec = null;
   }
 
-  _cut(speechEndAt, reason) {
+  _cut(speechEndAt, reason, stats = null) {
     const rec = this.rec;
     if (!rec || rec.state === 'inactive') return;
+    const info = stats || this.vad.summary(speechEndAt);
+    const hint = levelHint(info);
+    this.h.onLevelHint?.(hint);
+    if (mostlySilent(info)) {
+      // Mostly silence (a cough, a click, room noise): don't upload it.
+      this._discard();
+      this.h.onDropped?.({ reason: 'mostly silence', ...info });
+      if (this.mode === 'continuous' && !this.paused) this._newRecorder();
+      if (this.mode === 'once' || this.mode === 'ptt') this._release();
+      return;
+    }
     const chunks = this.chunks;
     const mime = rec.mimeType || this.mime || 'audio/webm';
     const cutAt = now();
@@ -130,7 +141,7 @@ export class ClipEngine {
     const ev = this.vad.tick(rms, now(), { pttMode: this.mode === 'ptt' });
     if (!ev) return;
     if (ev.type === 'speech-start') this.h.onSpeechStart?.();
-    else if (ev.type === 'cut') this._cut(ev.speechEndAt, ev.reason);
+    else if (ev.type === 'cut') this._cut(ev.speechEndAt, ev.reason, ev);
     else if (ev.type === 'recycle') {
       this._discard(); // drop long silence so uploads stay short
       this._newRecorder();

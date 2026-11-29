@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 170 tests, no keys needed
+npm test                      # 173 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -103,6 +103,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - **Low-confidence lines are not used:** empty lines, typical speech-to-text noise ("Thank you."), low browser confidence, repeated words, or a doctor line with nothing recognisable get *"Phir se boliye"*, and the draft is left unchanged. Typed lines are never rejected.
   - **The patient's language** is detected from their first answer (consent or complaint; "हो" is Marathi, "हाँ" Hindi). *"Marathi / Hindi / English mein bolo"* overrides it for the visit, and explanations and teach-back follow it.
   - **My vocabulary** (Settings): the doctor's own spellings or brand names, each mapped to a medicine in the list, so safety checks still apply. They are fed into the transcription keywords, the drug matcher and the OpenAI prompt.
+  - **Microphone quality:** the mic is opened with echo cancellation, noise suppression and automatic gain. A clip that is mostly silence (a cough, a click, room noise: under 250 ms of voice, or under 20% of the span) is not sent, so it costs no transcription and never says "Phir se boliye" for nothing. From the level meter, each utterance can show **"Too quiet: move closer"** or **"Too loud: move back a little"**.
 - **Understanding with OpenAI** (with a key): a doctor line that mentions medicines goes to GPT (`gpt-6-luna`, reasoning `none`, strict JSON schema) together with the current draft. GPT returns only the medicines that line adds, changes or removes, with corrections applied and the last value winning: "Paracetamol, 650? नहीं, actually 500." gives PARACETAMOL 500 mg.
   - The result is validated: names must match the drug list (otherwise flagged to confirm), any number must actually have been said (an invented strength or duration becomes "please confirm"), and a brand is kept only if it was spoken.
   - The same safety rules then run on the result.

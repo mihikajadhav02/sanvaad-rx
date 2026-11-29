@@ -60,6 +60,14 @@ const handlers = {
   },
   onState: () => renderMicState(),
   onError: (e) => toast(e.message, true),
+  // From the level meter, per utterance: "too quiet" / "too loud" (clears when the level is fine).
+  onLevelHint: (hint) => {
+    const el = $('#mic-hint');
+    el.hidden = !hint;
+    el.textContent = hint === 'quiet' ? '🔈 Too quiet: move closer to the mic or speak up.' : hint === 'loud' ? '🔊 Too loud: move back a little.' : '';
+  },
+  // A clip that was mostly silence was not sent (no transcription, no "Phir se boliye").
+  onDropped: () => setInterim('(only silence or noise: not sent)'),
   // The doctor started talking over the readback: stop speaking at once and listen.
   onBargeIn: () => {
     if (!state.bargeIn || !state.speaking) return;

@@ -1,7 +1,7 @@
 // Voice activity detection (public/js/vad.js is a pure module shared with the browser).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vad } from '../public/js/vad.js';
+import { Vad, mostlySilent, levelHint } from '../public/js/vad.js';
 
 /** Run a level script: [[rms, durationMs], ...] at 30 ms frames. Returns events with times. */
 function run(vad, script, opts) {
@@ -75,4 +75,31 @@ test('barge-in: fires on the doctor talking over the readback, not on the readba
   // The doctor speaks (sustained 0.12 for 300 ms): barge-in.
   for (let i = 0; i < 10; i++) fired += b.tick(0.12) ? 1 : 0;
   assert.equal(fired, 1);
+});
+
+test('each cut reports how much was voice, the peak and near-clipping share', () => {
+  const ev = run(new Vad(), [[0.002, 600], [0.08, 1500], [0.002, 900]]);
+  const cut = ev.find((e) => e.type === 'cut');
+  assert.ok(cut.voicedMs >= 1400 && cut.voicedMs <= 1530, `voiced ${cut.voicedMs}`);
+  assert.ok(Math.abs(cut.speechMs - cut.voicedMs) <= 60);
+  assert.equal(cut.peak, 0.08);
+  assert.equal(cut.loudRatio, 0);
+});
+
+test('mostly silence is not sent: a short sound between pauses, or a sparse crackle', () => {
+  // Three short crackles (~180 ms of sound in a ~1.1 s span): noise, not a sentence.
+  const sparse = run(new Vad({ minSpeechMs: 200 }), [[0.002, 600], [0.12, 60], [0.002, 450], [0.12, 60], [0.002, 450], [0.12, 60], [0.002, 900]]).find((e) => e.type === 'cut');
+  assert.ok(sparse, 'cut');
+  assert.equal(mostlySilent(sparse), true);
+  assert.equal(mostlySilent({ voicedMs: 1500, speechMs: 1600 }), false); // a normal sentence
+  assert.equal(mostlySilent({ voicedMs: 200, speechMs: 300 }), true); // too little voice
+  assert.equal(mostlySilent({ voicedMs: 400, speechMs: 4000 }), true); // 10% voiced
+});
+
+test('"too quiet / too loud" hint from the level meter', () => {
+  const quiet = run(new Vad({ minThreshold: 0.008 }), [[0.002, 600], [0.025, 1200], [0.002, 900]]).find((e) => e.type === 'cut');
+  assert.equal(levelHint(quiet), 'quiet');
+  const loud = run(new Vad(), [[0.002, 600], [0.6, 1200], [0.002, 900]]).find((e) => e.type === 'cut');
+  assert.equal(levelHint(loud), 'loud');
+  assert.equal(levelHint({ peak: 0.12, loudRatio: 0.01 }), null);
 });

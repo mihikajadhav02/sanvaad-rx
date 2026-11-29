@@ -2,6 +2,22 @@
 // unit tested in Node. Feed it the mic RMS every ~30 ms; it tells you when an utterance starts
 // and when to cut the clip (the speaker has paused long enough).
 
+// A frame this loud (RMS) is close to clipping on a typical laptop / phone mic.
+const LOUD_RMS = 0.45;
+
+/** A clip that is mostly silence is not worth sending (saves a transcription call and a "Phir se boliye"). */
+export function mostlySilent({ voicedMs = 0, speechMs = 0 } = {}, { minVoicedMs = 250, minRatio = 0.2 } = {}) {
+  if (voicedMs < minVoicedMs) return true;
+  return speechMs > 0 && voicedMs / speechMs < minRatio;
+}
+
+/** "quiet" when even the loudest moment was faint, "loud" when much of it was near clipping, else null. */
+export function levelHint({ peak = 0, loudRatio = 0 } = {}, { quietPeak = 0.035, loudShare = 0.08 } = {}) {
+  if (loudRatio > loudShare) return 'loud';
+  if (peak > 0 && peak < quietPeak) return 'quiet';
+  return null;
+}
+
 export class Vad {
   constructor({ silenceMs = 550, minSpeechMs = 220, maxClipMs = 20000, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
     this.o = { silenceMs, minSpeechMs, maxClipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
@@ -21,6 +37,17 @@ export class Vad {
     this.clipStartAt = t;
     this.speechStartAt = null;
     this.lastVoiceAt = null;
+    this.lastT = null;
+    this.voicedMs = 0; // how much of the clip was actually voice
+    this.peak = 0; // loudest frame while speaking
+    this.frames = 0;
+    this.loudFrames = 0; // frames near clipping while speaking
+  }
+
+  /** What this clip sounded like (for "mostly silence" and "too quiet / too loud"). */
+  summary(end = this.lastVoiceAt) {
+    const speechMs = this.speechStartAt != null && end != null ? Math.max(0, end - this.speechStartAt) : 0;
+    return { voicedMs: Math.round(this.voicedMs), speechMs: Math.round(speechMs), peak: this.peak, loudRatio: this.frames ? this.loudFrames / this.frames : 0 };
   }
 
   threshold() {
@@ -45,6 +72,8 @@ export class Vad {
       this.clipStartAt = t;
     }
     const voiced = rms > this.threshold();
+    const dt = this.lastT == null ? 0 : Math.min(200, Math.max(0, t - this.lastT));
+    this.lastT = t;
     // Track room noise only between utterances.
     if (!this.speechStartAt) this.floor = this.floor * 0.97 + rms * 0.03;
     let event = null;
@@ -54,15 +83,25 @@ export class Vad {
         event = { type: 'speech-start' };
       }
       this.lastVoiceAt = t;
+      this.voicedMs += dt;
+    }
+    if (this.speechStartAt) {
+      this.frames += 1;
+      this.peak = Math.max(this.peak, rms);
+      if (rms >= LOUD_RMS) this.loudFrames += 1;
     }
     if (pttMode) return event;
     if (this.speechStartAt && !voiced && t - this.lastVoiceAt >= this.o.silenceMs) {
-      if (this.lastVoiceAt - this.speechStartAt >= this.o.minSpeechMs) return { type: 'cut', speechEndAt: this.lastVoiceAt, reason: 'pause' };
+      if (this.lastVoiceAt - this.speechStartAt >= this.o.minSpeechMs) return { type: 'cut', speechEndAt: this.lastVoiceAt, reason: 'pause', ...this.summary() };
       this.speechStartAt = null; // a click or a cough, not speech
       this.lastVoiceAt = null;
+      this.voicedMs = 0;
+      this.peak = 0;
+      this.frames = 0;
+      this.loudFrames = 0;
       return null;
     }
-    if (this.speechStartAt && t - this.speechStartAt > this.o.maxClipMs) return { type: 'cut', speechEndAt: t, reason: 'max-length' };
+    if (this.speechStartAt && t - this.speechStartAt > this.o.maxClipMs) return { type: 'cut', speechEndAt: t, reason: 'max-length', ...this.summary(t) };
     if (!this.speechStartAt && t - this.clipStartAt > this.o.idleRecycleMs) return { type: 'recycle' };
     return event;
   }
