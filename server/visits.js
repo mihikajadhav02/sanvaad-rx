@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import { todayISO } from './store.js';
 import { patientLink } from './qr.js';
 import { applyVisitToRecord, reviseVisitInRecord } from './record.js';
+import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
@@ -662,6 +663,19 @@ export function visitsRouter(store) {
     }
     return { ok: true, say: 'Prescription approve ho gaya.', durationMs: new Date(s.approvedAt) - new Date(s.startedAt), card: buildHealthCard(p) };
   }
+
+  // ABDM-ready export: FHIR R4 document Bundle of the latest confirmed version (no ABDM integration).
+  r.get('/visits/:id/fhir', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (!isPublished(s)) return res.status(409).json({ error: 'Confirm the prescription first: only a confirmed prescription is exported.' });
+    const p = db().patients[s.patientId];
+    const bundle = visitBundle({ session: s, draft: published(s), patient: p, doctor: db().doctor });
+    store.logAccess('export visit (FHIR)', p.id, `${bundle.entry.length} resources`);
+    store.save();
+    if (req.query.download) res.setHeader('Content-Disposition', `attachment; filename="${pdfFilename(p, todayISO(new Date(s.approvedAt))).replace(/\.pdf$/, '')}-fhir.json"`);
+    res.type('application/fhir+json').send(JSON.stringify(bundle, null, 2));
+  });
 
   // Amend a confirmed prescription: needs a reason; the patient keeps the last version until the new one is confirmed.
   r.post('/visits/:id/amend', (req, res) => {

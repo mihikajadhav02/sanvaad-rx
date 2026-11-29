@@ -711,6 +711,10 @@ function renderSampleButtons() {
 }
 
 function renderAll() {
+  const fhirOk = Boolean(state.visit && (state.visit.status === 'approved' || state.visit.amending));
+  $('#btn-export-fhir').disabled = !fhirOk;
+  $('#btn-card-fhir').disabled = !fhirOk;
+  $('#card-actions').hidden = !state.patient;
   renderVisitQuestions();
   renderEmergency();
   $('#btn-undo').disabled = !state.visit?.canUndo;
@@ -1251,6 +1255,10 @@ function wire() {
     renderAll();
     await refreshState();
     await openSettings();
+  });
+  $('#btn-card-fhir').addEventListener('click', () => $('#btn-export-fhir').click());
+  $('#btn-export-fhir').addEventListener('click', () => {
+    if (state.visit) window.location.href = `/api/visits/${encodeURIComponent(state.visit.id)}/fhir?download=1`;
   });
   $('#btn-export').addEventListener('click', () => {
     if (state.patient) window.location.href = `/api/patients/${encodeURIComponent(state.patient.id)}/export`;

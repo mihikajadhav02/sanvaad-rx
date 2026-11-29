@@ -396,3 +396,4 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .amend-banner { background: #fffbeb; border: 1.5px solid #f59e0b; color: #78350f; border-radius: 10px; padding: 0.5rem 0.75rem; margin: 0.4rem 0; font-weight: 600; }
 .versions-line { font-size: 0.82rem; font-weight: 400; margin-top: 0.25rem; opacity: 0.9; }
 .btn-amend { margin-left: 0.5rem; }
+.card-actions { margin-top: 0.6rem; display: flex; justify-content: flex-end; }

@@ -139,6 +139,7 @@
         <p class="muted">The patient's health card appears here.</p>
       </div>
       <div id="card" hidden></div>
+        <div class="card-actions" id="card-actions" hidden><button type="button" class="btn btn-secondary btn-sm" id="btn-card-fhir" disabled title="FHIR R4 Bundle of this visit (confirmed version); structured for ABHA linking later">⬇ Export visit (FHIR)</button></div>
     </aside>
   </main>
 
@@ -298,6 +299,7 @@
           <li>All demo data is fictional.</li>
         </ul>
         <button class="btn btn-secondary" type="button" id="btn-export" disabled>Export current patient's record (JSON)</button>
+        <button class="btn btn-secondary" type="button" id="btn-export-fhir" disabled title="FHIR R4 Bundle of the current visit (confirmed version); structured for ABHA linking later">Export visit (FHIR)</button>
       </section>
 
       <section>

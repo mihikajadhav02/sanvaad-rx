@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 175 tests, no keys needed
+npm test                      # 176 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -269,6 +269,7 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 - **Lab report photos are never stored:** they are processed in memory for one request. Only the values the doctor confirms are saved, marked with their source.
 - **Local records:** they stay in the local store (`data/`, or a Docker volume). Every read and write is shown in **Settings → Access log**.
 - **Export:** a patient's record can be exported as JSON.
+- **ABDM-ready export:** **⬇ Export visit (FHIR)** (under the health card, or Settings) downloads a FHIR R4 *document* Bundle of the confirmed visit: Composition (OP consultation note), Patient, Practitioner (registration number), Organization, Encounter, Condition (complaints, diagnosis), MedicationRequest (structured dosage: times a day, duration, as needed, food) and Observation (vitals with LOINC codes). It is **structured for ABHA linking later; there is no real ABDM integration** (no consent manager, no health-information exchange). An ABHA identifier is included only when a real 14-digit ABHA number is on record; the demo patients hold only a link status, and no number is ever invented.
 - **No hidden sharing:** no data is sold or shared.
 - **The key stays on the server:** it is never sent to the browser and never logged; OpenAI error messages are redacted.
 
