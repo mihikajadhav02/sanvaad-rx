@@ -1181,6 +1181,12 @@ function wire() {
     }
   });
 
+  // Keyboard: Enter / Space on a medicine row or an editable box does what a tap does.
+  $('#draft').addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.med-row[role="button"], [data-edit-box][role="button"]')) return;
+    e.preventDefault();
+    e.target.click();
+  });
   $('#draft').addEventListener('click', (e) => {
     const pd = e.target.closest('[data-print-doc]');
     if (pd) {
@@ -1893,7 +1899,7 @@ function questionCard(q, { showPatient = false } = {}) {
     ${q.suggested ? `<div class="q-sug">From the draft: ${esc(q.suggested)}</div>` : ''}
     <div class="q-row">
       <input type="text" data-q-input placeholder="Your answer, e.g. khaane ke baad / nahi / 5 din tak daaru nahi" aria-label="Answer for ${esc(q.text)}">
-      <button type="button" class="btn btn-secondary btn-sm" data-q-mic title="Answer by voice">🎤</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-q-mic title="Answer by voice" aria-label="Answer by voice">🎤</button>
       <button type="button" class="btn btn-secondary btn-sm" data-q-quick="haan">Haan</button>
       <button type="button" class="btn btn-secondary btn-sm" data-q-quick="nahi">Nahi</button>
       <button type="button" class="btn btn-primary btn-sm" data-q-send>Send</button>
@@ -2037,9 +2043,7 @@ function wireVoices() {
 async function loadClinic() {
   try {
     const d = await api.clinic();
-    const f = $('#clinic-form');
-    for (const el of f.elements) {
-      if (!el.name) continue;
+    for (const el of document.querySelectorAll('#clinic-form input[name]')) {
       const [a, k] = el.name.split('.');
       el.value = (k ? d[a]?.[k] : d[a]) ?? '';
       el.removeAttribute('aria-invalid');
@@ -2049,29 +2053,34 @@ async function loadClinic() {
     $('#clinic-status').textContent = 'Could not load clinic details.';
   }
 }
-function wireClinic() {
-  $('#clinic-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const f = e.target;
-    const body = { clinic: {} };
-    for (const el of f.elements) {
-      if (!el.name) continue;
-      const [a, k] = el.name.split('.');
-      if (k) body[a][k] = el.value;
-      else body[a] = el.value;
-      el.removeAttribute('aria-invalid');
+async function saveClinic() {
+  const inputs = [...document.querySelectorAll('#clinic-form input[name]')];
+  const body = { clinic: {} };
+  for (const el of inputs) {
+    const [a, k] = el.name.split('.');
+    if (k) body[a][k] = el.value;
+    else body[a] = el.value;
+    el.removeAttribute('aria-invalid');
+  }
+  try {
+    await api.saveClinic(body);
+    $('#clinic-status').textContent = 'Saved ✓ (shown on all printouts)';
+    await refreshState(); // the header line
+  } catch (err) {
+    $('#clinic-status').textContent = err.message;
+    const bad = inputs.find((el) => el.name === err.data?.field);
+    if (bad) {
+      bad.setAttribute('aria-invalid', 'true');
+      bad.focus();
     }
-    try {
-      await api.saveClinic(body);
-      $('#clinic-status').textContent = 'Saved ✓ (shown on all printouts)';
-      await refreshState(); // the header line
-    } catch (err) {
-      $('#clinic-status').textContent = err.message;
-      const field = err.data?.field;
-      if (field && f.elements[field]) {
-        f.elements[field].setAttribute('aria-invalid', 'true');
-        f.elements[field].focus();
-      }
+  }
+}
+function wireClinic() {
+  $('#btn-clinic-save').addEventListener('click', () => saveClinic());
+  $('#clinic-form').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.matches('input')) {
+      e.preventDefault(); // (the Settings dialog is a form: Enter would close it)
+      saveClinic();
     }
   });
 }
@@ -2082,13 +2091,18 @@ async function init() {
   exposeAudioHost(); // the embedded patient view plays through this page's (unlocked) audio player
   installDebugHook();
   wire();
-  wireQuestions();
-  wireClinic();
+  // Each feature wires itself; one failing must never stop the whole workspace from starting.
+  for (const [name, fn] of [['questions', wireQuestions], ['clinic', wireClinic], ['voices', wireVoices]]) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`[init] ${name} failed:`, err);
+    }
+  }
   $('#btn-tour').addEventListener('click', () => {
     unlockAudio();
     startTour();
   });
-  wireVoices();
   try {
     state.health = await api.health();
   } catch {

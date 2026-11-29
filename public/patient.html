@@ -16,6 +16,7 @@
       <div class="pv-clinic" id="pv-clinic"></div>
       <h1 class="pv-name" id="pv-name">…</h1>
     </div>
+    <button type="button" class="pv-big" id="pv-big" aria-pressed="false" aria-label="Larger text" title="Larger text">A+</button>
     <div class="pv-langs" role="group" aria-label="Language">
       <button type="button" data-lang="mr">मराठी</button>
       <button type="button" data-lang="hi">हिंदी</button>
@@ -41,7 +42,7 @@
     <div id="pv-tail" class="pv-tail"></div>
 
     <section class="pv-rem" id="pv-rem" hidden>
-      <div class="pv-rem-head"><h2 id="pv-rem-title"></h2><button type="button" class="pv-btn-link" id="pv-rem-play">▶</button></div>
+      <div class="pv-rem-head"><h2 id="pv-rem-title"></h2><button type="button" class="pv-btn-link" id="pv-rem-play" aria-label="Play today's reminder">▶</button></div>
       <div class="pv-rem-grid" id="pv-rem-grid"></div>
     </section>
 
@@ -63,7 +64,7 @@
       <div class="pv-ask-row">
         <button type="button" class="pv-mic" id="pv-ask-mic" aria-label="Ask by voice">🎤</button>
         <input type="text" id="pv-ask-input" class="pv-input" autocomplete="off" />
-        <button type="button" class="pv-btn" id="pv-ask-send">➤</button>
+        <button type="button" class="pv-btn" id="pv-ask-send" aria-label="Send the question">➤</button>
       </div>
       <div class="pv-ask-q small" id="pv-ask-q"></div>
       <div class="pv-ask-a" id="pv-ask-a" aria-live="polite"></div>
@@ -75,7 +76,7 @@
       <div class="pv-pharm-pin">
         <button type="button" class="pv-mic" id="pv-pin-mic" aria-label="Say your pincode">🎤</button>
         <input type="text" id="pv-pin" class="pv-input" inputmode="numeric" autocomplete="postal-code" />
-        <button type="button" class="pv-btn" id="pv-pin-go">➤</button>
+        <button type="button" class="pv-btn" id="pv-pin-go" aria-label="Find pharmacies for this pincode">➤</button>
       </div>
       <div class="pv-pharm-list" id="pv-pharm-list"></div>
       <div class="pv-pharm-status" id="pv-pharm-status"></div>

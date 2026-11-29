@@ -125,3 +125,11 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-emergency { background: #b42318; color: #fff; border-radius: 14px; padding: 1rem 1.1rem; margin-bottom: 1rem; font-size: 1.2rem; font-weight: 700; line-height: 1.45; }
 .pv-emergency a.pv-call { display: inline-flex; align-items: center; gap: 0.4rem; margin-top: 0.7rem; background: #fff; color: #b42318; border-radius: 12px; padding: 0.7rem 1.3rem; min-height: 56px; font-size: 1.4rem; font-weight: 800; text-decoration: none; }
 .pv-updated { display: inline-block; background: #fef3c7; color: #78350f; border: 1px solid #fcd34d; border-radius: 999px; padding: 0.25rem 0.8rem; font-weight: 700; font-size: 0.95rem; margin: 0.3rem 0; }
+
+/* Accessibility: focus on everything, and a large-text mode */
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.pv-big { font: inherit; font-weight: 800; font-size: 1.05rem; min-width: 52px; min-height: 48px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
+.pv-big[aria-pressed="true"] { background: var(--accent); color: #fff; }
+html.big-text body { font-size: 24px; }
+html.big-text .med h3 { font-size: 1.6rem; }
+html.big-text .pv-play { font-size: 1.7rem; }

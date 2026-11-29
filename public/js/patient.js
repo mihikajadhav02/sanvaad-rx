@@ -370,7 +370,7 @@ function renderCare() {
   const due = c.refills.filter((r) => r.alert);
   $('#pv-refill').innerHTML = due.length
     ? `<h2>💊 ${esc(ui.refill)}</h2>${due.map((r) => `<div class="refill-row"><span>${esc(r.say.split('.')[0])}.${r.estimated ? ` <span class="small">(${esc(ui.est)})</span>` : ''}</span></div>`).join('')}
-       <div class="refill-actions"><button type="button" class="pv-btn-link" data-refill-say>▶</button>
+       <div class="refill-actions"><button type="button" class="pv-btn-link" data-refill-say aria-label="Play">▶</button>
        <button type="button" class="pv-btn" data-refill-go>${esc(ui.reorder)}</button>
        ${engine ? `<button type="button" class="pv-mic small-mic" data-refill-mic title="${esc(ui.yes)}">🎤</button><span class="small">${esc(ui.yes)}</span>` : ''}</div>`
     : '';
@@ -482,6 +482,15 @@ function showLoadError(e) {
 if (/^\/p\/[\w-]+$/.test(location.pathname)) document.querySelector('#pv-manifest')?.setAttribute('href', `${location.pathname}/manifest.webmanifest`);
 if ('serviceWorker' in navigator && !window.frameElement) navigator.serviceWorker.register('/sw.js').catch(() => {});
 
+// Large text toggle (remembered on this phone).
+function setBig(on) {
+  document.documentElement.classList.toggle('big-text', on);
+  $('#pv-big').setAttribute('aria-pressed', String(on));
+  try {
+    localStorage.setItem('sanvaad.bigText', on ? '1' : '0');
+  } catch {}
+}
+
 async function init() {
   try {
     state.health = await getJSON('/api/health');
@@ -496,6 +505,8 @@ async function init() {
   }
   setupEngine();
   render();
+  setBig((() => { try { return localStorage.getItem('sanvaad.bigText') === '1'; } catch { return false; } })());
+  $('#pv-big').addEventListener('click', () => setBig(!document.documentElement.classList.contains('big-text')));
 
   document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
     stopPatientVoice();

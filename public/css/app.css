@@ -397,3 +397,10 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .versions-line { font-size: 0.82rem; font-weight: 400; margin-top: 0.25rem; opacity: 0.9; }
 .btn-amend { margin-left: 0.5rem; }
 .card-actions { margin-top: 0.6rem; display: flex; justify-content: flex-end; }
+
+/* Accessibility: visible focus everywhere; flags always start with a word */
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+.med-row[role="button"]:focus-visible, [data-edit-box][role="button"]:focus-visible { outline: 3px solid #f59e0b; outline-offset: -2px; }
+.flag-sev { font-weight: 800; white-space: nowrap; }
+.flag-red .flag-sev { color: var(--red); }
+.flag-amber .flag-sev { color: var(--amber); }

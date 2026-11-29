@@ -26,7 +26,7 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 181 tests, no keys needed
+npm test                      # 188 tests, no keys needed
 npm run eval                  # accuracy eval, main + held-out sets (rules parser); -- --openai adds OpenAI understanding (costs money)
 ```
 
@@ -217,6 +217,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
 - **New patient:** say *"Naya patient, Sneha Pawar, 31 saal"*, or tap **+ New patient** for a short form (name, age, sex, language, phone, allergies). Allergies entered there drive the safety checks from the first line.
 - **When things go wrong:** if the server can't be reached, the workspace says so and keeps the typed line so Enter retries it. A wrong or expired patient link explains itself in Marathi, Hindi and English. Print links for an unconfirmed or missing visit show a plain explanation instead of a blank page.
 - **Health card:** alerts, current medicines, vitals sparklines (improving / worsening / stable), recent visits, pending items (including the patient's voice replies since the last visit), background. "Ramesh ka summary" reads it aloud.
+- **Accessibility:** every action works from the keyboard (medicine rows and the click-to-edit boxes are buttons: Enter / Space edits), icon-only buttons have labels, focus is always visible, every safety flag starts with a word (**⛔ Must fix**, **⚠ Check**, **✎ Fill in**) so colour is never the only signal, and the patient page has an **A+** large-text toggle remembered on the phone.
 - **Installable (PWA):** the workspace installs on a tablet and the patient page on a phone ("Add to Home screen"; the patient's icon opens their own page). The service worker caches the app shell only, network first, and never patient data (`/api`, `/print`); there is no offline mode beyond that.
 - **Timer and latency:**
   - The Rx timer runs from opening the patient to approval.

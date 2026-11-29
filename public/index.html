@@ -207,7 +207,7 @@
       <div class="dialog-head">
         <h2 id="day-title">Aaj ka summary</h2>
         <div class="print-actions">
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-day-speak">🔊</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-day-speak" aria-label="Read the summary aloud" title="Read the summary aloud">🔊</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-day-close" aria-label="Close">✕</button>
         </div>
       </div>
@@ -296,7 +296,8 @@
       <section>
         <h3>Clinic and doctor</h3>
         <p class="small muted">Printed on every prescription, certificate, referral, lab order and PDF. Reset demo data restores the demo doctor.</p>
-        <form id="clinic-form" class="form-grid" novalidate>
+        <!-- Not a <form>: the Settings dialog is already one, and nested forms are dropped by the parser. -->
+        <div id="clinic-form" class="form-grid" role="group" aria-label="Clinic and doctor">
           <label class="full"><span>Doctor name *</span><input name="name" maxlength="80" required></label>
           <label><span>Qualifications</span><input name="qualifications" maxlength="120"></label>
           <label><span>Registration number *</span><input name="registrationNo" maxlength="40" required></label>
@@ -304,8 +305,8 @@
           <label class="full"><span>Address</span><input name="clinic.address" maxlength="160"></label>
           <label><span>Phone</span><input name="clinic.phone" maxlength="30"></label>
           <label><span>Timings</span><input name="clinic.timings" maxlength="80"></label>
-          <div class="full"><button type="submit" class="btn btn-primary btn-sm">Save clinic details</button> <span class="small muted" id="clinic-status" role="status"></span></div>
-        </form>
+          <div class="full"><button type="button" class="btn btn-primary btn-sm" id="btn-clinic-save">Save clinic details</button> <span class="small muted" id="clinic-status" role="status"></span></div>
+        </div>
       </section>
       <section>
         <h3>Privacy</h3>

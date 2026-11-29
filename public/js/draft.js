@@ -13,9 +13,13 @@ export function printName(m) {
   return `${esc(String(m.generic).toUpperCase())}${m.form === 'syrup' ? ' SYRUP' : ''}${m.strength ? ` ${esc(m.strength)}` : ''}`;
 }
 
+// Colour is never the only signal: every flag starts with a word.
+const SEVERITY_WORD = { red: '⛔ Must fix', amber: '⚠ Check', yellow: '✎ Fill in' };
+
 function flagHtml(f) {
   return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}">
     <span class="flag-dot" aria-hidden="true"></span>
+    <span class="flag-sev">${f.overridden ? 'Overridden' : SEVERITY_WORD[f.severity] || 'Note'}:</span>
     <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}</span>
     ${f.severity === 'red' && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override…</button>` : ''}
   </div>`;
@@ -112,7 +116,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
       const mf = byMed[m.id] || [];
       const worst = mf.find((f) => f.severity === 'red' && !f.overridden) ? 'red' : mf.find((f) => f.severity === 'amber') ? 'amber' : mf.find((f) => f.severity === 'yellow') ? 'yellow' : '';
       const editing = !locked && editingMed === m.id;
-      return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${focusId === m.id ? 'focus' : ''} ${editing ? 'editing' : ''}" data-med-id="${esc(m.id)}" title="${locked ? '' : 'Tap to edit. Voice corrections like “nahi, do baar” also apply to it.'}">
+      return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${focusId === m.id ? 'focus' : ''} ${editing ? 'editing' : ''}" data-med-id="${esc(m.id)}"${locked ? '' : ` tabindex="0" role="button" aria-expanded="${editing}" aria-label="Edit ${esc(m.generic)}${worst === 'red' ? ' (must fix)' : worst ? ' (check)' : ''}"`} title="${locked ? '' : 'Tap to edit. Voice corrections like “nahi, do baar” also apply to it.'}">
         <td class="num">${i + 1}</td>
         <td><div class="med-name">${printName(m)}${m.brand ? ` <span class="brand">(${esc(m.brand)})</span>` : ''}</div>
           <div class="muted small">${esc(m.source === 'template' ? 'from template' : m.source === 'repeat' ? 'continued' : m.source === 'manual' ? 'added by tap' : '')}</div></td>
@@ -133,7 +137,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
   const list = (xs, render, empty) => (xs.length ? `<ul>${xs.map(render).join('')}</ul>` : `<span class="muted">${empty}</span>`);
   const fu = draft.followUp;
   // A box is click-to-edit unless locked; while editing it shows its editor.
-  const box = (name, label, body, { wide = false, extra = '' } = {}) => `<div class="draft-box ${wide ? 'wide' : ''} ${locked ? '' : 'editable'} ${editingBox === name ? 'editing' : ''}" ${locked ? '' : `data-edit-box="${name}" title="Tap to edit"`}>
+  const box = (name, label, body, { wide = false, extra = '' } = {}) => `<div class="draft-box ${wide ? 'wide' : ''} ${locked ? '' : 'editable'} ${editingBox === name ? 'editing' : ''}" ${locked ? '' : `data-edit-box="${name}" title="Tap to edit" tabindex="0" role="button" aria-label="Edit ${label.replace(/<[^>]+>/g, '')}"`}>
       <div class="draft-label">${label}${extra}${locked || editingBox === name ? '' : ' <span class="edit-hint" aria-hidden="true">✎</span>'}</div>
       <div class="draft-body">${editingBox === name && !locked ? boxEditor(name, draft) : body}</div></div>`;
 
