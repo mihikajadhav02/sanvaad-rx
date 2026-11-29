@@ -34,6 +34,7 @@ export const api = {
   share: (visitId, lang) => request('GET', `/api/visits/${visitId}/share${lang ? `?lang=${lang}` : ''}`),
   daySummary: () => request('GET', '/api/day-summary'),
   inbox: () => request('GET', '/api/questions/inbox'),
+  undo: (visitId) => request('POST', `/api/visits/${visitId}/undo`, { source: 'button' }),
   voices: () => request('GET', '/api/settings/voices'),
   setVoice: (lang, voice) => request('PUT', '/api/settings/voices', { lang, voice }),
   previewVoice: (lang, voice) => request('POST', '/api/tts/preview', { lang, voice }),

@@ -311,7 +311,7 @@ async function handleText(text, speaker, timing, source) {
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
     ? u.engine === 'openai' ? ` · understood by OpenAI${u.reason ? ` (${u.reason})` : ''}, ${(u.ms / 1000).toFixed(1)} s` : ` · rules parser (${u.fallback})`
     : '';
-  line.textContent = r.question ? 'Patient question: shown above for your answer.' : r.answeredQuestion ? 'Answer sent to the patient.' : (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
+  line.textContent = r.undone ? r.readback.text : r.question ? 'Patient question: shown above for your answer.' : r.answeredQuestion ? 'Answer sent to the patient.' : (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
   line.hidden = false;
   if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
   if (r.lowConfidence) line.textContent = `Not heard clearly (${r.lowConfidence}): “${text}”. Phir se boliye. The draft is unchanged.`;
@@ -713,6 +713,7 @@ function renderSampleButtons() {
 function renderAll() {
   renderVisitQuestions();
   renderEmergency();
+  $('#btn-undo').disabled = !state.visit?.canUndo;
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
@@ -771,7 +772,7 @@ function renderTranscript() {
   const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button', sample: 'sample visit' };
   el.innerHTML = lines.length
     ? lines
-        .map((l) => `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}"><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`)
+        .map((l) => `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}${l.undone ? ' undone' : ''}"${l.undone ? ' title="Undone"' : ''}><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`)
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
@@ -1109,6 +1110,19 @@ function wire() {
   $('#btn-ask-consent').addEventListener('click', () => askConsent().catch(showError));
   $$('[data-consent]').forEach((b) => b.addEventListener('click', () => handleConsentAnswer(b.dataset.consent, 'tap')));
 
+  $('#btn-undo').addEventListener('click', async () => {
+    if (!state.visit) return;
+    try {
+      const r = await api.undo(state.visit.id);
+      applyVisit(r.visit);
+      renderAll();
+      $('#last-change').textContent = r.say;
+      $('#last-change').hidden = false;
+      say(r.say);
+    } catch (err) {
+      showError(err);
+    }
+  });
   $('#btn-readback').addEventListener('click', async () => {
     if (!state.visit) return;
     const r = await api.readback(state.visit.id).catch(showError);

@@ -35,6 +35,7 @@ Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line
 - `Amoxicillin... nahi, Azithromycin 500 roz ek baar teen din`
 - `Pantoprazole 40 add karo, subah khaali pet` · `Nahi, do baar` · `Paracetamol hatao`
 - `BP 132/84, temperature 100.4` · `CBC aur sugar test likho` · `Follow-up 5 tarikh`
+- `Undo karo` (or ↶ Undo) after any line: it is undone and read back
 - `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · `Theek hai` (opens the confirmation card) → `Haan` (confirms) · `Print karo` · `PDF download karo` · `WhatsApp bhejo` · `Agla patient`
 
 **Doctor, Marathi:**

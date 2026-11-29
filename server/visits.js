@@ -58,6 +58,7 @@ export function visitsRouter(store) {
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
+      canUndo: s.status !== 'approved' && s.history.length > 0,
     };
   }
 
@@ -158,6 +159,11 @@ export function visitsRouter(store) {
     if (jawab && openQ) {
       const out = answerByDoctor(s, db().patients[s.patientId], openQ, jawab[1], source);
       return res.json({ visit: view(s), line: null, changes: out.changes, commands: [], readback: null, answeredQuestion: out.question, patientSay: out.say, card: buildHealthCard(db().patients[s.patientId]), timings: { parseMs: Math.round(performance.now() - t0) } });
+    }
+    if (speaker === 'doctor' && RE_UNDO.test(text)) {
+      const out = undoLast(s, db().patients[s.patientId], source === 'typed' ? 'typed' : 'voice');
+      if (!out.ok) return res.status(out.status).json({ error: out.say, readback: { text: out.say } });
+      return res.json({ visit: view(s), line: null, changes: [{ kind: 'undo', text: out.say }], commands: [], readback: { text: out.say }, undone: true, timings: { parseMs: Math.round(performance.now() - t0) } });
     }
     if (s.status === 'approved' && speaker !== 'patient') {
       // Approved: only commands ("print karo", "bhejo", "agla patient") are allowed, no edits.
@@ -424,7 +430,7 @@ export function visitsRouter(store) {
       return res.status(400).json({ error: 'unknown edit' });
     }
 
-    s.history.push({ lineId: null, draftBefore: s.draft });
+    const draftBefore = s.draft;
     let draft = actions.length ? applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }).draft : structuredClone(draftNow);
     let changes = [];
     if (actions.length) ({ changes } = applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }));
@@ -454,6 +460,7 @@ export function visitsRouter(store) {
       label = `edited ${{ followUp: 'follow-up' }[field] || field}`;
       changes = [{ kind: field === 'followUp' ? 'follow_up' : 'manual', field, date: draft.followUp?.date ?? null }];
     }
+    s.history.push({ lineId: null, draftBefore }); // only once the edit is valid (undo never hits a no-op)
     s.draft = draft;
     // Audit trail in the transcript; voice and manual edits share the same draft.
     s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `✎ ${label}`, source: 'manual', at: new Date().toISOString(), effects: true });
@@ -774,6 +781,47 @@ export function visitsRouter(store) {
     store.save();
     return { question: q, changes, say: reply };
   }
+
+  // ---- "Undo karo": the last change to the draft, voice or manual ----
+  const RE_UNDO = /^\s*(?:undo|undo karo|undo kar|undo kara|undo kijiye|undo please|अनडू|अनडू करो|अनडू करा|pehle jaisa karo|pehle jaisa kar do|पहले जैसा करो|aadhi sarkha kara|पूर्ववत करा|पूर्ववत करो)[\s.!।]*$/iu;
+  function undoText(cur, prev) {
+    const parts = [];
+    const byId = (d) => new Map(d.medicines.map((m) => [m.id, m]));
+    const c = byId(cur);
+    const pv = byId(prev);
+    for (const [id, m] of c) if (!pv.has(id)) parts.push(`${m.generic} hataya`);
+    for (const [id, m] of pv) if (!c.has(id)) parts.push(`${medicineLine(m)} wapas`);
+    for (const [id, m] of pv) {
+      const now = c.get(id);
+      if (now && ['strength', 'frequency', 'durationDays', 'food', 'dose', 'brand', 'generic'].some((k) => JSON.stringify(now[k] ?? null) !== JSON.stringify(m[k] ?? null))) parts.push(`${medicineLine(m)}, pehle jaisa`);
+    }
+    const same = (k) => JSON.stringify(cur[k] ?? null) === JSON.stringify(prev[k] ?? null);
+    const other = { vitals: 'vitals', complaints: 'complaint', tests: 'tests', advice: 'advice', followUp: 'follow-up', diagnosis: 'diagnosis', findings: 'findings', documents: 'document' };
+    for (const [k, w] of Object.entries(other)) if (!same(k)) parts.push(`${w} pehle jaisa`);
+    return parts.length ? `Undo: ${parts.join('. ')}.` : 'Undo kiya.';
+  }
+  function undoLast(s, p, source = 'button') {
+    if (s.status === 'approved') return { ok: false, status: 409, say: 'Prescription confirm ho chuka hai: undo nahi hoga.' };
+    const h = s.history.pop();
+    if (!h) return { ok: false, status: 409, say: 'Undo karne ke liye kuch nahi hai.' };
+    const before = s.draft;
+    s.draft = h.draftBefore;
+    const line = s.transcript.find((l) => l.id === h.lineId);
+    if (line) line.undone = true;
+    const say = undoText(before, s.draft);
+    s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `↶ ${say}`, source: source === 'voice' ? 'voice' : 'undo', at: new Date().toISOString(), effects: true, undo: true });
+    rememberFlags(s, checkSafety(s.draft, p));
+    store.logAccess('undo', p.id, say);
+    store.save();
+    return { ok: true, say };
+  }
+  r.post('/visits/:id/undo', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const out = undoLast(s, db().patients[s.patientId], req.body?.source || 'button');
+    if (!out.ok) return res.status(out.status).json({ error: out.say, say: out.say });
+    res.json({ visit: view(s), say: out.say });
+  });
 
   r.post('/visits/:id/question', (req, res) => {
     const s = getSession(req, res);
