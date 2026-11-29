@@ -770,7 +770,7 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
-    const link = `${req.protocol}://${req.get('host')}/p/${s.id}`;
+    const link = `${config.publicUrl || `${req.protocol}://${req.get('host')}`}/p/${s.id}`;
     const message = shareMessage(s.draft, p, db().doctor, lang, { link, date: s.approvedAt.slice(0, 10) });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;

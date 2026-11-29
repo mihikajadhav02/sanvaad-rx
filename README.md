@@ -16,13 +16,50 @@ Without Docker (Node 22+):
 
 ```sh
 npm install && npm start      # http://localhost:3000
-npm test                      # 135 tests, no keys needed
+npm test                      # 142 tests, no keys needed
 npm run eval                  # accuracy eval (rules parser); add -- --openai to include OpenAI understanding
 ```
 
 To use OpenAI, copy `.env.example` to `.env` and set `OPENAI_API_KEY`. Both `npm start` and `docker compose` pick it up.
 
-**For a public link:** set `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT` and `DAILY_LLM_LIMIT` (see `.env.example`). When a cap is reached, that feature falls back exactly as with no key (browser speech or typing, browser voice, rules parser) until the next day. Cached voice clips don't count. Today's usage is shown in Settings and `/api/health`.
+**Daily caps on paid OpenAI calls:** `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT` and `DAILY_LLM_LIMIT` (see `.env.example`). Docker and Railway default to 500 / 300 / 1000 per day; with `npm start` there is no cap unless you set one. When a cap is reached, that feature falls back exactly as with no key (browser speech or typing, browser voice, rules parser) until the next day (India time). Cached voice clips don't count. Today's usage is shown in Settings and `/api/health`.
+
+## Deploy on Railway
+
+Railway builds the `Dockerfile` in this repo; no other config file is needed. The app listens on the `PORT` Railway injects, keeps its data on a volume, and uses Railway's domain for the patient links in WhatsApp messages.
+
+1. **New project:** in Railway, **New Project → Deploy from GitHub repo** and pick this repository. Railway finds the `Dockerfile` and builds it.
+2. **Volume (patient records, access log, cached voice clips):** add a volume to the service with mount path **`/app/data`**.
+3. **Variables** (service → Variables):
+
+   | Variable | Value | |
+   |---|---|---|
+   | `RAILWAY_RUN_UID` | `0` | **Required with the volume.** Railway volumes are owned by root and this image runs as the `node` user; without it the app stops at start-up with "Cannot write to DATA_DIR". |
+   | `OPENAI_API_KEY` | your key | Optional. Without it the app runs on browser speech, rules and browser voices. |
+   | `DAILY_STT_LIMIT`, `DAILY_TTS_LIMIT`, `DAILY_LLM_LIMIT` | e.g. `200`, `100`, `400` | Optional: the image already caps at 500 / 300 / 1000 per day. `0` removes a cap. |
+   | `OPENAI_STT_MODEL`, `OPENAI_LLM_MODEL`, `OPENAI_LLM_REASONING`, `OPENAI_VISION_MODEL`, `OPENAI_TTS_MODEL`, `OPENAI_TTS_VOICE` | model names | Optional; defaults as in `.env.example`. |
+   | `PUBLIC_URL` | e.g. `https://rx.example.in` | Only with a custom domain. By default links use `https://$RAILWAY_PUBLIC_DOMAIN`. |
+
+   Don't set `PORT`, `DATA_DIR` or `TZ`: Railway injects `PORT`, and the image sets `DATA_DIR=/app/data` and `TZ=Asia/Kolkata`.
+4. **Domain:** service → Settings → Networking → **Generate Domain**.
+5. **Healthcheck:** service → Settings → Deploy → healthcheck path **`/api/health`**, so a broken build never replaces a working one.
+6. **Deploy.** The deploy logs should show three lines like:
+
+   ```
+   Sanvaad Rx running at https://<your-app>.up.railway.app (port 8080, data in /app/data)
+   Providers: voice=openai understanding=openai tts=openai (OPENAI_API_KEY set)
+   Daily caps: STT 500, TTS 300, understanding 1000. TZ=Asia/Kolkata
+   ```
+
+   Then open the domain and play a sample visit; `/api/health` shows today's usage against the caps.
+
+Things to know:
+- **There is no login.** Anyone with the URL can open the workspace, see the (fictional) demo records and reset them. Use it for demos only, never real patient data. The patient links (`/p/<visitId>`) must stay reachable for WhatsApp to work.
+- **Volume size:** Railway's free and trial plans give 0.5 GB per volume (Hobby 5 GB). Records are small; cached voice clips are the main growth. Delete `/app/data/tts-cache` if it fills up.
+- **Redeploys:** a service with a volume has a few seconds of downtime on each deploy (Railway does not run two copies on one volume). The app shuts down cleanly on `SIGTERM`, and every write is saved as it happens.
+- **Microphone:** browsers allow the mic only on https, which Railway's domain provides.
+
+This was tested locally by running the image as Railway does (`PORT=8080`, an empty root-owned volume, `RAILWAY_PUBLIC_DOMAIN` set). It has not been deployed to Railway itself.
 
 ## Try it without a microphone
 

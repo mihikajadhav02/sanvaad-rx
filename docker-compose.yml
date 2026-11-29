@@ -10,16 +10,19 @@ services:
       # The clinic's "today" (queue, day summary, daily caps) is India time, not the container's UTC.
       TZ: ${TZ:-Asia/Kolkata}
       # Empty values mean "not set": the app falls back to browser speech, rules and browser voices.
+      # Daily caps on paid OpenAI calls default to 500 STT / 300 TTS / 1000 understanding per day (0 = no cap).
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_STT_MODEL: ${OPENAI_STT_MODEL:-}
       OPENAI_LLM_MODEL: ${OPENAI_LLM_MODEL:-}
       OPENAI_LLM_REASONING: ${OPENAI_LLM_REASONING:-}
       OPENAI_VISION_MODEL: ${OPENAI_VISION_MODEL:-}
-      DAILY_STT_LIMIT: ${DAILY_STT_LIMIT:-}
-      DAILY_TTS_LIMIT: ${DAILY_TTS_LIMIT:-}
-      DAILY_LLM_LIMIT: ${DAILY_LLM_LIMIT:-}
+      DAILY_STT_LIMIT: ${DAILY_STT_LIMIT:-500}
+      DAILY_TTS_LIMIT: ${DAILY_TTS_LIMIT:-300}
+      DAILY_LLM_LIMIT: ${DAILY_LLM_LIMIT:-1000}
       OPENAI_TTS_MODEL: ${OPENAI_TTS_MODEL:-}
       OPENAI_TTS_VOICE: ${OPENAI_TTS_VOICE:-}
+      # Base URL for patient links in WhatsApp messages (default: the address you opened the app at).
+      PUBLIC_URL: ${PUBLIC_URL:-}
     volumes:
       - sanvaad-data:/app/data
     restart: unless-stopped

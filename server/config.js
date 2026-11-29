@@ -21,6 +21,12 @@ export const config = {
   port: Number(env('PORT', '3000')),
   dataDir: env('DATA_DIR', path.join(ROOT, 'data')),
   seedFile: env('SEED_FILE', path.join(ROOT, 'demo-data', 'seed.json')),
+  // Base URL for links sent to patients (WhatsApp share). PUBLIC_URL wins; on Railway the generated
+  // domain is used (TLS ends at Railway's edge, so the app itself only sees http). Otherwise the
+  // request's own host is used, which is right for localhost and Docker.
+  publicUrl: (env('PUBLIC_URL', '') || (env('RAILWAY_PUBLIC_DOMAIN', '') ? `https://${env('RAILWAY_PUBLIC_DOMAIN', '')}` : '')).replace(/\/+$/, '') || null,
+  // Behind another reverse proxy that sets X-Forwarded-Proto/Host, set TRUST_PROXY=1.
+  trustProxy: env('TRUST_PROXY', '') === '1',
   // Model names are configurable; defaults are revisited in Phase 5 against current OpenAI docs.
   models: {
     // gpt-transcribe: current recommended STT model (gpt-4o-transcribe / whisper-1 shut down 26 Feb 2027).

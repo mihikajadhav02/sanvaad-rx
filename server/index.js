@@ -1,4 +1,5 @@
 // Sanvaad Rx server: Express API + static frontend (no build step).
+import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { config, providerStatus, ROOT } from './config.js';
@@ -10,7 +11,7 @@ import { checkSafety, canApprove } from './safety.js';
 import { todayISO } from './store.js';
 import { visitsRouter } from './visits.js';
 import { setCustomVocabulary } from './drugs.js';
-import { usageStatus, initUsage } from './usage.js';
+import { usageStatus, initUsage, limits } from './usage.js';
 import { renderPrescription, renderCertificate, renderReferral, renderLabOrder } from './print.js';
 import { prescriptionPdf, pdfFilename } from './pdf.js';
 
@@ -18,6 +19,7 @@ export function createApp({ store = createStore() } = {}) {
   const app = express();
   initUsage(store);
   app.disable('x-powered-by');
+  if (config.trustProxy) app.set('trust proxy', true);
   app.use(express.json({ limit: '1mb' }));
 
   const api = express.Router();
@@ -215,14 +217,36 @@ function sendMessagePage(res, status, title, body, { html = false } = {}) {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === path.join(ROOT, 'server', 'index.js');
 if (isMain) {
+  // Fail early and clearly if the data folder (a Docker or Railway volume) is not writable.
+  try {
+    fs.mkdirSync(config.dataDir, { recursive: true });
+    const probe = path.join(config.dataDir, `.write-test-${process.pid}`);
+    fs.writeFileSync(probe, 'ok');
+    fs.rmSync(probe);
+  } catch (e) {
+    console.error(`Cannot write to DATA_DIR ${config.dataDir} (${e.code || e.message}). Patient records live there.`);
+    console.error('On Railway with a volume, set the service variable RAILWAY_RUN_UID=0 (volumes are owned by root; this image runs as the "node" user). Elsewhere, make the folder writable or point DATA_DIR at one that is.');
+    process.exit(1);
+  }
   const { app } = createApp();
   const server = app.listen(config.port, () => {
     const s = providerStatus();
-    console.log(`Sanvaad Rx running at http://localhost:${config.port}`);
+    console.log(`Sanvaad Rx running at ${config.publicUrl || `http://localhost:${config.port}`} (port ${config.port}, data in ${config.dataDir})`);
     console.log(
       `Providers: voice=${s.providers.voice} understanding=${s.providers.understanding} tts=${s.providers.tts} (OPENAI_API_KEY ${s.keys.OPENAI_API_KEY})`,
     );
+    const lim = limits();
+    console.log(`Daily caps: STT ${lim.stt || 'none'}, TTS ${lim.tts || 'none'}, understanding ${lim.llm || 'none'}. TZ=${process.env.TZ || 'system'}`);
   });
+  // Redeploys (Railway, docker stop) send SIGTERM: stop taking requests, then exit.
+  // Every write is already saved atomically, so nothing is lost.
+  for (const sig of ['SIGTERM', 'SIGINT']) {
+    process.on(sig, () => {
+      console.log(`${sig}: shutting down`);
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 3000).unref();
+    });
+  }
   // Warm up OpenAI understanding: the first request with a new JSON schema is slow (over 4 s here),
   // so pay that once at start-up instead of on the doctor's first line.
   if (providerStatus().providers.understanding === 'openai') {
