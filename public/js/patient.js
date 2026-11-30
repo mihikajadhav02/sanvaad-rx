@@ -336,6 +336,7 @@ async function say(text, kind = null) {
 }
 
 async function playAll() {
+  if (!state.ex?.fullText) return { blocked: false, skipped: true }; // nothing confirmed to explain yet
   return say(state.ex.fullText, 'explanation');
 }
 

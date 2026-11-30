@@ -404,3 +404,31 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .flag-sev { font-weight: 800; white-space: nowrap; }
 .flag-red .flag-sev { color: var(--red); }
 .flag-amber .flag-sev { color: var(--amber); }
+
+/* ---- seamless consultation: More menu, Approve, hand-off, speaker labels, highlights ---- */
+.more-menu { position: relative; }
+.more-menu > summary { list-style: none; cursor: pointer; }
+.more-menu > summary::-webkit-details-marker { display: none; }
+.more-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12); padding: 0.3rem; display: grid; gap: 2px; }
+.more-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; width: 100%; text-align: left; background: none; border: 0; border-radius: 8px; padding: 0.45rem 0.6rem; font: inherit; color: var(--ink); cursor: pointer; }
+.more-item:hover:not(:disabled), .more-item:focus-visible { background: var(--accent-soft); }
+.more-item:disabled { color: var(--muted); cursor: default; }
+.more-item select { font: inherit; max-width: 9rem; }
+.approve-row { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.8rem; }
+.approve-row .btn-lg { min-width: 12rem; }
+.handoff { margin-top: 0.8rem; border: 2px solid var(--green); background: var(--green-soft); border-radius: var(--radius); padding: 0.8rem; display: grid; gap: 0.6rem; }
+.handoff-title { font-weight: 700; color: var(--green); }
+.handoff-row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.handoff-qr { display: flex; gap: 0.8rem; align-items: center; background: #fff; border-radius: 8px; padding: 0.5rem; }
+.btn-explain { justify-self: start; }
+.who-flip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 0 0.5rem; font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; color: inherit; }
+.who-flip:hover, .who-flip:focus-visible { border-color: var(--accent); }
+.check-speaker { font-size: 0.72rem; font-weight: 600; color: var(--amber); background: var(--amber-soft); border-radius: 999px; padding: 0 0.45rem; }
+.edited-chip { font-size: 0.7rem; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 0 0.4rem; }
+.drug-mentions { display: grid; gap: 0.4rem; margin: 0.4rem 0; }
+.dm-card { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; justify-content: space-between; background: var(--yellow-soft); border: 1px solid var(--line); border-radius: 8px; padding: 0.45rem 0.6rem; }
+.dm-actions { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+@keyframes just-changed { from { background-color: #fff3bf; } to { background-color: transparent; } }
+.just-changed, .just-changed > td { animation: just-changed 2.4s ease-out; }
+.mic-btn.processing { box-shadow: 0 0 0 4px var(--accent-soft); }
+@media (prefers-reduced-motion: reduce) { .just-changed, .just-changed > td { animation: none; outline: 2px solid #f2c94c; } }

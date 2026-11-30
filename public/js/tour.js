@@ -32,8 +32,8 @@ const STEPS = [
     text: 'Six fictional patients with real-looking histories. Click a name to start a visit, or ▶ to watch a full sample visit. Let’s open Ramesh (58, penicillin allergy).',
   },
   {
-    title: '2 · A visit, by voice (typed here)',
-    text: 'Spoken consent comes first. Then the doctor dictates in Hinglish or Marathi; the tour types the same words you would say into the mic.',
+    title: '2 · A visit: just talk (typed here)',
+    text: 'Spoken consent comes first. Then doctor and patient simply talk, in Hinglish or Marathi: no Doctor / Patient button. Each line is labelled from its words (tap a label to flip it) and the draft fills itself. The tour types the words you would say.',
     before: async () => {
       [...document.querySelectorAll('.queue-item')].find((b) => /Ramesh/.test(b.textContent))?.click();
       await waitFor('[data-consent="yes"]', { test: (el) => el && el.offsetParent });
@@ -44,7 +44,7 @@ const STEPS = [
   },
   {
     target: '.med-row.row-red', title: '3 · Safety flag',
-    text: 'Amoxicillin is a penicillin, and Ramesh is allergic: it turns red and the warning is read aloud. Red items block confirmation.',
+    text: 'Amoxicillin is a penicillin, and Ramesh is allergic: it turns red and the warning is read aloud once. Red items block confirmation.',
     before: async () => {
       await typeLine('Dolo 650 teen vela paach divas jevnanantar. Amoxicillin 500 teen vela paach divas.');
       await waitFor('.med-row.row-red', { timeout: 6000 });
@@ -53,18 +53,19 @@ const STEPS = [
     },
   },
   {
-    target: '#confirm-dialog .dialog-inner', title: '4 · Fix by voice, then confirm',
-    text: '"Amoxicillin hatao, Azithromycin…" swaps it. "Theek hai" opens this card: nothing prints, downloads or goes on WhatsApp until the doctor confirms ("Haan").',
+    target: '#confirm-dialog .dialog-inner', title: '4 · Fix by voice or tap, Approve, confirm',
+    text: '"Amoxicillin hatao, Azithromycin…" swaps it (or tap the row). Approve gives a short readback and this card: nothing prints, downloads or goes on WhatsApp until the doctor confirms.',
     before: async () => {
       await typeLine('Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.');
-      await sleep(1600);
-      await typeLine('Theek hai');
+      await waitFor('#btn-approve', { test: (el) => el && !el.disabled });
+      await sleep(900);
+      $('#btn-approve')?.click();
       await waitFor('#confirm-dialog', { test: (el) => el?.open });
     },
   },
   {
     target: '#patient-dialog .dialog-inner', title: '5 · The patient’s view',
-    text: 'After confirmation: each medicine explained in Marathi with a picture dose chart, read aloud, then a teach-back question. The patient gets the same page on their phone via the QR code.',
+    text: 'After confirmation, one “Hand to patient” panel: Print · PDF · WhatsApp · QR, and “Explain to patient”: each medicine in Marathi with a picture dose chart, read aloud, then a teach-back question.',
     before: async () => {
       $('#btn-confirm-yes')?.click();
       await waitFor('#confirm-qr', { test: (el) => el && !el.hidden });
@@ -167,6 +168,7 @@ async function go(n) {
 }
 
 export function endTour() {
+  delete document.body.dataset.tour;
   document.querySelectorAll('.tour-focus').forEach((el) => el.classList.remove('tour-focus'));
   pop?.remove();
   pop = null;
@@ -175,6 +177,7 @@ export function endTour() {
 
 export function startTour() {
   endTour();
+  document.body.dataset.tour = 'on'; // the app does not open the microphone during the tour
   pop = document.createElement('div');
   pop.className = 'tour-pop';
   pop.setAttribute('role', 'dialog');

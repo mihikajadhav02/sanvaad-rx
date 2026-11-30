@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startTestServer } from './helpers/server.js';
-import { classifySpeaker } from '../server/conversation.js';
+import { classifySpeaker, patientComplaint } from '../server/conversation.js';
 import { parseDoctor } from '../server/parser.js';
 
 delete process.env.OPENAI_API_KEY;
@@ -38,6 +38,25 @@ test('labels by content: patient complaints, doctor orders, history questions, c
   ];
   for (const [t, want] of cases) assert.equal(classifySpeaker(t, { rulesActions: parseDoctor(t, {}) }).speaker, want, t);
   assert.equal(classifySpeaker('Haan', { previous: 'doctor' }).confident, false);
+  // The doctor's history questions; the patient's answers.
+  for (const t of ['Ulti zali ka?', 'Fever bhi hai kya?', 'Smoking karte ho?', 'Kasa aahe tabbet?', 'Kiti divas pasun dukhtay?']) assert.equal(classifySpeaker(t, { rulesActions: parseDoctor(t, {}) }).speaker, 'doctor', t);
+  for (const t of ['Haan, din mein paanch chhe cigarette.', 'Nahi, ulti nahi zali.', 'Ho, theek aahe.']) assert.equal(classifySpeaker(t, { rulesActions: parseDoctor(t, {}), previous: 'doctor' }).speaker, 'patient', t);
+  assert.equal(classifySpeaker('Sagla theek aahe, fakt thakva yeto kadhi kadhi.', { rulesActions: parseDoctor('Sagla theek aahe, fakt thakva yeto kadhi kadhi.', {}) }).speaker, 'patient');
+});
+
+test('real transcripts (OpenAI speech -> text) of the demo conversations: Devanagari quirks', () => {
+  const cases = [
+    ['उल्टी जाली का।', 'doctor'], // a question particle instead of "?"
+    ['घोडखें खूप दुखतात, जिनात चढता येत नाही.', 'patient'], // garbled body part, pain verb
+    ['डॉक्टर, दो days से यूरिन में बर्निंग हो रही है, बार-बार जाना पड़ता है।', 'patient'], // addresses the doctor
+  ];
+  for (const [t, want] of cases) assert.equal(classifySpeaker(t, { rulesActions: parseDoctor(t, {}), previous: 'doctor' }).speaker, want, t);
+});
+
+test('what the patient denies never becomes a complaint; an inability does', () => {
+  assert.deepEqual(patientComplaint('Nahi, ulti nahi zali.').symptoms, []);
+  assert.deepEqual(patientComplaint('Taap nahi, khokla aahe.').symptoms, ['Cough']);
+  assert.deepEqual(patientComplaint('Gudghe khup dukhtat, jina chadhta yet nahi.').symptoms, ['Knee pain', 'Difficulty climbing stairs']);
 });
 
 test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, allergy spoken once, correction', async () => {
@@ -66,6 +85,14 @@ test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, 
   const ok = await say(v, 'Theek hai');
   assert.equal(ok.confirm, undefined);
   assert.equal(ok.line.effects, false);
+  // The explicit form opens the confirmation card (nothing is approved until the doctor confirms).
+  const card = await say(v, 'Prescription theek hai');
+  assert.equal(card.line.speaker, 'doctor');
+  assert.ok(card.confirm, 'confirm card opened');
+  assert.equal(card.visit.status, 'active');
+  // A patient asking permission is the patient.
+  const q = await say(v, 'Daaru pi sakta hoon?');
+  assert.equal(q.line.speaker, 'patient');
 });
 
 test('hand edits always win over later automatic updates, and are marked', async () => {

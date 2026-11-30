@@ -78,22 +78,32 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
 1. Click **▶** next to any patient in the queue, or a **▶ sample visit** button on the start screen.
 2. The sample visit types that patient's lines as if spoken and runs the real pipeline:
    - consent in the patient's language;
-   - the patient's complaint;
-   - the doctor's dictation, with safety checks and a spoken readback;
+   - the patient's complaint and the doctor's words, with **no Doctor / Patient button**: each line is labelled from what was said, and the draft fills itself;
+   - safety checks, with a red flag spoken once;
    - a correction by voice;
-   - "Theek hai", which opens the final confirmation card, and "Haan" to confirm;
+   - **Approve**: a short readback and the final confirmation card, then Confirm;
    - the A4 print preview and the PDF;
    - the explanation to the patient in Marathi, Hindi or English;
    - teach-back;
    - Priya's own question;
    - the WhatsApp share;
    - for Priya (the last token): "Dawai mangwa do" → pincode by voice → she picks a pharmacy → then **"Aaj ka summary"** for the whole day.
-3. Or type your own lines: pick **Doctor** or **Patient**, type a sentence and press Enter. Each typed line goes through the same parser as speech.
+3. Or type your own lines and press Enter: the doctor's and the patient's, in any order. Each line is labelled automatically (tap the label to flip it) and goes through the same pipeline as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.
 
 ## Features
 
+- **Seamless consultation (automatic speakers, the default):** open a patient → spoken consent → the doctor and patient just talk → the draft fills itself → the doctor glances and fixes anything by tap, dropdown, typing or voice → **Approve** → short readback + confirm card → **Hand to patient** (Print · PDF · WhatsApp · QR · **Explain to patient**) → "Agla patient".
+  - After consent the microphone stays on for the whole consultation. The mic shows one state: **Listening / Paused / Processing**, with the level meter.
+  - **Who said it:** each line (a stretch of speech up to a natural pause) is labelled doctor or patient from its words, with no key: orders, doses, vitals, history questions and app commands → doctor; first-person symptoms, answers ("haan, …", "nahi, …"), "doctor sahab", questions about a medicine → patient. Unclear lines say **check speaker**. Every label is a one-tap flip, and flipping re-works the draft.
+  - **With a key**, after every pause one AI call re-reads the whole conversation so far (numbered lines plus the patient's health card) and re-checks every label; a line it relabels is marked "(AI)". Results are cached by content, so nothing is sent when there is no new speech, and an older pass that finishes after a newer one starts is dropped. Medicines still go through the validated line-by-line understanding (eval: 0 wrong drugs). OpenAI's speaker-separating transcription model (`gpt-4o-transcribe-diarize`) was checked and not used: it takes no drug-name prompt or keywords, its speaker letters don't carry across clips, and it shuts down on 26 Feb 2027.
+  - **The draft is rebuilt from the whole conversation** after every line: each line's effect is kept, replayed in order (corrections applied, last value wins), then the doctor's hand edits are replayed last. So **an automatic update never overwrites a field the doctor edited by hand**; it is marked **edited by doctor**. What changed is highlighted for a moment, in place (no jump, no flicker).
+  - **A patient line never adds a medicine.** A medicine the patient mentions ("main Pantoprazole le raha hoon") asks the doctor: **Add to prescription** or **Current medicine** (noted in findings). What the patient denies ("nahi, ulti nahi", "no fever") never becomes a complaint.
+  - **Safety on every update:** drug-list validation and the safety rules run on every rebuild; a red flag is spoken **once** per visit, not on every update. The conversation is not read back line by line.
+  - **Patients say "theek hai" and "haan" all the time,** so with automatic speakers those never act: approve with the button (or "prescription theek hai"), and the confirm card needs a tap or "confirm". Other voice commands ("nahi, do baar", "undo karo", templates, documents) still work, and are optional.
+  - No key: labels by content and drafts by the rules parser, exactly as above. Settings → **Automatic speakers (beta)** off brings back the Doctor / Patient toggle with a readback after every line.
+- **Decluttered workspace:** one primary button under the draft, **Approve**. Template, Continue regular meds, Undo, Lab report, Documents, Read back, Print and Patient view are in **More ▾**. After confirmation one **Hand to patient** panel: Print · PDF · WhatsApp · QR, and a big **Explain to patient** button that opens the patient view and plays the explanation.
 - **Voice capture:**
   - **OpenAI** (with a key, any browser including Firefox): short clips cut when you pause (~0.55 s), transcribed with a prompt and keyword list of Indian drug and brand names and Hinglish/Marathi dosing words.
   - **Browser speech** (Chrome/Edge, no key).
@@ -120,7 +130,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - about 60 OPD generics, with fuzzy matching that asks "Cefixime ya Cefuroxime?" instead of guessing.
 - **Versions after confirmation:** **✎ Amend prescription** asks for a reason and opens version 2 (then 3…). The doctor changes it by voice or tap and confirms it on the card as usual; until then the patient's page, print, PDF, answers and WhatsApp keep the last confirmed version. The new version is marked **"Updated (version 2)"** on the patient page and printed as *"Version 2 · updated …"*; the health record is updated in place (courses the new version dropped are removed). Every change (time, what changed, voice or typed / manual, amendments with their reason) is in **Settings → Access log**.
 - **"Undo karo"** (or the ↶ Undo button): undoes the last change to the draft, voice or manual, one step at a time, and reads back what was undone (*"Undo: Amoxicillin hataya."*). The undone line is struck through in the transcript; safety re-runs. Not after confirmation.
-- **Voice corrections:** "Nahi, do baar", "Paracetamol hatao", "Amoxicillin hatao, Azithromycin 500 roz ek baar teen din", "650 nahi 500", "Follow-up 5 tarikh", "Phir se bolo", "Ye patient ne kaha tha".
+- **Voice corrections:** "Nahi, do baar", "Paracetamol hatao", "Amoxicillin hatao, Azithromycin 500 roz ek baar teen din", "650 nahi 500", "Follow-up 5 tarikh", "Phir se bolo" (and, with the Doctor / Patient toggle, "Ye patient ne kaha tha").
   - Self-corrections inside a sentence ("650… nahi, 500", "Amoxicillin… nahi, Azithromycin") keep only the final value, and the readback says only that.
 - **Manual editing (tap), same draft as voice:**
   - Tap a medicine row to edit it. The name has autocomplete from the drug list, covering generics and brands ("Dolo (Paracetamol)").
@@ -137,9 +147,9 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - Asked aloud in the patient's language, or of the parent for a child.
   - A "no" switches to doctor-only dictation.
 - **Final confirmation, before anything is printed, downloaded or sent:**
-  - "Theek hai", "Print karo", "Bhejo" or "PDF" (or the Approve or Print button) opens a confirmation card. It shows the patient, allergies, each medicine (generic and brand, strength, frequency, days, food), tests, advice, follow-up and any overridden flags.
+  - **Approve** (or "Print karo", "Bhejo", "PDF"; with the toggle also "Theek hai") opens a confirmation card. It shows the patient, allergies, each medicine (generic and brand, strength, frequency, days, food), tests, advice, follow-up and any overridden flags.
   - A one-line summary is read aloud: "2 medicines, follow-up 5 December. Confirm?"
-  - "Theek hai" / "haan" / Confirm approves it.
+  - Confirm (or "haan" with the Doctor / Patient toggle; "confirm" with automatic speakers) approves it.
   - "Nahi" goes back to the draft. Any other line counts as an edit: the card closes and the line is applied to the draft.
   - Red and unconfirmed items block confirmation.
   - The server refuses to print, make a PDF or share an unconfirmed visit.
@@ -266,8 +276,9 @@ Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *D
 ## Privacy
 
 - **Consent first:** spoken consent is recorded (answer, time, language, who answered) before any patient audio.
-- **Raw audio is never stored:**
-  - It is held in memory only until it is transcribed.
+- **Audio is deleted right after processing; only the transcript is kept:**
+  - With automatic speakers the whole consultation is listened to after consent, but each stretch of speech is held in memory only until it is transcribed, then discarded. It is never written to disk.
+  - Speaker labels come from the words in the transcript, never from a voice print.
   - With a key, transcription goes to OpenAI; without one, Chrome's built-in speech sends audio to Google.
   - A production deployment would use an India-hosted provider under a signed data-processing agreement.
 - **Lab report photos are never stored:** they are processed in memory for one request. Only the values the doctor confirms are saved, marked with their source.

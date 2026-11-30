@@ -17,7 +17,7 @@ const W = (list) => new RegExp(`(?:^|[^\\p{L}])(?:${list.join('|')})(?=$|[^\\p{L
 const FIRST_PERSON = W([
   'mujhe', 'mujhko', 'mera', 'meri', 'mere', 'main', 'mai', 'hum', 'humko', 'hamein',
   'mala', 'majha', 'majhi', 'majhe', 'maza', 'mazi', 'maze', 'mi', 'amhala', 'aamhala',
-  'i', "i'm", 'im', 'my', 'me', 'myself',
+  'i', "i'm", 'im', 'my', 'me', 'myself', 'hoon', 'hun', 'karu', 'karun', 'maine', 'humne',
   'मुझे', 'मुझको', 'मेरा', 'मेरी', 'मेरे', 'मैं', 'हमें', 'मला', 'माझा', 'माझी', 'माझे', 'मी', 'आम्हाला',
   'doctor sahab', 'doctor saheb', 'daktar', 'डॉक्टर साहब', 'डॉक्टर साहेब',
 ]);
@@ -37,14 +37,23 @@ const DOCTOR_WORDS = W([
   'kab se', 'kitne din', 'kiti divas', 'kadhi pasun', 'since when', 'how long', 'any allergy', 'allergy aahe ka', 'allergy hai kya',
   'लीजिए', 'लो', 'खाइए', 'घ्या', 'करा', 'करो', 'आप', 'आपको', 'तुम्हाला', 'तुम्ही', 'दिवस', 'वेळा', 'बार', 'गोळी', 'टॅबलेट',
 ]);
-const PATIENT_ONLY = W(['dawai mangwa\\w*', 'dawa mangwa\\w*', 'aushadh mag\\w*', 'medicine mangwa\\w*', 'order kar do', 'मंगवा \\p{L}*', 'doctor sahab', 'doctor saheb', 'doctor ji', 'daktar saheb', 'डॉक्टर साहब', 'डॉक्टर साहेब', 'kya karu', 'kay karu', 'kya karun', 'kay karaycha']);
+const PATIENT_ONLY = W(['sakta hoon', 'sakti hoon', 'sakta hun', 'sakti hun', 'sakte hain kya', 'chalel ka', 'chalto ka', 'shakto ka', 'shakte ka', 'can i', 'should i', 'dawai mangwa\\w*', 'dawa mangwa\\w*', 'aushadh mag\\w*', 'medicine mangwa\\w*', 'order kar do', 'मंगवा \\p{L}*', 'doctor sahab', 'doctor saheb', 'doctor ji', 'daktar saheb', 'डॉक्टर साहब', 'डॉक्टर साहेब', 'kya karu', 'kay karu', 'kya karun', 'kay karaycha']);
 // Taking a medicine already (a patient's current medicine, not an order).
 const TAKING = W(['le raha', 'le rahi', 'leta', 'leti', 'kha raha', 'kha rahi', 'khata', 'khati', 'ghet\\w*', "i'm taking", 'i am taking', 'i take', 'i took', 'li thi', 'li hai', 'ghetli', 'ghetla', 'chalu aahe', 'chal rahi', 'चालू आहे', 'ले रहा', 'ले रही', 'घेत\\p{L}*']);
 // The doctor asking about the history.
 const DOCTOR_QUESTION = W(['kab se', 'kabse', 'kitne din', 'kiti divas', 'kadhi pasun', 'kevha pasun', 'since when', 'how long', 'how many days', 'allergy', 'koi aur', 'aur kuch', 'aani kahi', 'कब से', 'कधीपासून', 'किती दिवस']);
 // The patient asking about their medicine.
 const MED_WORDS = W(['goli', 'golee', 'dawai', 'dawa', 'davai', 'aushadh', 'tablet', 'medicine', 'syrup', 'गोळी', 'गोली', 'दवाई', 'दवा', 'औषध']);
-const ACK = /^\s*(?:theek hai|thik hai|ठीक है|ठीक आहे|theek aahe|thik aahe|ok(?:ay)?|haan|ha|ho|hoy|हाँ|हो|accha|achha|बरं|bara|yes|ji|जी)[\s.!।,]*$/iu;
+const ACK_WORD = '(?:theek hai|thik hai|ठीक है|ठीक आहे|theek aahe|thik aahe|ok(?:ay)?|haan|ha|ho|hoy|हाँ|हो|accha|achha|बरं|bara|yes|ji|जी|doctor saheb|doctor sahab|sir)';
+const ACK = new RegExp(`^\\s*${ACK_WORD}(?:[\\s.!।,]+${ACK_WORD})*[\\s.!।,]*$`, 'iu');
+// An answer: starts with yes / no.
+const ANSWER_START = /^\s*(?:haan|ha|ho|hoy|nahi|nahin|nai|nahi ji|naahi|no|yes|हाँ|हो|नहीं|नाही)\b/iu;
+// Question words (Hindi / Marathi / English) and a question mark.
+const QUESTION = /[?？]\s*$|(?:^|\s)(?:kya|kab|kaise|kitne|kitna|kaun|ka|kay|kasa|kashi|kase|kiti|kevha|kuthe|what|when|how|which|do you|did you|are you|any|क्या|कब|कैसे|कितने|कितना|का|काय|कसा|कशी|कसे|किती|केव्हा|कुठे)(?=\s|[?.,!।]|$)/iu;
+// A question particle at the end of a sentence counts as a question mark ("उल्टी जाली का।", "ulti zali ka").
+const ENDS_LIKE_QUESTION = /(?:^|\s)(?:ka|kya|na|क्या|का|ना)\s*[.।!]?\s*$/iu;
+// Pain words on their own (speech recognition often garbles the body part: "घोडखें खूप दुखतात").
+const PAIN = W(['dukh\\w*', 'dard', 'pain', 'ache', 'दुख\\p{L}*', 'दर्द', 'दुःख\\p{L}*']);
 
 /**
  * Who said this? { speaker: 'doctor'|'patient', confident, why, drugs } from the words alone.
@@ -83,6 +92,10 @@ export function classifySpeaker(text, { rulesActions = [], previous = null } = {
     pat += 2;
     why.push('symptoms');
   }
+  if (!p.symptoms.length && PAIN.test(t) && !orders.some(strong) && !QUESTION.test(t)) {
+    pat += 2;
+    why.push('pain');
+  }
   if (FIRST_PERSON.test(t)) {
     pat += 2;
     why.push('first person');
@@ -92,19 +105,26 @@ export function classifySpeaker(text, { rulesActions = [], previous = null } = {
     why.push('addresses the doctor');
   }
   if (p.symptoms.length && SYMPTOM_FEELING.test(t) && !orders.some((a) => a.type === 'add_med')) pat += 1;
-  if (/^\s*(?:doctor|doc|daktar|डॉक्टर)\b/iu.test(t)) {
+  if (/^\s*(?:doctor|doc|daktar|डॉक्टर|डॉक्टर साहब|डॉक्टर साहेब)(?=[\s,.!।:]|$)/iu.test(t)) {
     pat += 3;
     why.push('addresses the doctor');
   }
-  const asks = isQuestion(t) || /[?？]\s*$/.test(t);
-  if (asks && DOCTOR_QUESTION.test(t)) {
-    doc += 3;
-    why.push('history question');
-  } else if (asks && MED_WORDS.test(t)) {
+  // A symptom said without a question mark is a complaint ("thakva yeto kadhi kadhi"), not a question.
+  const asks = (isQuestion(t) || QUESTION.test(t)) && (/[?？]/.test(t) || ENDS_LIKE_QUESTION.test(t) || !p.symptoms.length);
+  if (asks && MED_WORDS.test(t) && !DOCTOR_QUESTION.test(t)) {
     pat += 4;
     doc -= 3;
     why.push('asks about medicine');
-  } else if (asks && !DOCTOR_WORDS.test(t)) pat += 1;
+  } else if (asks && !FIRST_PERSON.test(t) && !orders.some(strong)) {
+    // Patients ask about their medicines; questions about symptoms and history are the doctor's.
+    doc += DOCTOR_QUESTION.test(t) ? 4 : 3;
+    pat -= p.symptoms.length ? 2 : 0;
+    why.push('history question');
+  }
+  if (ANSWER_START.test(t) && previous === 'doctor' && !orders.some(strong)) {
+    pat += 3;
+    why.push('answers the doctor');
+  }
   if (drugs.length && TAKING.test(t)) {
     pat += 3; // "main Metformin le raha hoon": a current medicine, not an order
     doc -= 3;
@@ -223,9 +243,31 @@ export function changedKeys(prev, cur) {
   return keys;
 }
 
-/** The op for one line, given who said it. Doctor lines need their understood actions (passed in). */
+const NEGATION = W(['nahi', 'nahin', 'nai', 'nhi', 'naahi', 'nahee', 'no', 'not', 'without', 'नहीं', 'नही', 'नाही', 'नको']);
+/**
+ * A patient's complaint, ignoring what they deny: "Nahi, ulti nahi zali", "No fever, bas burning"
+ * must never put vomiting or fever in the draft. Clauses with a negation are left out.
+ */
+export function patientComplaint(text) {
+  const full = parsePatient(text);
+  const clauses = String(text).split(/[,.;।!?]|\s(?:bas|but|par|pan|lekin|magar|fakt|sirf|only)\s/iu).map((c) => c.trim()).filter(Boolean);
+  if (!clauses.some((c) => NEGATION.test(c))) return full;
+  // "jina chadhta yet nahi" (cannot climb stairs) is a complaint that contains a negation: keep a
+  // clause when its symptom needs the negation word; drop it when the symptom is simply denied.
+  const negAll = new RegExp(NEGATION.source, 'giu');
+  const needsNeg = (c) => {
+    const withNeg = parsePatient(c).symptoms;
+    const without = new Set(parsePatient(c.replace(negAll, ' ')).symptoms);
+    return withNeg.some((x) => !without.has(x));
+  };
+  const kept = clauses.filter((c) => !NEGATION.test(c) || needsNeg(c)).join(', ');
+  const part = kept ? parsePatient(kept) : { symptoms: [], duration: null, summaryEn: null };
+  return { ...full, symptoms: part.symptoms, duration: part.duration, summaryEn: part.summaryEn, denied: true };
+}
+
+/** The op for one patient line. */
 export function patientOp(line) {
-  return { kind: 'complaint', lineId: line.id, complaint: parsePatient(line.text) };
+  return { kind: 'complaint', lineId: line.id, complaint: patientComplaint(line.text) };
 }
 
 export { parseDoctor };

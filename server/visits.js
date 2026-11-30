@@ -34,7 +34,7 @@ import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
-import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp } from './conversation.js';
+import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp, patientComplaint } from './conversation.js';
 import { labelSpeakers } from './providers/openai-llm.js';
 
 const MAX_HISTORY = 30;
@@ -333,7 +333,7 @@ export function visitsRouter(store) {
         store.save();
         return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, question: extra.question, ...(extra.emergency ? { emergency: extra.emergency } : {}), ...(extra.languageChanged ? { languageChanged: extra.languageChanged } : {}), timings: { parseMs: Math.round(performance.now() - t0) } });
       }
-      const complaint = parsePatient(line.text);
+      const complaint = s.auto ? patientComplaint(line.text) : parsePatient(line.text);
       if (s.auto) {
         // Only something that sounds like a complaint goes into the draft ("achha, samajh gaya" does not).
         if (complaint.symptoms.length || complaint.duration) {
@@ -1042,7 +1042,7 @@ export function visitsRouter(store) {
     }
     let op = null;
     if (to === 'patient') {
-      const complaint = parsePatient(line.text);
+      const complaint = patientComplaint(line.text);
       if (complaint.symptoms.length || complaint.duration) op = { ...patientOp(line), complaint };
     } else {
       const saved = s.draft;

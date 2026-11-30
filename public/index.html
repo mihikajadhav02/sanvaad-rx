@@ -72,7 +72,7 @@
             <h2 class="consult-name" id="consult-name"></h2>
             <button type="button" class="btn btn-secondary btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
           </div>
-          <div class="speaker-toggle" role="group" aria-label="Who is speaking">
+          <div class="speaker-toggle" id="speaker-toggle" role="group" aria-label="Who is speaking">
             <button type="button" class="seg active" data-speaker="doctor">Doctor</button>
             <button type="button" class="seg" data-speaker="patient">Patient</button>
           </div>
@@ -115,16 +115,21 @@
           <div class="draft-head">
             <h3>Prescription draft</h3>
             <div class="draft-actions">
-              <select id="template-select" class="btn btn-secondary btn-sm" aria-label="Apply a template"><option value="">Template…</option></select>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-continue" title="Pichli dawai continue karo">Continue regular meds</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-readback">🔊 Read back</button>
-            <button class="btn btn-secondary btn-sm" id="btn-undo" type="button" title="Undo the last change (or say “Undo karo”)" disabled>↶ Undo</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-print" title="Print karo">🖨 Print</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-lab-photo" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">📷 Lab report</button>
+              <details class="more-menu" id="more-menu">
+                <summary class="btn btn-secondary btn-sm" aria-label="More actions">More ▾</summary>
+                <div class="more-list" role="menu">
+                  <label class="more-item" for="template-select">Template
+                    <select id="template-select" aria-label="Apply a template"><option value="">Choose…</option></select></label>
+                  <button type="button" class="more-item" id="btn-continue" role="menuitem" title="Pichli dawai continue karo">Continue regular meds</button>
+                  <button type="button" class="more-item" id="btn-undo" role="menuitem" title="Undo the last change (or say “Undo karo”)" disabled>↶ Undo</button>
+                  <button type="button" class="more-item" id="btn-lab-photo" role="menuitem" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">📷 Lab report</button>
+                  <button type="button" class="more-item" id="btn-documents" role="menuitem" title="Medical certificate, fitness certificate, referral letter">📄 Documents</button>
+                  <button type="button" class="more-item" id="btn-readback" role="menuitem">🔊 Read back</button>
+                  <button type="button" class="more-item" id="btn-print" role="menuitem" title="Print karo">🖨 Print</button>
+                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
+                </div>
+              </details>
               <input type="file" id="lab-photo-input" accept="image/*" capture="environment" hidden>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-patient-view" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-move-last" title="Ye patient ne kaha tha">Last line was the patient</button>
-              <button type="button" class="btn btn-primary btn-sm" id="btn-approve">Approve…</button>
             </div>
           </div>
           <div id="approved-banner" class="approved-banner" hidden></div>
@@ -132,7 +137,23 @@
           <div id="emergency-banner" class="emergency-banner" role="alert" hidden></div>
           <div id="visit-questions" class="visit-questions" aria-live="polite" hidden></div>
           <div id="last-change" class="last-change" aria-live="polite" hidden></div>
+          <div id="drug-mentions" class="drug-mentions" aria-live="polite" hidden></div>
           <div id="draft"></div>
+          <div class="approve-row" id="approve-row">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-approve">Approve</button>
+            <span class="small muted" id="approve-hint"></span>
+          </div>
+          <div class="handoff" id="handoff" hidden>
+            <div class="handoff-title">Hand to patient</div>
+            <div class="handoff-row">
+              <button type="button" class="btn btn-secondary" id="handoff-print">🖨 Print</button>
+              <button type="button" class="btn btn-secondary" id="handoff-pdf">⬇ PDF</button>
+              <button type="button" class="btn btn-secondary" id="handoff-send">WhatsApp</button>
+              <button type="button" class="btn btn-secondary" id="handoff-qr" aria-expanded="false">QR code</button>
+            </div>
+            <div class="handoff-qr" id="handoff-qr-box" hidden></div>
+            <button type="button" class="btn btn-primary btn-lg btn-explain" id="handoff-explain">🧑 Explain to patient</button>
+          </div>
         </div>
         <p class="disclaimer">Drafting aid only. The doctor checks and signs every prescription.</p>
       </div>
@@ -276,6 +297,7 @@
           </select>
         </label>
         <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="barge-in"> Stop the readback when I start talking (barge-in)</label>
+        <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="auto-speakers"> <strong>Automatic speakers (beta)</strong>: no Doctor / Patient toggle. After consent the whole consultation is listened to, each line is labelled doctor or patient from its words (tap a label to flip it), and the draft fills itself. Off: the Doctor / Patient toggle, with a readback after every line.</label>
         <h3 style="margin-top:0.8rem">Patient voice</h3>
         <p class="small muted" id="pvoice-note">The voice patients hear for explanations, reminders and answers (OpenAI, warm and slow for elderly patients). Each preview is made once, then cached.</p>
         <div id="pvoice-rows" class="pvoice-rows"></div>
@@ -312,7 +334,8 @@
         <h3>Privacy</h3>
         <ul class="plain-list">
           <li>Spoken consent is recorded before any patient audio.</li>
-          <li><strong>Raw audio is never stored.</strong> It is transcribed and discarded. Audio goes to OpenAI (when the key is set) or to Google (Chrome's built-in speech) for transcription. A production deployment would use an India-hosted provider with a signed data-processing agreement.</li>
+          <li><strong>Audio is deleted right after processing; only the transcript is kept.</strong> With automatic speakers the whole consultation is listened to after consent: each stretch of speech is held in memory only while it is transcribed, then discarded. It is never written to disk. Audio goes to OpenAI (when the key is set) or to Google (Chrome's built-in speech) for transcription. A production deployment would use an India-hosted provider with a signed data-processing agreement.</li>
+          <li>Speaker labels (doctor / patient) are worked out from the words in the transcript, never from a voice print.</li>
           <li>Patient records stay in this computer's local store. Every read and write is logged below.</li>
           <li>No data is sold or shared. The pharmacy step only sends the medicine list to the pharmacy the patient chose.</li>
           <li>All demo data is fictional.</li>

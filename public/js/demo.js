@@ -77,16 +77,27 @@ export function createDemoPlayer(ctx) {
         step('Patient describes the problem');
         await say(d.patientSays.replace(/^\([^)]*\)\s*/, ''), 'patient');
       }
-      step('Doctor dictates', 'parse · safety · readback');
+      step(ctx.isAuto?.() ? 'Doctor speaks' : 'Doctor dictates', ctx.isAuto?.() ? 'labelled automatically · draft fills · red flag spoken once' : 'parse · safety · readback');
       await say(d.doctorSays, 'doctor');
       if (d.thenDoctorSays) {
         step('Doctor corrects by voice');
         await say(d.thenDoctorSays, 'doctor');
       }
-      step('Confirm', '“Theek hai” opens the final card · “Haan” confirms');
-      await say('Theek hai', 'doctor');
-      await sleep(1200);
-      await say('Haan', 'doctor');
+      if (ctx.isAuto?.()) {
+        // Automatic speakers: patients say "theek hai" / "haan" too, so the doctor taps Approve.
+        step('Confirm', 'Approve → short readback + confirm card → Confirm');
+        await sleep(600);
+        await ctx.approve();
+        check();
+        await sleep(1200);
+        await ctx.confirmYes();
+        check();
+      } else {
+        step('Confirm', '“Theek hai” opens the final card · “Haan” confirms');
+        await say('Theek hai', 'doctor');
+        await sleep(1200);
+        await say('Haan', 'doctor');
+      }
       for (const extra of ctx.afterApproval ? await ctx.afterApproval(patient, { step, check, sleep, type, say }) || [] : []) void extra;
       ctx.narrate(`Sample visit · ${patient.name} · done. Say “agla patient” or play another sample.`, { done: true });
     } catch (e) {

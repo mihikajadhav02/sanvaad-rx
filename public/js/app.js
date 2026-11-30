@@ -49,7 +49,12 @@ const state = {
   foodWait: null, // { medId, resolve } while waiting for "khaane se pehle ya baad?"
   bargeIn: localStorage.getItem('sanvaad.bargeIn') !== 'off',
   vocabulary: [],
+  // Automatic speakers: no Doctor / Patient toggle; each line is labelled from its words (Settings).
+  auto: localStorage.getItem('sanvaad.autoSpeakers') !== 'off',
+  inflight: 0, // clips being transcribed / understood (mic state "Processing")
+  refreshCtl: null, // the running background pass (aborted when a newer one starts)
 };
+const curSpeaker = () => (state.auto ? 'auto' : state.speaker);
 
 // ---------------------------------------------------------------- engines
 const handlers = {
@@ -94,7 +99,7 @@ function chooseEngine() {
   else state.engine = 'none';
 }
 
-const recLang = (speaker = state.speaker) => (speaker === 'patient' ? SPEECH_LANG[state.patient?.language] || 'hi-IN' : state.doctorLang);
+const recLang = (speaker = curSpeaker()) => (speaker === 'patient' ? SPEECH_LANG[state.patient?.language] || 'hi-IN' : state.doctorLang);
 
 async function startListening() {
   const e = eng();
@@ -189,11 +194,13 @@ async function retryVoice() {
 
 // ---------------------------------------------------------------- captured speech
 function onClip(seg) {
-  const speaker = state.consentListening ? 'patient' : state.speaker;
+  const speaker = state.consentListening ? 'patient' : curSpeaker();
   const lang = speaker === 'patient' ? state.patient?.language || 'hi' : 'hi';
   const timing = { engine: 'openai', speechEndAt: seg.speechEndAt, cutAt: seg.cutAt };
   const up0 = performance.now();
   setInterim('Transcribing…');
+  state.inflight++;
+  renderMicState();
   // Upload starts at once (even if an earlier clip is still being handled); results are applied in order.
   const stt = api.stt(seg.blob, { speaker, lang }).then((out) => {
     timing.sttMs = performance.now() - up0;
@@ -215,13 +222,16 @@ function onClip(seg) {
     if (!out.text) return;
     if (state.consentListening) return handleConsentAnswer(out.text, 'voice');
     await handleText(out.text, speaker, timing, 'voice');
+  }).finally(() => {
+    state.inflight = Math.max(0, state.inflight - 1);
+    renderMicState();
   });
 }
 
 function onBrowserText({ text, speechEndAt, finalAt, confidence }) {
   setInterim('');
   const timing = { engine: 'browser', speechEndAt, cutAt: finalAt, confidence };
-  state.chain = state.chain.then(() => (state.consentListening ? handleConsentAnswer(text, 'voice') : handleText(text, state.speaker, timing, 'voice')));
+  state.chain = state.chain.then(() => (state.consentListening ? handleConsentAnswer(text, 'voice') : handleText(text, curSpeaker(), timing, 'voice')));
 }
 
 function setInterim(t) {
@@ -232,7 +242,7 @@ function setInterim(t) {
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
   // The doctor tapped 🎤 on a patient's question: this line is the answer.
-  if (state.answerFor && speaker === 'doctor') {
+  if (state.answerFor && speaker !== 'patient') {
     const { visitId, qid } = state.answerFor;
     state.answerFor = null;
     try {
@@ -242,7 +252,9 @@ async function handleText(text, speaker, timing, source) {
     }
     return { spoken: Promise.resolve() };
   }
-  if (state.confirm.open && !state.confirm.confirmed && speaker === 'doctor') {
+  // With automatic speakers a bare "haan" could be the patient: only an explicit "confirm" answers the card.
+  const mayAnswer = speaker === 'doctor' || (speaker === 'auto' && /\b(confirm|approve|pakka|कन्फर्म)\b/iu.test(text));
+  if (state.confirm.open && !state.confirm.confirmed && mayAnswer) {
     // The card is waiting for an answer: yes confirms, no goes back; anything else is an edit.
     const answered = await answerConfirm(text, source === 'voice' ? state.engine : source, timing);
     if (answered) return answered;
@@ -254,7 +266,7 @@ async function handleText(text, speaker, timing, source) {
   const p0 = performance.now();
   let r;
   try {
-    const fw = speaker === 'doctor' ? state.foodWait : null;
+    const fw = speaker !== 'patient' ? state.foodWait : null;
     r = await api.utterance(state.visit.id, {
       speaker, text, mode, source: source === 'voice' ? state.engine : source,
       focusMedId: fw ? fw.medId : state.focusMedId,
@@ -282,11 +294,13 @@ async function handleText(text, speaker, timing, source) {
     timing.parseMs = performance.now() - p0;
     timing.understanding = r.understanding || null;
   }
+  const prevChanged = r.visit.changed;
   applyVisit(r.visit);
   if (r.emergency) {
     renderEmergency();
     announceEmergency(r.emergency);
   }
+  if (speaker === 'auto' && r.line) scheduleRefresh();
   if (r.question || r.answeredQuestion) {
     // A patient's question (straight to the card above the draft) or "Jawab: …" answered.
     refreshInbox();
@@ -300,7 +314,13 @@ async function handleText(text, speaker, timing, source) {
   const touched = [...r.changes].reverse().find((c) => c.medId && (c.kind === 'added' || c.kind === 'updated'));
   if (touched) state.focusMedId = touched.medId;
   renderTranscript();
-  renderDraftView();
+  // An automatic update never wipes what the doctor is typing into an open editor: it waits.
+  if (speaker === 'auto' && editorBusy()) state.draftStale = true;
+  else {
+    renderDraftView();
+    if (speaker === 'auto' && r.changes.length) highlight(prevChanged);
+  }
+  renderDrugMentions();
   const line = $('#last-change');
   if (r.languageChanged) onLanguageChanged(r.languageChanged);
   if (r.card) {
@@ -311,7 +331,8 @@ async function handleText(text, speaker, timing, source) {
   const how = u && state.health?.providers.understanding === 'openai' && r.changes.some((c) => c.medId)
     ? u.engine === 'openai' ? ` · understood by OpenAI${u.reason ? ` (${u.reason})` : ''}, ${(u.ms / 1000).toFixed(1)} s` : ` · rules parser (${u.fallback})`
     : '';
-  line.textContent = r.undone ? r.readback.text : r.question ? 'Patient question: shown above for your answer.' : r.answeredQuestion ? 'Answer sent to the patient.' : (describeChanges(r.changes, r.commands) || 'Nothing recognised: kept in the transcript.') + how;
+  const who = speaker === 'auto' && r.line ? `${r.line.speaker === 'doctor' ? 'Doctor' : 'Patient'}${r.line.speakerUncertain ? ' (check speaker)' : ''}: ` : '';
+  line.textContent = who + (r.undone ? r.readback.text : r.question ? 'Patient question: shown above for your answer.' : r.answeredQuestion ? 'Answer sent to the patient.' : (describeChanges(r.changes, r.commands) || (speaker === 'auto' ? 'kept in the transcript.' : 'Nothing recognised: kept in the transcript.')) + how);
   line.hidden = false;
   if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
   if (r.lowConfidence) line.textContent = `Not heard clearly (${r.lowConfidence}): “${text}”. Phir se boliye. The draft is unchanged.`;
@@ -521,6 +542,8 @@ async function handleConsentAnswer(text, source) {
     applyVisit(r.visit);
     renderAll();
     await say(r.say.text, { lang: r.say.speechLang });
+    // Automatic speakers: after consent the whole consultation is listened to (not in a sample or the tour).
+    if (state.auto && r.visit.consent?.answer && eng() && !state.playingId && !document.body.dataset.tour) state.wantListening = true;
   } catch (err) {
     if (err.status === 422) $('#consent-status').textContent = `Heard “${text}”. Tap Yes or No.`;
     else showError(err);
@@ -736,9 +759,15 @@ function renderAll() {
   $('#card').hidden = false;
   $('#card').innerHTML = renderHealthCard(state.card);
   $('#btn-export').disabled = false;
+  $('#speaker-toggle').hidden = state.auto;
+  if ($('#handoff-qr-box').dataset.visit !== state.visit?.id) {
+    $('#handoff-qr-box').hidden = true;
+    $('#handoff-qr').setAttribute('aria-expanded', 'false');
+  }
   renderConsent();
   renderTranscript();
   renderDraftView();
+  renderDrugMentions();
   renderTimer();
   renderMicState();
 }
@@ -776,7 +805,16 @@ function renderTranscript() {
   const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button', sample: 'sample visit' };
   el.innerHTML = lines.length
     ? lines
-        .map((l) => `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}${l.undone ? ' undone' : ''}"${l.undone ? ' title="Undone"' : ''}><span class="who">${l.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`)
+        .map((l) => {
+          const name = l.speaker === 'doctor' ? 'Doctor' : 'Patient';
+          // Automatic speakers: the label is a one-tap flip (re-runs extraction).
+          const flippable = state.visit.auto && state.visit.status !== 'approved' && l.source !== 'manual' && !l.undo;
+          const who = flippable
+            ? `<button type="button" class="who who-flip" data-flip="${esc(l.id)}" title="Tap if this was the ${l.speaker === 'doctor' ? 'patient' : 'doctor'}" aria-label="${name}: tap to change to ${l.speaker === 'doctor' ? 'Patient' : 'Doctor'}">${name} ⇄</button>`
+            : `<span class="who">${name}</span>`;
+          const tag = l.speakerUncertain ? ' <span class="check-speaker">check speaker</span>' : l.speakerBy === 'ai' ? ' <span class="muted small">(AI)</span>' : '';
+          return `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}${l.undone ? ' undone' : ''}"${l.undone ? ' title="Undone"' : ''}>${who}${tag} ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`;
+        })
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
@@ -798,9 +836,13 @@ function renderDraftView() {
   $('#btn-approve').disabled = locked || !v.canApprove;
   $('#template-select').disabled = locked;
   $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
-  $('#btn-approve').title = v.canApprove ? 'Approve (or say “theek hai”)' : 'Resolve the red / yellow items first';
-  $('#btn-move-last').disabled = locked;
+  $('#btn-documents').disabled = locked;
+  $('#btn-approve').title = v.canApprove ? (v.auto ? 'Approve: short readback, then the confirm card (or say “prescription theek hai”)' : 'Approve (or say “theek hai”)') : 'Resolve the red / yellow items first';
+  $('#approve-row').hidden = locked && !v.amending;
+  $('#approve-hint').textContent = locked ? '' : v.canApprove ? '' : 'Fix the red items first.';
   $('#btn-lab-photo').disabled = locked;
+  // After confirmation: one clear "Hand to patient" panel.
+  $('#handoff').hidden = !(locked && v.confirmedAt);
   const ab = $('#approved-banner');
   ab.hidden = !locked;
   if (locked) {
@@ -808,7 +850,7 @@ function renderDraftView() {
     const tb = v.teachback;
     const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next: 🧑 Patient view to explain the medicines.';
     const vers = v.versions || [];
-    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Say “print karo”, “PDF download karo”, “WhatsApp bhejo”, or “agla patient”.`)}
+    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Then “Agla patient”.`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
       ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }
@@ -833,9 +875,103 @@ function renderMicState() {
   else if (state.speaking) text = 'Speaking… (mic paused)';
   else if (state.consentListening) text = 'Listening for consent…';
   else if (mode === 'ptt') text = 'Recording… release to send';
-  else if (mode === 'continuous') text = `Listening (${label}) · ${state.speaker === 'doctor' ? 'Doctor' : 'Patient'} · tap to stop`;
+  else if (state.auto) {
+    // One simple state: Listening / Paused / Processing (with the level meter).
+    text = state.inflight ? 'Processing…' : mode === 'continuous' && !e.paused ? 'Listening · tap to pause' : 'Paused · tap to listen';
+  } else if (mode === 'continuous') text = `Listening (${label}) · ${state.speaker === 'doctor' ? 'Doctor' : 'Patient'} · tap to stop`;
   else text = 'Tap to listen · hold to talk (or hold Space)';
   $('#mic-status').textContent = text;
+  $('#mic-btn').classList.toggle('processing', Boolean(state.auto && state.inflight));
+}
+
+// ---------------------------------------------------------------- automatic speakers
+/** The doctor is typing in a medicine / box editor right now. */
+const editorBusy = () => Boolean((state.editingMed || state.editingBox) && document.activeElement?.closest('#draft'));
+document.addEventListener('focusout', () => {
+  setTimeout(() => {
+    if (state.draftStale && !editorBusy()) {
+      state.draftStale = false;
+      renderDraftView();
+    }
+  }, 0);
+});
+
+/** "Just changed": a short highlight on what this update changed (no jump, no re-layout). */
+function highlight(keys = []) {
+  for (const k of keys) {
+    const [kind, id, field] = k.split(':');
+    const el = kind === 'med' ? $(`.med-row[data-med-id="${CSS.escape(id)}"]`) : $(`[data-edit-box="${CSS.escape(kind)}"], [data-box="${CSS.escape(kind)}"]`);
+    if (!el) continue;
+    el.classList.remove('just-changed');
+    void el.offsetWidth; // restart the animation
+    el.classList.add('just-changed');
+    void field;
+  }
+}
+
+/**
+ * The background pass over the whole conversation (only with a key; the server caches it and drops
+ * stale runs). A newer line aborts the older request.
+ */
+function scheduleRefresh() {
+  if (state.health?.keys.OPENAI_API_KEY !== 'set' || !state.visit?.auto) return;
+  state.refreshCtl?.abort();
+  const ctl = new AbortController();
+  state.refreshCtl = ctl;
+  const id = state.visit.id;
+  setTimeout(async () => {
+    if (ctl.signal.aborted) return;
+    try {
+      const r = await api.refresh(id, ctl.signal);
+      if (ctl.signal.aborted || state.visit?.id !== id || r.pass !== 'openai') return;
+      applyVisit(r.visit);
+      renderTranscript();
+      if (editorBusy()) state.draftStale = true;
+      else renderDraftView();
+      renderDrugMentions();
+      if (r.relabelled) {
+        highlight(r.changed);
+        $('#last-change').textContent = `Speakers re-checked over the whole conversation: ${r.relabelled} line${r.relabelled > 1 ? 's' : ''} relabelled.`;
+        $('#last-change').hidden = false;
+      }
+      if (r.readback) say(r.readback.text);
+    } catch (err) {
+      if (err.name !== 'AbortError') console.warn('[refresh]', err.message);
+    }
+  }, 400);
+}
+
+async function flipSpeaker(lineId) {
+  const v = state.visit;
+  const line = v?.transcript.find((l) => l.id === lineId);
+  if (!line) return;
+  const to = line.speaker === 'doctor' ? 'patient' : 'doctor';
+  try {
+    const r = await api.flipSpeaker(v.id, lineId, to);
+    applyVisit(r.visit);
+    renderTranscript();
+    renderDraftView();
+    renderDrugMentions();
+    highlight(r.changed);
+    $('#last-change').textContent = `Now ${to === 'doctor' ? 'Doctor' : 'Patient'}: “${line.text.slice(0, 60)}”. Draft re-worked.`;
+    $('#last-change').hidden = false;
+    if (r.readback) say(r.readback.text);
+  } catch (err) {
+    showError(err);
+  }
+}
+
+/** Drugs the patient mentioned: the doctor decides (a patient line never adds a medicine). */
+function renderDrugMentions() {
+  const el = $('#drug-mentions');
+  const list = state.visit && state.visit.status !== 'approved' ? state.visit.drugMentions || [] : [];
+  el.hidden = !list.length;
+  el.innerHTML = list
+    .map((d) => `<div class="dm-card"><span>Patient mentioned <strong>${esc(d.generic)}</strong>. Add to prescription or note as current medicine?</span>
+      <span class="dm-actions"><button type="button" class="btn btn-secondary btn-sm" data-dm="${esc(d.id)}" data-dm-action="add">Add to prescription</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-dm="${esc(d.id)}" data-dm-action="current">Current medicine</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-dm="${esc(d.id)}" data-dm-action="ignore">Ignore</button></span></div>`)
+    .join('');
 }
 
 // ---------------------------------------------------------------- timer
@@ -1122,7 +1258,7 @@ function wire() {
     const text = e.target.value.trim();
     if (!text) return;
     e.target.value = '';
-    state.chain = state.chain.then(() => handleText(text, state.speaker, null, 'typed')).catch(showError);
+    state.chain = state.chain.then(() => handleText(text, curSpeaker(), null, 'typed')).catch(showError);
   });
 
   $('#btn-ask-consent').addEventListener('click', () => askConsent().catch(showError));
@@ -1168,7 +1304,7 @@ function wire() {
   });
   $('#btn-approve').addEventListener('click', async () => {
     const card = await openConfirmFromServer().catch(showError);
-    if (card) say(card.summary);
+    if (card) state.lastSpeech = say(card.summary);
   });
   $('#btn-confirm-yes').addEventListener('click', () => answerConfirm('yes', 'button'));
   $('#btn-confirm-back').addEventListener('click', () => answerConfirm('no', 'button'));
@@ -1177,15 +1313,74 @@ function wire() {
   $('#act-print').addEventListener('click', () => runAction('print'));
   $('#act-pdf').addEventListener('click', () => runAction('download_pdf'));
   $('#act-send').addEventListener('click', () => runAction('send'));
-  $('#btn-move-last').addEventListener('click', async () => {
+  // Automatic speakers: tap a label to flip it; answer "add or current medicine?".
+  $('#transcript').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-flip]');
+    if (b) flipSpeaker(b.dataset.flip);
+  });
+  $('#drug-mentions').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-dm]');
+    if (!b || !state.visit) return;
     try {
-      const r = await api.moveLast(state.visit.id);
+      const r = await api.drugMention(state.visit.id, b.dataset.dm, b.dataset.dmAction);
       applyVisit(r.visit);
       renderAll();
-      toast(r.moved.say);
+      highlight(r.changed);
     } catch (err) {
-      toast(err.data?.moved?.say || err.message, true);
+      showError(err);
     }
+  });
+  // "Hand to patient" after confirmation.
+  $('#handoff-print').addEventListener('click', () => runAction('print'));
+  $('#handoff-pdf').addEventListener('click', () => runAction('download_pdf'));
+  $('#handoff-send').addEventListener('click', () => runAction('send').catch(showError));
+  $('#handoff-qr').addEventListener('click', () => {
+    const box = $('#handoff-qr-box');
+    const v = state.visit;
+    if (!v) return;
+    if (box.dataset.visit !== v.id) {
+      box.dataset.visit = v.id;
+      box.innerHTML = `<img src="/api/visits/${encodeURIComponent(v.id)}/qr.svg?px=168" width="168" height="168" alt="QR code to the patient's page"><div class="small muted">The patient scans this: their medicines, read aloud in their language, on their own phone.</div>`;
+    }
+    box.hidden = !box.hidden;
+    $('#handoff-qr').setAttribute('aria-expanded', String(!box.hidden));
+  });
+  $('#handoff-explain').addEventListener('click', async () => {
+    unlockAudio();
+    const pv = await openPatientView();
+    if (pv) pv.playAll().catch(() => {});
+  });
+  // The "More" menu closes after a choice (or a click elsewhere).
+  $('#more-menu').addEventListener('click', (e) => {
+    if (e.target.closest('button.more-item')) $('#more-menu').open = false;
+  });
+  $('#template-select').addEventListener('change', () => ($('#more-menu').open = false));
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('#more-menu')) $('#more-menu').open = false;
+  });
+  $('#btn-documents').addEventListener('click', async () => {
+    if (!state.visit) return;
+    const v = await askForm({
+      title: 'Documents',
+      intro: 'Or say it: “Do din ka medical certificate banao”, “Orthopaedic la referral letter banva”, “Fitness certificate banao”.',
+      submit: 'Add',
+      fields: [
+        { name: 'kind', label: 'Document', type: 'select', options: [['medical', 'Medical certificate'], ['fitness', 'Fitness certificate'], ['referral', 'Referral letter']], value: 'medical', full: true },
+        { name: 'days', label: 'Rest days (certificate)', type: 'number', min: 1, max: 60, value: '2' },
+        { name: 'specialty', label: 'Refer to (specialty)', placeholder: 'e.g. Orthopaedic', maxlength: 40 },
+      ],
+      validate: (x) => (x.kind === 'referral' && !x.specialty.trim() ? ['specialty', 'Which specialty?'] : x.kind === 'medical' && !(Number(x.days) >= 1) ? ['days', 'How many days?'] : null),
+    });
+    if (!v) return;
+    const text = v.kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : v.kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
+    state.chain = state.chain.then(() => handleText(text, 'doctor', null, 'button')).catch(showError);
+  });
+  $('#auto-speakers').checked = state.auto;
+  $('#auto-speakers').addEventListener('change', (e) => {
+    state.auto = e.target.checked;
+    localStorage.setItem('sanvaad.autoSpeakers', state.auto ? 'on' : 'off');
+    if (state.auto && state.speaker === 'patient') setSpeaker('doctor');
+    renderAll();
   });
 
   // Keyboard: Enter / Space on a medicine row or an editable box does what a tap does.
@@ -1750,8 +1945,20 @@ const isLastToken = (id) => {
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
   setSpeaker,
+  isAuto: () => state.auto,
+  // Automatic speakers: the sample sends lines unlabelled, exactly like the microphone does.
+  approve: async () => {
+    await state.chain; // every line said so far is in the draft
+    const card = await openConfirmFromServer();
+    if (card) await say(card.summary);
+  },
+  confirmYes: async () => {
+    const r = await answerConfirm('yes', 'button');
+    await r?.spoken;
+    if (!state.visit?.confirmedAt) throw new Error('the prescription could not be confirmed (see the card)');
+  },
   submit: (text, speaker) => {
-    const p = state.chain.then(() => handleText(text, speaker, null, 'sample'));
+    const p = state.chain.then(() => handleText(text, state.auto ? 'auto' : speaker, null, 'sample'));
     state.chain = p.catch(() => {});
     return p;
   },

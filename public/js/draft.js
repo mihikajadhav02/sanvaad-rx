@@ -119,7 +119,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
       return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${focusId === m.id ? 'focus' : ''} ${editing ? 'editing' : ''}" data-med-id="${esc(m.id)}"${locked ? '' : ` tabindex="0" role="button" aria-expanded="${editing}" aria-label="Edit ${esc(m.generic)}${worst === 'red' ? ' (must fix)' : worst ? ' (check)' : ''}"`} title="${locked ? '' : 'Tap to edit. Voice corrections like “nahi, do baar” also apply to it.'}">
         <td class="num">${i + 1}</td>
         <td><div class="med-name">${printName(m)}${m.brand ? ` <span class="brand">(${esc(m.brand)})</span>` : ''}</div>
-          <div class="muted small">${esc(m.source === 'template' ? 'from template' : m.source === 'repeat' ? 'continued' : m.source === 'manual' ? 'added by tap' : '')}</div></td>
+          <div class="muted small">${esc(m.source === 'template' ? 'from template' : m.source === 'repeat' ? 'continued' : m.source === 'manual' ? 'added by tap' : '')}${m.editedFields?.length ? ' <span class="edited-chip" title="Edited by hand: automatic updates never change it">edited by doctor</span>' : ''}</div></td>
         ${cell(esc(m.dose || (m.form === 'syrup' ? '' : '1')), miss.includes('dose in ml'))}
         ${cell(esc(m.frequency), miss.includes('frequency'))}
         ${cell(m.durationDays != null ? `${esc(m.durationDays)} days` : m.frequency === 'SOS' ? 'as needed' : '', miss.includes('duration'))}
@@ -138,16 +138,16 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
   const fu = draft.followUp;
   // A box is click-to-edit unless locked; while editing it shows its editor.
   const box = (name, label, body, { wide = false, extra = '' } = {}) => `<div class="draft-box ${wide ? 'wide' : ''} ${locked ? '' : 'editable'} ${editingBox === name ? 'editing' : ''}" ${locked ? '' : `data-edit-box="${name}" title="Tap to edit" tabindex="0" role="button" aria-label="Edit ${label.replace(/<[^>]+>/g, '')}"`}>
-      <div class="draft-label">${label}${extra}${locked || editingBox === name ? '' : ' <span class="edit-hint" aria-hidden="true">✎</span>'}</div>
+      <div class="draft-label">${label}${extra}${(draft.editedFields || []).includes(name) ? ' <span class="edited-chip" title="Edited by hand: automatic updates never change it">edited by doctor</span>' : ''}${locked || editingBox === name ? '' : ' <span class="edit-hint" aria-hidden="true">✎</span>'}</div>
       <div class="draft-body">${editingBox === name && !locked ? boxEditor(name, draft) : body}</div></div>`;
 
   return `
   <div class="draft-grid">
-    <div class="draft-box wide"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>
+    <div class="draft-box wide" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>
     ${box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>')}
     ${box('findings', 'Findings', draft.findings.length ? esc(draft.findings.join(', ')) : '<span class="muted">–</span>')}
     ${box('diagnosis', 'Diagnosis', draft.diagnosis ? esc(draft.diagnosis) : '<span class="missing-text">Not stated</span>')}
-    <div class="draft-box wide"><div class="draft-label">Medicines</div><div class="draft-body">
+    <div class="draft-box wide" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
       ${draft.medicines.length || !locked
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
         : ''}

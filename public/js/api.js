@@ -55,6 +55,15 @@ export const api = {
   readback: (visitId) => request('POST', `/api/visits/${visitId}/readback`),
   approve: (visitId) => request('POST', `/api/visits/${visitId}/approve`),
   moveLast: (visitId) => request('POST', `/api/visits/${visitId}/move-last`),
+  flipSpeaker: (visitId, lineId, speaker) => request('POST', `/api/visits/${visitId}/lines/${encodeURIComponent(lineId)}/speaker`, { speaker }),
+  drugMention: (visitId, id, action) => request('POST', `/api/visits/${visitId}/drug-mentions/${encodeURIComponent(id)}`, { action }),
+  // The background pass over the whole conversation; aborted when a newer one starts.
+  refresh: async (visitId, signal) => {
+    const res = await fetch(`/api/visits/${visitId}/refresh`, { method: 'POST', signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.error || `refresh failed (${res.status})`), { status: res.status });
+    return data;
+  },
   newPatient: (body) => request('POST', '/api/patients', body),
   latency: (body) => request('POST', '/api/metrics/latency', body),
   metrics: () => request('GET', '/api/metrics'),

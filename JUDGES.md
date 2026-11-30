@@ -6,18 +6,18 @@
 
 ## 1. Watch a full visit (no microphone needed)
 
-Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. The dark bar at the top shows each step.
+Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. The dark bar at the top shows each step. There is **no Doctor / Patient button**: watch each transcript line get its label (Doctor ⇄ / Patient ⇄) from what was said, and the draft fill itself.
 
 | Click | What to look for |
 |---|---|
-| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The voice correction swaps in Azithromycin. **"Theek hai" opens the final confirmation card** (allergies, medicines, follow-up; *"2 medicines, follow-up 5 December. Confirm?"*, five days from the day you run it), and "Haan" confirms. Then the A4 print and **PDF**, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
+| ▶ **11 Ramesh** | Marathi consent. Amoxicillin is flagged **red: penicillin allergy**. The allergy is spoken once. The voice correction swaps in Azithromycin. **Approve gives a short readback and the final confirmation card** (allergies, medicines, follow-up; *"2 medicines, follow-up 5 December. Confirm?"*, five days from the day you run it), then Confirm. The **Hand to patient** panel appears (Print · PDF · WhatsApp · QR · Explain to patient). Then the A4 print and **PDF**, then the **explanation in Marathi** with a 🌅 ☀️ 🌙 dose chart, then **teach-back** ("ही गोळी दिवसातून किती वेळा घ्यायची?" → ✓). His diabetes and BP medicines stay on the health card. |
 | ▶ **12 Aarav** (7 y, 22 kg) | Paracetamol 650 mg is flagged **red: "22 kg → 220–330 mg per dose"**. The correction to syrup 6.5 ml is accepted. His mother gives consent. |
 | ▶ **13 Irfan** | New patient by voice. The acidity template prints `PANTOPRAZOLE 40 mg (Pan 40)`. A **2-day medical certificate** is made by voice. |
 | ▶ **14 Kamala** (67 y, on Aspirin + Clopidogrel) | Ibuprofen is flagged amber (**elderly**) and red (**bleeding risk**). She's switched to Paracetamol. Her 4 regular medicines are untouched. |
 | ▶ **15 Sunita** | "Pichli dawai continue karo, teen mahine" repeats her medicines for 90 days in one sentence. TSH and Vitamin D are ordered. |
 | ▶ **16 Priya** | UTI template: Nitrofurantoin twice daily after food, plus a urine routine test. She asks *"Ye goli khaane se pehle leni hai ya baad mein?"* and the answer comes only from her prescription: *"khaane ke baad"*. Then *"Dawai mangwa do"* → pincode → she picks "doosra" → **Order sent (demo)**, the WhatsApp share, and finally **"Aaj ka summary"**: 6 patients, 1 allergy caught, 2 safety warnings, 1 certificate, 1 referral, 2 lab orders, Ramesh's HbA1c overdue. Play the six samples in order to see the full day. |
 
-Every sample ends with the **patient view**: the explanation in the patient's language, teach-back, and **WhatsApp share** links for the patient and family. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice"). In **Any question?**, try `khaane se pehle ya baad?`, `ही गोळी कधी घ्यायची?` or `kitne din leni hai?`, which are answered from the prescription. Then try `daaru pi sakta hoon?`, which is sent to the doctor: it appears under **📨 Questions** (count badge) and in the health card's Pending box. Answer it there (type `nahi` or tap **Nahi**), and the patient page shows *"Nahi, mat lijiye."* with **Send on WhatsApp**. During a visit, switch to **Patient** and type a question such as `Goli jevnachya aadhi ki nantar ghyaychi?`: it appears above the draft in English; answer `khaane ke baad` and the draft's food column fills in and the patient hears the answer in Marathi.
+Every sample ends with the **patient view**: the explanation in the patient's language, teach-back, and **WhatsApp share** links for the patient and family. On your own approved prescription, click **🧑 Patient view**. Switch between मराठी / हिंदी / English, play it aloud, and answer the question by tapping or speaking ("एकदा", "teen vela", "twice"). In **Any question?**, try `khaane se pehle ya baad?`, `ही गोळी कधी घ्यायची?` or `kitne din leni hai?`, which are answered from the prescription. Then try `daaru pi sakta hoon?`, which is sent to the doctor: it appears under **📨 Questions** (count badge) and in the health card's Pending box. Answer it there (type `nahi` or tap **Nahi**), and the patient page shows *"Nahi, mat lijiye."* with **Send on WhatsApp**. During a visit, type a question such as `Goli jevnachya aadhi ki nantar ghyaychi?`: it appears above the draft in English; answer `khaane ke baad` and the draft's food column fills in and the patient hears the answer in Marathi.
 
 Kamala's sample also shows the **referral letter** to orthopaedics, and Sunita's and Priya's show the **lab order**, in the print preview tabs.
 
@@ -27,7 +27,7 @@ Afterwards, click **📊 Aaj ka summary** (or say it). Open **Settings** to see 
 
 ## 2. Try your own sentences (type them, or use the mic in Chrome/Edge)
 
-Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line and press **Enter**. For patient lines, give consent first.
+Open a patient and give consent (Yes). Then type a line and press **Enter**: the doctor's or the patient's, in any order, as in a real conversation. Each line is labelled automatically; tap the label (**Doctor ⇄**) to flip it, and the draft is re-worked. Try a patient line like `Mala don divas pasun taap aahe` or `Nahi, ulti nahi zali` (no vomiting is added), a doctor question like `Kab se taap aahe?`, and `Main Pantoprazole 40 le raha hoon` (the patient mentions a medicine: **Add to prescription** or **Current medicine?**). Edit a medicine by tap, then say a different frequency for it: your edit stays (**edited by doctor**). Settings → **Automatic speakers (beta)** off brings back the Doctor / Patient toggle.
 
 **Doctor, Hinglish:**
 - `Paracetamol 650 din mein teen baar paanch din khaane ke baad`
@@ -36,7 +36,7 @@ Open a patient. Pick **Doctor** or **Patient** above the transcript, type a line
 - `Pantoprazole 40 add karo, subah khaali pet` · `Nahi, do baar` · `Paracetamol hatao`
 - `BP 132/84, temperature 100.4` · `CBC aur sugar test likho` · `Follow-up 5 tarikh`
 - `Undo karo` (or ↶ Undo) after any line: it is undone and read back
-- `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · `Theek hai` (opens the confirmation card) → `Haan` (confirms) · `Print karo` · `PDF download karo` · `WhatsApp bhejo` · `Agla patient`
+- `Do din ka medical certificate banao, aaram ke liye` · `Prescription banao` · **Approve** (or `Prescription theek hai`; a bare `Theek hai` / `Haan` never acts, because patients say it too) → Confirm · `Print karo` · `PDF download karo` · `WhatsApp bhejo` · `Agla patient`
 
 **Doctor, Marathi:**
 - `Paracetamol 650 teen vela paach divas jevnanantar`
@@ -65,7 +65,7 @@ You'll get an English complaint summary, and the original words are kept.
 
 ## 3. Safety checks to try
 
-- **Danger signs:** on any patient, switch to **Patient** and type `Seene mein dard ho raha hai, saans phool rahi hai`: a red DANGER SIGN banner appears (and is spoken once), and the patient's page shows "call 108 / go to the nearest hospital" in their language. `Seene mein dard nahi hai` is not flagged.
+- **Danger signs:** on any patient (after consent), type `Seene mein dard ho raha hai, saans phool rahi hai`: a red DANGER SIGN banner appears (and is spoken once), and the patient's page shows "call 108 / go to the nearest hospital" in their language. `Seene mein dard nahi hai` is not flagged.
 
 - On **Ramesh**: `Augmentin 625 do baar paanch din` → red, penicillin class.
 - On **Aarav**: `Ibuprofen 400 teen baar` → red, child dose with the safe range.
