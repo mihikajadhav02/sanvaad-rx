@@ -5,7 +5,7 @@ import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL, isLocalHost } from './util.js
 import { renderHealthCard } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
-import { speak, stopSpeaking, ttsAvailable } from './tts.js';
+import { speak, stopSpeaking, ttsAvailable, MUTED } from './tts.js';
 import { createDemoPlayer } from './demo.js';
 import { startTour } from './tour.js';
 import { exposeAudioHost, unlockAudio, speakPatient, playHere, stopPatientVoice } from './patient-voice.js';
@@ -52,6 +52,9 @@ const state = {
   vocabulary: [],
   // Automatic speakers: no Doctor / Patient toggle; each line is labelled from its words (Settings).
   auto: localStorage.getItem('sanvaad.autoSpeakers') !== 'off',
+  // Safety alerts are shown (with a soft chime), never spoken, unless the doctor turns this on.
+  readAlerts: localStorage.getItem('sanvaad.readAlerts') === 'on',
+  alertPop: [], // new safety alerts shown in the pop-up above the draft (until fixed, overridden or closed)
   inflight: 0, // clips being transcribed / understood (mic state "Processing")
   refreshCtl: null, // the running background pass (aborted when a newer one starts)
 };
@@ -368,6 +371,7 @@ async function handleText(text, speaker, timing, source) {
   }
   const prevChanged = r.visit.changed;
   applyVisit(r.visit);
+  if (r.alerts?.length) onAlerts(r.alerts);
   if (r.emergency) {
     renderEmergency();
     announceEmergency(r.emergency);
@@ -415,7 +419,8 @@ async function handleText(text, speaker, timing, source) {
   const sayLang = r.readback?.lang ? { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' }[r.readback.lang] : undefined;
   let after = null;
   for (const c of r.commands) {
-    if (c.name === 'approve' && r.approval) sayParts.push(r.approval.ok ? r.approval.say : `${r.approval.say} ${r.approval.blocking.map((f) => f.spoken || f.message).join(' ')}`);
+    // Never name a warning aloud: it is on screen ("Pehle screen dekhiye").
+    if (c.name === 'approve' && r.approval) sayParts.push(r.approval.ok || !state.readAlerts ? r.approval.say : `${r.approval.say} ${r.approval.blocking.map((f) => f.spoken || f.message).join(' ')}`);
     if (c.name === 'patient_summary' && r.summary) sayParts.push(r.summary.text);
     if (c.name === 'move_to_patient' && r.moved) sayParts.push(r.moved.say);
     if (c.name === 'next_patient') after = () => aglaPatient();
@@ -567,7 +572,8 @@ async function runSequence(seq, timing) {
     }
     if (eng()?.active && !last) await waitGap(GAP_MS, token);
   }
-  if (!token.interrupted && seq.red.length) await say(`${seq.red.join(' ')} ${seq.closing || ''}`);
+  // Red flags: on screen only, unless "Read safety alerts aloud" is on.
+  if (!token.interrupted && seq.red.length && state.readAlerts) await say(seq.red.join(' '));
   if (state.seq === token) state.seq = null;
 }
 async function waitGap(ms, token) {
@@ -629,6 +635,7 @@ async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
   const r = await api.openVisit(id, { fresh });
+  state.alertPop = [];
   state.patient = r.patient;
   state.card = r.card;
   state.visit = r.visit;
@@ -723,7 +730,8 @@ function askForm({ title, intro = '', submit = 'OK', fields, validate = null }) 
 async function createPatient(p) {
   if (!p?.name) return toast('Name not heard. Say: “Naya patient, <name>, <age> saal”.', true);
   const r = await api.newPatient(p);
-  await openPatient(r.patient.id);
+  // During a sample visit the player asks for consent itself (once), right after this.
+  await openPatient(r.patient.id, { autoConsent: !state.playingId });
 }
 
 async function refreshState() {
@@ -929,6 +937,7 @@ function renderDraftView() {
   const amb = $('#amend-banner');
   amb.hidden = !v.amending;
   if (v.amending) amb.innerHTML = `✎ Amending to version ${esc(v.amending.version)}: ${esc(v.amending.reason)}. Change it by voice or tap, then say “Theek hai” to confirm v${esc(v.amending.version)}. The patient sees the last confirmed version until then.`;
+  renderSafetyPop();
 }
 
 function renderMicState() {
@@ -1007,6 +1016,7 @@ function scheduleRefresh() {
         $('#last-change').textContent = `Speakers re-checked over the whole conversation: ${r.relabelled} line${r.relabelled > 1 ? 's' : ''} relabelled.`;
         $('#last-change').hidden = false;
       }
+      if (r.alerts?.length) onAlerts(r.alerts);
       if (r.readback) say(r.readback.text);
     } catch (err) {
       if (err.name !== 'AbortError') console.warn('[refresh]', err.message);
@@ -1028,6 +1038,7 @@ async function flipSpeaker(lineId) {
     highlight(r.changed);
     $('#last-change').textContent = `Now ${to === 'doctor' ? 'Doctor' : 'Patient'}: “${line.text.slice(0, 60)}”. Draft re-worked.`;
     $('#last-change').hidden = false;
+    if (r.alerts?.length) onAlerts(r.alerts);
     if (r.readback) say(r.readback.text);
   } catch (err) {
     showError(err);
@@ -1454,6 +1465,20 @@ function wire() {
     const text = v.kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : v.kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
     state.chain = state.chain.then(() => handleText(text, 'doctor', null, 'button')).catch(showError);
   });
+  $('#read-alerts').checked = state.readAlerts;
+  $('#read-alerts').addEventListener('change', (e) => {
+    state.readAlerts = e.target.checked;
+    localStorage.setItem('sanvaad.readAlerts', state.readAlerts ? 'on' : 'off');
+  });
+  // The safety pop-up: Change opens the medicine's editor, Override asks for a reason, × closes it.
+  $('#safety-pop').addEventListener('click', (e) => {
+    if (e.target.closest('[data-pop-close]')) {
+      state.alertPop = [];
+      renderSafetyPop();
+      return;
+    }
+    alertAction(e);
+  });
   $('#auto-speakers').checked = state.auto;
   $('#auto-speakers').addEventListener('change', (e) => {
     state.auto = e.target.checked;
@@ -1475,25 +1500,7 @@ function wire() {
       return;
     }
     if (handleEditClick(e)) return;
-    const ov = e.target.closest('[data-override]');
-    if (ov) {
-      const f = state.visit.flags.find((x) => x.id === ov.dataset.override);
-      askForm({
-        title: 'Override this warning?',
-        intro: f?.message || '',
-        submit: 'Override',
-        fields: [{ name: 'reason', label: 'Reason (required, saved with the prescription)', type: 'textarea', required: true, full: true, maxlength: 300 }],
-      }).then((v) => {
-      const reason = v?.reason;
-      if (reason && reason.trim()) {
-        api.override(state.visit.id, { flagId: ov.dataset.override, reason: reason.trim() }).then((r) => {
-          applyVisit(r.visit);
-          renderDraftView();
-        }).catch(showError);
-      }
-      });
-      return;
-    }
+    if (alertAction(e)) return;
     const row = e.target.closest('.med-row');
     if (row && state.visit?.status !== 'approved') {
       // Tap a row: select it for voice corrections and open the editor.
@@ -1882,7 +1889,7 @@ async function answerConfirm(text, source, timing = null) {
         state.confirm.card = card;
         renderConfirm();
       }
-      return { spoken: say(err.data?.say || 'Pehle warning theek kijiye.', { timing }) };
+      return { spoken: say(err.data?.say || 'Pehle screen dekhiye.', { timing }) };
     }
     if (err.status === 422) {
       // Not a yes/no: it is an edit. Close the card and treat the line as dictation.
@@ -2072,16 +2079,16 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(`${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(patient.demo.dialogue ? patient.demo.dialogue.map((l) => l.text).join(' ') : `${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
   afterApproval: async (patient, t) => {
-    await t.sleep(1500); // let the judge see the confirmed card with Print / PDF / WhatsApp
+    await t.sleep(900); // let the judge see the confirmed card with Print / PDF / WhatsApp
     closeConfirm();
     t.step('Print preview', 'A4 · generic in capitals, brand in brackets');
     openPrint('rx');
-    await t.sleep(3500);
+    await t.sleep(2500);
     t.step('PDF', `${state.share?.pdf?.filename || 'A4 PDF'} · same content as the print`);
     openPrint('pdf');
-    await t.sleep(2500);
+    await t.sleep(1800);
     // Every other document of the visit: certificate, referral letter, lab order.
     const docs = [
       ...state.visit.draft.documents.map((d, i) => (PRINTABLE.has(d.kind) ? { key: i, label: DOC_NAME[d.kind] } : null)).filter(Boolean),
@@ -2090,7 +2097,7 @@ const demo = createDemoPlayer({
     for (const d of docs) {
       t.step('Documents', `${d.label}, prefilled from the visit`);
       openPrint(d.key);
-      await t.sleep(3000);
+      await t.sleep(2200);
     }
     $('#print-dialog').close();
 
@@ -2109,7 +2116,7 @@ const demo = createDemoPlayer({
         t.step('Teach-back', `asks: “${tb.question}”`);
         await pv.teachBack(tb.sampleAnswer, { sayLine: patientLine });
         t.check();
-        await t.sleep(1500);
+        await t.sleep(900);
       }
       if ((patient.currentMeds || []).some((m) => !m.course)) {
         t.step('Reminders', 'today’s schedule by morning / afternoon / night, spoken in the patient’s language');
@@ -2135,7 +2142,7 @@ const demo = createDemoPlayer({
       const fam = (patient.family || []).filter((f) => f.getsMessages).map((f) => `${f.name.split(' ')[0]} (${f.relation})`);
       t.step('WhatsApp share', `to ${patient.name.split(' ')[0]}${fam.length ? ` and ${fam.join(', ')}` : ''}${state.health?.providers.tts === 'openai' ? ' · with MP3 voice note' : ''}`);
       pv.showShare();
-      await t.sleep(3000);
+      await t.sleep(2200);
     }
     await closePatientView();
     if (isLastToken(patient.id)) {
@@ -2186,7 +2193,94 @@ function announceEmergency(em) {
   const fresh = (em?.fresh || []).filter((e) => !spokenEmergency.has(`${state.visit?.id}:${e.code}`));
   if (!fresh.length) return null;
   fresh.forEach((e) => spokenEmergency.add(`${state.visit?.id}:${e.code}`));
-  return say(`Dhyan dein: danger sign. ${fresh.map((e) => e.en).join(', ')}.`, { lang: 'en-IN' });
+  // A quiet alert for the doctor (the red banner above); the patient's own page tells them to call 108.
+  chime();
+  console.info(`[safety-alert] emergency: ${fresh.map((e) => e.en).join(', ')}`);
+  return state.readAlerts ? say(`Dhyan dein: danger sign. ${fresh.map((e) => e.en).join(', ')}.`, { lang: 'en-IN' }) : null;
+}
+
+// ---------------------------------------------------------------- safety alerts (doctor only)
+let audioCtx = null;
+/** A soft two-note chime (no words). Silent with ?mute=1. */
+function chime() {
+  if (MUTED) return;
+  try {
+    audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    for (const [i, f] of [660, 880].entries()) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = 'sine';
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + i * 0.16);
+      g.gain.exponentialRampToValueAtTime(0.06, t + i * 0.16 + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.16 + 0.35);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(t + i * 0.16);
+      o.stop(t + i * 0.16 + 0.4);
+    }
+  } catch {
+    /* no audio: the alert is still on screen */
+  }
+}
+/** Change / Override with reason (from the pop-up or the flag by the medicine). True if handled. */
+function alertAction(e) {
+  const ch = e.target.closest('[data-change-med]');
+  if (ch && state.visit?.status !== 'approved') {
+    state.focusMedId = ch.dataset.changeMed;
+    state.editingMed = ch.dataset.changeMed;
+    renderDraftView();
+    $(`.med-edit[data-edit-med="${CSS.escape(ch.dataset.changeMed)}"] input, .med-edit[data-edit-med="${CSS.escape(ch.dataset.changeMed)}"] select`)?.focus();
+    return true;
+  }
+  const ov = e.target.closest('[data-override]');
+  if (!ov) return false;
+  const f = state.visit.flags.find((x) => x.id === ov.dataset.override);
+  askForm({
+    title: 'Override this safety alert?',
+    intro: `${f?.message || ''}${f?.source ? ` (Source: ${f.source})` : ''}`,
+    submit: 'Override',
+    fields: [{ name: 'reason', label: 'Reason (required, saved with the prescription)', type: 'textarea', required: true, full: true, maxlength: 300 }],
+  }).then((v) => {
+    const reason = v?.reason;
+    if (reason && reason.trim()) {
+      api.override(state.visit.id, { flagId: ov.dataset.override, reason: reason.trim() }).then((r) => {
+        applyVisit(r.visit);
+        renderDraftView();
+      }).catch(showError);
+    }
+  });
+  return true;
+}
+
+/** New safety alerts from the server: shown by the medicine and in a pop-up, a soft chime, no speech. */
+function onAlerts(alerts) {
+  for (const a of alerts) {
+    console.info(`[safety-alert] ${a.code}: ${a.message}${a.source ? ` (source: ${a.source})` : ''}`);
+    if (!state.alertPop.some((x) => x.id === a.id)) state.alertPop.push(a);
+  }
+  chime();
+  renderSafetyPop();
+  if (state.readAlerts) {
+    const words = alerts.map((a) => a.spoken).filter(Boolean);
+    if (words.length) say(words.join(' '));
+  }
+}
+function renderSafetyPop() {
+  const box = $('#safety-pop');
+  const flags = state.visit?.flags || [];
+  // Only what is still wrong: fixed or overridden alerts leave the pop-up (the row flag stays as history).
+  state.alertPop = state.alertPop.filter((a) => flags.some((f) => f.id === a.id && !f.overridden));
+  const items = state.alertPop.map((a) => ({ ...a, ...flags.find((f) => f.id === a.id) }));
+  box.hidden = !items.length || state.visit?.status === 'approved';
+  if (box.hidden) return;
+  const med = (id) => state.visit.draft.medicines.find((m) => m.id === id);
+  box.innerHTML = `<div class="sp-head"><span>⚠ Safety alert${items.length > 1 ? 's' : ''} · only you see ${items.length > 1 ? 'these' : 'this'}</span><button type="button" class="btn-link" data-pop-close aria-label="Close the pop-up (the alert stays by the medicine)">×</button></div>
+    ${items.map((a) => `<div class="sp-item">
+      <div class="sp-msg"><strong>${esc(med(a.medId)?.generic || 'Prescription')}:</strong> ${esc(a.message)}</div>
+      ${a.source ? `<div class="sp-src">Source: ${esc(a.source)}</div>` : ''}
+      <div class="sp-actions">${a.medId ? `<button type="button" class="btn btn-secondary btn-sm" data-change-med="${esc(a.medId)}">Change</button>` : ''}${a.code !== 'ambiguous' ? `<button type="button" class="btn btn-secondary btn-sm" data-override="${esc(a.id)}">Override with reason…</button>` : ''}</div>
+    </div>`).join('')}`;
 }
 
 // ---------------------------------------------------------------- patient questions (doctor side)

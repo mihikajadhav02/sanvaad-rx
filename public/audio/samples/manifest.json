@@ -16,6 +16,16 @@
   },
   {
    "patientId": "p-ramesh",
+   "role": "doctor",
+   "text": "Namaskar Ramesh-ji. Bola, kay hotay?",
+   "spoken": "नमस्कार रमेशजी. बोला, काय होतंय?",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "b7420c5516624901d0f3.mp3",
+   "bytes": 54144
+  },
+  {
+   "patientId": "p-ramesh",
    "role": "patient",
    "text": "Don divas zale taap aahe, ratri khup khokla yeto, ghasa dukhto.",
    "spoken": "दोन दिवस झाले ताप आहे, रात्री खूप खोकला येतो, घसा दुखतो.",
@@ -27,22 +37,52 @@
   {
    "patientId": "p-ramesh",
    "role": "doctor",
-   "text": "Temperature 100.4, BP 132/84, gala laal aahe. Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas. Paach divsanni follow-up.",
-   "spoken": "Temperature 100 point 4, BP 132 by 84, गळा लाल आहे. Paracetamol 650, तीन वेळा, पाच दिवस. Amoxicillin 500, तीन वेळा, पाच दिवस. पाच दिवसांनी follow-up.",
+   "text": "Kaph padto ka? Shwas ghyayla tras hoto ka?",
+   "spoken": "कफ पडतो का? श्वास घ्यायला त्रास होतो का?",
    "voice": "shreya",
    "lang": "mr-IN",
-   "file": "dd62838de46b891369f6.mp3",
-   "bytes": 265728
+   "file": "d2e2a84c99b6ca9fca0d.mp3",
+   "bytes": 51456
+  },
+  {
+   "patientId": "p-ramesh",
+   "role": "patient",
+   "text": "Nahi, kaph nahi. Shwas theek aahe.",
+   "spoken": "नाही, कफ नाही. श्वास ठीक आहे.",
+   "voice": "anand",
+   "lang": "mr-IN",
+   "file": "27e916b36da28a9842c1.mp3",
+   "bytes": 40704
   },
   {
    "patientId": "p-ramesh",
    "role": "doctor",
-   "text": "Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.",
-   "spoken": "Amoxicillin हटाओ. Azithromycin 500, रोज एक वेळा, तीन दिवस.",
+   "text": "Chala, tapasu ya.",
+   "spoken": "चला, तपासू या.",
    "voice": "shreya",
    "lang": "mr-IN",
-   "file": "1bb4436ab423b99e00e9.mp3",
-   "bytes": 97920
+   "file": "046684885839d0fd21d2.mp3",
+   "bytes": 28416
+  },
+  {
+   "patientId": "p-ramesh",
+   "role": "doctor",
+   "text": "Temperature 100.4, BP 132/84, gala laal aahe. Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas.",
+   "spoken": "Temperature 100 point 4, BP 132 by 84, गळा लाल आहे. Paracetamol 650, तीन वेळा, पाच दिवस. Amoxicillin 500, तीन वेळा, पाच दिवस.",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "3a947b532e682ca6fcc6.mp3",
+   "bytes": 203136
+  },
+  {
+   "patientId": "p-ramesh",
+   "role": "doctor",
+   "text": "Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas. Paach divsanni follow-up.",
+   "spoken": "Amoxicillin हटाओ. Azithromycin 500, रोज एक वेळा, तीन दिवस. पाच दिवसांनी follow-up.",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "586cde6a231ee01cd7b0.mp3",
+   "bytes": 119808
   },
   {
    "patientId": "p-ramesh",
@@ -66,6 +106,16 @@
   },
   {
    "patientId": "p-aarav",
+   "role": "doctor",
+   "text": "Kay jhala Aarav la?",
+   "spoken": "काय झालं आरवला?",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "827d7a8544654f3392bc.mp3",
+   "bytes": 21504
+  },
+  {
+   "patientId": "p-aarav",
    "role": "patient",
    "text": "Kaal ratri pasun taap aahe, 101 hota, jevan kami kela.",
    "spoken": "काल रात्रीपासून ताप आहे, 101 होता, जेवण कमी केलं.",
@@ -77,12 +127,32 @@
   {
    "patientId": "p-aarav",
    "role": "doctor",
-   "text": "Temperature 101, wazan 22 kilo. Paracetamol 650 teen vela teen divas.",
-   "spoken": "Temperature 101, वजन 22 किलो. Paracetamol 650, तीन वेळा, तीन दिवस.",
+   "text": "Ulti kiva julab?",
+   "spoken": "उलटी किंवा जुलाब?",
    "voice": "shreya",
    "lang": "mr-IN",
-   "file": "2570f7e193ee54208624.mp3",
-   "bytes": 92544
+   "file": "566839705fe4a3c35104.mp3",
+   "bytes": 24192
+  },
+  {
+   "patientId": "p-aarav",
+   "role": "patient",
+   "text": "Nahi, fakt taap ani thakva.",
+   "spoken": "नाही, फक्त ताप आणि थकवा.",
+   "voice": "kavya",
+   "lang": "mr-IN",
+   "file": "d8688cb4542b22cfdb42.mp3",
+   "bytes": 36480
+  },
+  {
+   "patientId": "p-aarav",
+   "role": "doctor",
+   "text": "Temperature 101. Paracetamol 650 teen vela teen divas.",
+   "spoken": "Temperature 101. Paracetamol 650, तीन वेळा, तीन दिवस.",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "9fbdc683b83a352cc83c.mp3",
+   "bytes": 81408
   },
   {
    "patientId": "p-aarav",
@@ -126,6 +196,16 @@
   },
   {
    "patientId": "p-irfan",
+   "role": "doctor",
+   "text": "Haan Irfan bhai, batao kya hua?",
+   "spoken": "हाँ इरफ़ान भाई, बताओ क्या हुआ?",
+   "voice": "shreya",
+   "lang": "hi-IN",
+   "file": "331e7cdcbb204cf50564.mp3",
+   "bytes": 33792
+  },
+  {
+   "patientId": "p-irfan",
    "role": "patient",
    "text": "Doctor sahab, ek hafte se pet mein jalan hai, khaane ke baad khatti dakaar aati hai, raat ki shift hai.",
    "spoken": "डॉक्टर साहब, एक हफ़्ते से पेट में जलन है, खाने के बाद खट्टी डकार आती है, रात की shift है.",
@@ -133,6 +213,26 @@
    "lang": "hi-IN",
    "file": "726d5591f696ab2b5bb8.mp3",
    "bytes": 120960
+  },
+  {
+   "patientId": "p-irfan",
+   "role": "doctor",
+   "text": "Smoking karte ho?",
+   "spoken": "Smoking करते हो?",
+   "voice": "shreya",
+   "lang": "hi-IN",
+   "file": "edb0414f7aa66fff505a.mp3",
+   "bytes": 19968
+  },
+  {
+   "patientId": "p-irfan",
+   "role": "patient",
+   "text": "Haan, din mein paanch-chhe cigarette.",
+   "spoken": "हाँ, दिन में पाँच-छह cigarette.",
+   "voice": "rehan",
+   "lang": "hi-IN",
+   "file": "c7e746f79d1480166040.mp3",
+   "bytes": 40704
   },
   {
    "patientId": "p-irfan",
@@ -166,6 +266,16 @@
   },
   {
    "patientId": "p-kamala",
+   "role": "doctor",
+   "text": "Bola Kamala-tai, kay tras aahe?",
+   "spoken": "बोला कमलाताई, काय त्रास आहे?",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "a1b541c7a0044cd34f97.mp3",
+   "bytes": 40704
+  },
+  {
+   "patientId": "p-kamala",
    "role": "patient",
    "text": "Gudghe khup dukhtat, jina chadhta yet nahi.",
    "spoken": "गुडघे खूप दुखतात, जिना चढता येत नाही.",
@@ -173,6 +283,26 @@
    "lang": "mr-IN",
    "file": "c201abcdca1a84683563.mp3",
    "bytes": 49920
+  },
+  {
+   "patientId": "p-kamala",
+   "role": "doctor",
+   "text": "Kiti divas zale?",
+   "spoken": "किती दिवस झाले?",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "9896dc8f81c6f92b7c41.mp3",
+   "bytes": 21504
+  },
+  {
+   "patientId": "p-kamala",
+   "role": "patient",
+   "text": "Don mahine zale, thandit jasta dukhtat.",
+   "spoken": "दोन महिने झाले, थंडीत जास्त दुखतात.",
+   "voice": "rupali",
+   "lang": "mr-IN",
+   "file": "3180ff0c23184642708e.mp3",
+   "bytes": 46080
   },
   {
    "patientId": "p-kamala",
@@ -216,13 +346,23 @@
   },
   {
    "patientId": "p-sunita",
+   "role": "doctor",
+   "text": "Sunita-tai, goli niyamit gheta na?",
+   "spoken": "सुनीताताई, गोळी नियमित घेता ना?",
+   "voice": "shreya",
+   "lang": "mr-IN",
+   "file": "82c205e88ce762ebdfe5.mp3",
+   "bytes": 43392
+  },
+  {
+   "patientId": "p-sunita",
    "role": "patient",
-   "text": "Sagla theek aahe, fakt thakva yeto kadhi kadhi.",
-   "spoken": "सगळं ठीक आहे, फक्त थकवा येतो कधी कधी.",
+   "text": "Ho, roj sakali ghete. Sagla theek aahe, fakt thakva yeto kadhi kadhi.",
+   "spoken": "हो, रोज सकाळी घेते. सगळं ठीक आहे, फक्त थकवा येतो कधी कधी.",
    "voice": "ritu",
    "lang": "mr-IN",
-   "file": "63d27505e2511ee4907c.mp3",
-   "bytes": 47232
+   "file": "5b5fd7e1e1fed4f94a19.mp3",
+   "bytes": 81408
   },
   {
    "patientId": "p-sunita",
@@ -266,6 +406,16 @@
   },
   {
    "patientId": "p-priya",
+   "role": "doctor",
+   "text": "Hi Priya, tell me, what's the problem?",
+   "spoken": "Hi Priya, tell me, what's the problem?",
+   "voice": "shreya",
+   "lang": "hi-IN",
+   "file": "2913ee28f99d5d80fbef.mp3",
+   "bytes": 44544
+  },
+  {
+   "patientId": "p-priya",
    "role": "patient",
    "text": "Doctor, two days se urine mein burning ho rahi hai, baar baar jaana padta hai.",
    "spoken": "Doctor, two days से urine में burning हो रही है, बार बार जाना पड़ता है.",
@@ -273,6 +423,26 @@
    "lang": "hi-IN",
    "file": "a4bc93cf59d3338b094a.mp3",
    "bytes": 108672
+  },
+  {
+   "patientId": "p-priya",
+   "role": "doctor",
+   "text": "Fever hai? Any chance you're pregnant?",
+   "spoken": "Fever है? Any chance you're pregnant?",
+   "voice": "shreya",
+   "lang": "hi-IN",
+   "file": "353ec6ecfb507b2f331c.mp3",
+   "bytes": 41856
+  },
+  {
+   "patientId": "p-priya",
+   "role": "patient",
+   "text": "No fever. Not pregnant.",
+   "spoken": "No fever. Not pregnant.",
+   "voice": "neha",
+   "lang": "hi-IN",
+   "file": "f54098b3d22e0e5cae62.mp3",
+   "bytes": 44544
   },
   {
    "patientId": "p-priya",

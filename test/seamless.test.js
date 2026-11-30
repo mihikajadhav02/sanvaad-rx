@@ -59,7 +59,7 @@ test('what the patient denies never becomes a complaint; an inability does', () 
   assert.deepEqual(patientComplaint('Gudghe khup dukhtat, jina chadhta yet nahi.').symptoms, ['Knee pain', 'Difficulty climbing stairs']);
 });
 
-test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, allergy spoken once, correction', async () => {
+test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, silent allergy alert once, correction', async () => {
   const v = await open('p-ramesh');
   const a = await say(v, 'Don divas zale taap aahe, ratri khup khokla yeto, ghasa dukhto.');
   assert.equal(a.line.speaker, 'patient');
@@ -70,13 +70,15 @@ test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, 
   const b = await say(v, 'Temperature 100.4, BP 132/84, gala laal aahe. Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas. Paach divsanni follow-up.');
   assert.equal(b.line.speaker, 'doctor');
   assert.deepEqual(meds(b), ['Paracetamol 650 mg 1-1-1', 'Amoxicillin 500 mg 1-1-1']);
-  assert.match(b.readback.text, /penicillin|allerg/i, 'the red flag is spoken');
+  assert.equal(b.readback, null, 'safety alerts are never spoken in front of the patient');
+  assert.deepEqual(b.alerts.map((x) => x.code), ['allergy'], 'a quiet on-screen alert for the doctor');
   assert.ok(b.visit.changed.length, 'what changed is reported for the highlight');
 
-  // Another line: the allergy is not spoken again.
+  // Another line: the allergy is not alerted again.
   const c = await say(v, 'Kab se khokla aahe?');
   assert.equal(c.line.speaker, 'doctor');
   assert.equal(c.readback, null);
+  assert.deepEqual(c.alerts, []);
   assert.deepEqual(c.visit.draft.notes, [], 'a question is not a "not understood" note');
 
   const d = await say(v, 'Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.');

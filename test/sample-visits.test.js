@@ -54,9 +54,13 @@ async function play(p) {
 }
 const P = Object.fromEntries(seed.patients.map((p) => [p.id, p]));
 
-test('Ramesh sample: allergy spoken, corrected, approved; card updated, regular meds kept', async () => {
+test('Ramesh sample: silent allergy alert, corrected, approved; card updated, regular meds kept', async () => {
   const r = await play(P['p-ramesh']);
-  assert.match(r.first.readback.text, /Dhyan dein: Ramesh ko penicillin se allergy hai/);
+  // The allergy is a quiet alert for the doctor (with its source), never spoken in the room.
+  const al = r.first.alerts.find((a) => a.code === 'allergy');
+  assert.match(al.message, /allergic to Penicillin/);
+  assert.equal(al.source, 'patient record: allergies');
+  assert.ok(!/Dhyan|allerg/i.test(r.first.readback?.text || ''), 'nothing about the allergy is spoken');
   assert.match(r.card.confirm.summary, /^2 medicines, follow-up \d{1,2} [A-Z][a-z]+\. Confirm\?$/);
   assert.deepEqual(r.card.confirm.allergies, ['Penicillin (skin rash)']);
   assert.deepEqual(r.card.confirm.medicines.map((m) => m.name), ['PARACETAMOL 650 mg', 'AZITHROMYCIN 500 mg']);

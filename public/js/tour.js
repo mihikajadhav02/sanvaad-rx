@@ -44,7 +44,7 @@ const STEPS = [
   },
   {
     target: '.med-row.row-red', title: '3 · Safety flag',
-    text: 'Amoxicillin is a penicillin, and Ramesh is allergic: it turns red and the warning is read aloud once. Red items block confirmation.',
+    text: 'Amoxicillin is a penicillin, and Ramesh is allergic: a quiet red alert appears for you only (never read aloud in front of the patient), with Change and Override with reason. Alerts block confirmation.',
     before: async () => {
       await typeLine('Dolo 650 teen vela paach divas jevnanantar. Amoxicillin 500 teen vela paach divas.');
       await waitFor('.med-row.row-red', { timeout: 6000 });

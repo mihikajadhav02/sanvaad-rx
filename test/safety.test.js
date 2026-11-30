@@ -41,21 +41,29 @@ test('allergy override with a reason unblocks approval', () => {
   assert.equal(canApprove(after), true);
 });
 
-test('child dose: paracetamol mg/kg with suggested range; asks for weight', () => {
-  const child = { name: 'Kid', age: 7, weightKg: 22, allergies: [], currentMeds: [] };
-  const f = checkSafety(draftFor(child, 'Paracetamol 650 teen vela teen divas'), child).find((x) => x.code === 'child_dose');
+test('child dose: paracetamol mg/kg with suggested range; weight from the record (with its source) or asked, never guessed', () => {
+  const opt = { today: TODAY };
+  const child = { name: 'Kid', age: 7, weightKg: 22, vitals: [{ date: '2026-09-15', weightKg: 21.5 }, { date: '2026-11-29', weightKg: 22 }], allergies: [], currentMeds: [] };
+  const f = checkSafety(draftFor(child, 'Paracetamol 650 teen vela teen divas'), child, opt).find((x) => x.code === 'child_dose');
   assert.equal(f.severity, 'red');
+  assert.ok(f.alert && f.blocking);
   assert.match(f.message, /22 kg → 220–330 mg per dose/);
-  const ok = checkSafety(draftFor(child, 'Paracetamol syrup 250 per 5 ml, 6.5 ml, teen baar, teen din'), child);
+  assert.equal(f.source, 'weight 22 kg (from record, 29 Nov); age 7 (patient record)');
+  const ok = checkSafety(draftFor(child, 'Paracetamol syrup 250 per 5 ml, 6.5 ml, teen baar, teen din'), child, opt);
   assert.equal(ok.some((x) => x.code === 'child_dose'), false);
-  const ibu = checkSafety(draftFor(child, 'Ibuprofen 400 teen baar teen din'), child).find((x) => x.code === 'child_dose');
+  const ibu = checkSafety(draftFor(child, 'Ibuprofen 400 teen baar teen din'), child, opt).find((x) => x.code === 'child_dose');
   assert.match(ibu.message, /110–220 mg/);
-  const noWeight = { ...child, weightKg: undefined };
-  const w = checkSafety(draftFor(noWeight, 'Paracetamol 250 teen baar teen din'), noWeight).find((x) => x.code === 'weight_needed');
-  assert.ok(w && w.blocking);
-  // Weight said during the visit is used.
-  const said = checkSafety(draftFor(noWeight, 'wazan 22 kilo. Paracetamol 650 teen baar teen din'), noWeight);
-  assert.ok(said.some((x) => x.code === 'child_dose'));
+  // No weight in the last 30 days (an undated weight does not count): a quiet "Weight needed" prompt.
+  const stale = { ...child, vitals: [{ date: '2026-09-15', weightKg: 21.5 }] };
+  const w = checkSafety(draftFor(stale, 'Paracetamol 250 teen baar teen din'), stale, opt).find((x) => x.code === 'weight_needed');
+  assert.ok(w && w.blocking && !w.alert && !w.spoken);
+  assert.match(w.message, /^Weight needed/);
+  assert.match(w.source, /last recorded 21.5 kg on 15 Sep, more than 30 days ago/);
+  assert.equal(checkSafety(draftFor(stale, 'Paracetamol 250 teen baar teen din'), stale, opt).some((x) => x.code === 'child_dose'), false, 'never checked against a guessed weight');
+  // A weight said this visit overrides the record.
+  const said = checkSafety(draftFor(child, 'wazan 30 kilo. Paracetamol 650 teen baar teen din'), child, opt).find((x) => x.code === 'child_dose');
+  assert.match(said.message, /30 kg → 300–450 mg/);
+  assert.match(said.source, /weight 30 kg \(said this visit\)/);
 });
 
 test('elderly + NSAID is amber', () => {

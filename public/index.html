@@ -137,6 +137,7 @@
           <div id="emergency-banner" class="emergency-banner" role="alert" hidden></div>
           <div id="visit-questions" class="visit-questions" aria-live="polite" hidden></div>
           <div id="last-change" class="last-change" aria-live="polite" hidden></div>
+          <div id="safety-pop" class="safety-pop" role="alert" hidden></div>
           <div id="drug-mentions" class="drug-mentions" aria-live="polite" hidden></div>
           <div id="draft"></div>
           <div class="approve-row" id="approve-row">
@@ -297,6 +298,7 @@
           </select>
         </label>
         <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="barge-in"> Stop the readback when I start talking (barge-in)</label>
+        <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="read-alerts"> <strong>Read safety alerts aloud</strong> (off by default): allergy, dose and interaction alerts are normally only shown to you, with a soft chime, never spoken in front of the patient.</label>
         <label class="small" style="display:block;margin-top:0.5rem"><input type="checkbox" id="auto-speakers"> <strong>Automatic speakers (beta)</strong>: no Doctor / Patient toggle. After consent the whole consultation is listened to, each line is labelled doctor or patient from its words (tap a label to flip it), and the draft fills itself. Off: the Doctor / Patient toggle, with a readback after every line.</label>
         <h3 style="margin-top:0.8rem">Patient voice</h3>
         <p class="small muted" id="pvoice-note">The voice patients hear for explanations, reminders and answers (OpenAI, warm and slow for elderly patients). Each preview is made once, then cached.</p>

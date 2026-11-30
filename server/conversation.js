@@ -59,7 +59,14 @@ const PAIN = W(['dukh\\w*', 'dard', 'pain', 'ache', 'दुख\\p{L}*', 'दर�
  * Who said this? { speaker: 'doctor'|'patient', confident, why, drugs } from the words alone.
  * `rulesActions` (parseDoctor output) is passed in so this stays a pure function of the text.
  */
-export function classifySpeaker(text, { rulesActions = [], previous = null } = {}) {
+// The doctor addressing the patient: a greeting, or a name with an honorific ("Kamala-tai", "Irfan bhai",
+// "Ramesh-ji"). Patients address the doctor ("doctor sahab"), not themselves.
+const GREETING = /^\s*(?:hi|hello|namaskar|namaste|नमस्कार|नमस्ते)\b/iu;
+const HONORIFIC = /(?:^|\s)\p{L}+[-\s](?:ji|tai|bhai|bai|kaka|kaku|mavshi|dada|didi|aaji|ajoba|जी|ताई|भाई|बाई|काका|मावशी)(?=[\s,.!?।]|$)/iu;
+// Getting on with the examination: "chala, tapasu ya", "let me check", "dekhte hain".
+const EXAM_INTENT = /(?:tapasu|tapasto|tapaste|tapasun|तपासू|तपासतो|check kar(?:te|ta|ti|u)|let me (?:check|examine|see)|dekhte hain|dekh leta|dekh lete)/iu;
+
+export function classifySpeaker(text, { rulesActions = [], previous = null, patientName = null } = {}) {
   const t = normalize(String(text || ''));
   const drugs = [...new Set(findDrugMentions(t, { fuzzy: false }).map((m) => m.drug?.generic || m.generic).filter(Boolean))];
   const acts = rulesActions.filter((a) => a.type !== 'note');
@@ -87,6 +94,17 @@ export function classifySpeaker(text, { rulesActions = [], previous = null } = {
     doc += 1;
     why.push('doctor words');
   }
+  const first = String(patientName || '').trim().split(/\s+/)[0];
+  const named = first.length > 2 && new RegExp(`(?:^|[\\s,])${first.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=[\\s,.!?।-]|$)`, 'iu').test(t);
+  const addresses = (GREETING.test(t) || HONORIFIC.test(t) || named) && !/(?:^|\s)(?:doctor|daktar|डॉक्टर)\b/iu.test(t);
+  if (addresses) {
+    doc += 4;
+    why.push('addresses the patient');
+  }
+  if (EXAM_INTENT.test(t)) {
+    doc += 2;
+    why.push('examination');
+  }
   const p = parsePatient(t);
   if (p.symptoms.length) {
     pat += 2;
@@ -111,7 +129,7 @@ export function classifySpeaker(text, { rulesActions = [], previous = null } = {
   }
   // A symptom said without a question mark is a complaint ("thakva yeto kadhi kadhi"), not a question.
   const asks = (isQuestion(t) || QUESTION.test(t)) && (/[?？]/.test(t) || ENDS_LIKE_QUESTION.test(t) || !p.symptoms.length);
-  if (asks && MED_WORDS.test(t) && !DOCTOR_QUESTION.test(t)) {
+  if (asks && MED_WORDS.test(t) && !DOCTOR_QUESTION.test(t) && !addresses) {
     pat += 4;
     doc -= 3;
     why.push('asks about medicine');

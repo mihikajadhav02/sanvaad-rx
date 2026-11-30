@@ -56,8 +56,9 @@ const spokenDate = (iso) => {
 };
 
 /**
- * Short spoken confirmation (each part under ~10 words) of what an utterance changed,
- * plus any *new* red flags. Returns { text, parts } or null when there is nothing to say.
+ * Short spoken confirmation (each part under ~10 words) of what an utterance changed.
+ * Safety warnings are never included here (they are quiet on-screen alerts); newRedFlags is only
+ * spoken if a caller passes it (the doctor's "Read safety alerts aloud" setting is client-side). Returns { text, parts } or null when there is nothing to say.
  */
 export function changeReadback(changes, draft, { newRedFlags = [] } = {}) {
   const parts = [];
@@ -125,7 +126,8 @@ export function fullReadback(draft, flags = []) {
   const items = draft.medicines.map((m) => ({ medId: m.id, text: medicineLine(m), askFood: !m.food && m.frequency !== 'SOS', foodQuestion: 'Khaane se pehle ya baad?' }));
   const red = flags.filter((f) => f.severity === 'red' && !f.overridden && f.spoken).map((f) => f.spoken);
   if (!items.length) return { items: [{ medId: null, text: 'Abhi koi dawai nahi likhi.' }], closing: null, red };
-  return { items, red, closing: red.length ? 'Pehle warning theek kijiye.' : 'Theek hai?' };
+  // Warnings are on screen for the doctor; the closing never mentions them aloud.
+  return { items, red, closing: red.length ? null : 'Theek hai?' };
 }
 
 /** "Ramesh ka summary": boxes 1, 2, 3 and 5 of the health card in about 20 seconds. */

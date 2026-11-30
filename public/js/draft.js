@@ -20,8 +20,9 @@ function flagHtml(f) {
   return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}">
     <span class="flag-dot" aria-hidden="true"></span>
     <span class="flag-sev">${f.overridden ? 'Overridden' : SEVERITY_WORD[f.severity] || 'Note'}:</span>
-    <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}</span>
-    ${f.severity === 'red' && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override…</button>` : ''}
+    <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}${f.source ? ` <span class="flag-src">(${esc(f.source)})</span>` : ''}</span>
+    ${(f.alert || f.code === 'weight_needed') && !f.overridden && f.medId && !flagHtml.locked ? `<button type="button" class="btn-link" data-change-med="${esc(f.medId)}">Change</button>` : ''}
+    ${(f.alert || f.severity === 'red') && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override with reason…</button>` : ''}
   </div>`;
 }
 

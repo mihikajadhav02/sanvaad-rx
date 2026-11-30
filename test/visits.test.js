@@ -41,7 +41,8 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   assert.deepEqual(pt.complaint.symptoms, ['Fever', 'Cough (worse at night)', 'Sore throat']);
 
   const d1 = await post(`/visits/${id}/utterance`, { speaker: 'doctor', text: 'Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas.' });
-  assert.match(d1.readback.text, /^Dhyan dein: Ramesh ko penicillin se allergy hai\./);
+  assert.ok(!/Dhyan|allerg/i.test(d1.readback?.text || ''), 'the readback never names a safety warning');
+  assert.deepEqual(d1.alerts.map((a) => a.code), ['allergy']);
   assert.equal(d1.visit.canApprove, false);
   const blocked = await post(`/visits/${id}/approve`);
   assert.equal(blocked.status, 409);
@@ -147,7 +148,12 @@ test('override with reason unblocks approval', async () => {
   const red = d.visit.flags.find((f) => f.code === 'bleeding_risk');
   assert.equal((await post(`/visits/${a.visit.id}/override`, { flagId: red.id })).status, 400);
   const o = await post(`/visits/${a.visit.id}/override`, { flagId: red.id, reason: 'Short course, cardiologist agreed' });
-  assert.equal(o.visit.canApprove, true);
+  // Kamala is 67: elderly + painkiller is an alert too, and blocks until fixed or overridden.
+  assert.equal(o.visit.canApprove, false);
+  const old = o.visit.flags.find((f) => f.code === 'elderly_nsaid');
+  assert.ok(old.blocking && old.alert && /age 67/.test(old.source));
+  const o2 = await post(`/visits/${a.visit.id}/override`, { flagId: old.id, reason: 'Short course with food' });
+  assert.equal(o2.visit.canApprove, true);
 });
 
 test('patient summary, new patient, STT without key, latency metrics', async () => {
@@ -343,7 +349,8 @@ test('Group B: "patient pregnant hai" by voice; dropdown on the card; red flag r
   const r = await post(`/visits/${id}/utterance`, { text: 'Patient pregnant hai, saat mahine' });
   assert.equal(r.card.alerts.pregnancy.status, 'pregnant');
   assert.equal(r.card.alerts.pregnancy.trimester, 3);
-  assert.match(r.readback.text, /Dhyan dein: patient pregnant hai\. Doxycycline nahi\./);
+  assert.equal(r.readback.text, 'Pregnancy noted, trimester 3.', 'only the note; the warning is on screen');
+  assert.ok(r.alerts.some((a) => a.code === 'pregnancy' && a.source === 'pregnancy said this visit'));
   assert.ok(r.visit.flags.some((f) => f.code === 'pregnancy' && f.severity === 'red'));
   const off = await post('/patients/p-sunita/pregnancy', { status: 'not pregnant' });
   assert.equal(off.card.alerts.pregnancy.status, 'not pregnant');

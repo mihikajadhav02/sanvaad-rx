@@ -66,6 +66,8 @@ export async function hasBrowserVoices() {
 }
 
 export async function speak(text, opts = {}) {
+  // Muted automated runs: log what would be said, so a check can prove what is (and is not) spoken.
+  if (MUTED && text) console.info(`[say] ${text}`);
   // No voices at all (some headless / minimal systems): show text only, do not wait on a silent engine.
   if (synth && text && !(await waitForVoices()).length) {
     opts.onStart?.(performance.now(), null);

@@ -55,19 +55,26 @@ export function createDemoPlayer(ctx) {
     token = { stopped: false };
     current = patient;
     const d = patient.demo;
-    const steps = ['Consent', d.patientSays && 'Patient', 'Doctor', d.thenDoctorSays && 'Correction', 'Confirm', ...(ctx.extraSteps?.(patient) || [])].filter(Boolean);
+    // A natural consultation: the ordered dialogue (speaker + line) when the sample has one; the
+    // older keys (patientSays / doctorSays / thenDoctorSays) otherwise.
+    const dialogue = Array.isArray(d.dialogue) && d.dialogue.length ? d.dialogue : null;
+    const opener = dialogue ? dialogue.find((l) => l.newPatient)?.text || null : d.doctorStarts || null;
+    const talk = dialogue ? dialogue.filter((l) => !l.newPatient) : null;
+    const steps = dialogue
+      ? ['Consent', ...talk.map(() => 'line'), 'Confirm', ...(ctx.extraSteps?.(patient) || [])]
+      : ['Consent', d.patientSays && 'Patient', 'Doctor', d.thenDoctorSays && 'Correction', 'Confirm', ...(ctx.extraSteps?.(patient) || [])].filter(Boolean);
     let n = 0;
-    const step = (label, detail = '') => ctx.narrate(`Sample visit · ${patient.name} · step ${++n}/${steps.length + (d.doctorStarts ? 1 : 0)}: ${label}${detail ? ` · ${detail}` : ''}`);
+    const step = (label, detail = '') => ctx.narrate(`Sample visit · ${patient.name} · step ${++n}/${steps.length + (opener ? 1 : 0)}: ${label}${detail ? ` · ${detail}` : ''}`);
     ctx.onPlaying(patient.id);
     try {
-      if (d.doctorStarts) {
+      if (opener) {
         step('New patient by voice');
         await ctx.closePatient();
-        const voice = ctx.speakLine?.(d.doctorStarts, 'doctor', '', patient);
-        await type(d.doctorStarts, 'doctor');
+        const voice = ctx.speakLine?.(opener, 'doctor', '', patient);
+        await type(opener, 'doctor');
         await voice;
         check();
-        const r = await ctx.submit(d.doctorStarts, 'doctor');
+        const r = await ctx.submit(opener, 'doctor');
         await r?.spoken;
         check();
       }
@@ -84,15 +91,25 @@ export function createDemoPlayer(ctx) {
       await ctx.answerConsent(yes);
       await sleep(400);
 
-      if (d.patientSays) {
-        step('Patient describes the problem');
-        await say(d.patientSays.replace(/^\([^)]*\)\s*/, ''), 'patient', d.patientSays);
-      }
-      step(ctx.isAuto?.() ? 'Doctor speaks' : 'Doctor dictates', ctx.isAuto?.() ? 'labelled automatically · draft fills · red flag spoken once' : 'parse · safety · readback');
-      await say(d.doctorSays, 'doctor');
-      if (d.thenDoctorSays) {
-        step('Doctor corrects by voice');
-        await say(d.thenDoctorSays, 'doctor');
+      if (talk) {
+        // Doctor and patient just talk; each line is labelled from its words and the draft fills itself.
+        // A safety problem is a quiet alert on the doctor's screen, never spoken.
+        const WHO = { D: 'Doctor', P: 'Patient', M: 'Mother' };
+        for (const l of talk) {
+          step(WHO[l.who] || 'Patient', `“${l.text.length > 48 ? `${l.text.slice(0, 46)}…` : l.text}”`);
+          await say(l.text, l.who === 'D' ? 'doctor' : 'patient', l.who === 'M' ? `(mother) ${l.text}` : '');
+        }
+      } else {
+        if (d.patientSays) {
+          step('Patient describes the problem');
+          await say(d.patientSays.replace(/^\([^)]*\)\s*/, ''), 'patient', d.patientSays);
+        }
+        step(ctx.isAuto?.() ? 'Doctor speaks' : 'Doctor dictates', ctx.isAuto?.() ? 'labelled automatically · draft fills · safety alerts shown, not spoken' : 'parse · safety · readback');
+        await say(d.doctorSays, 'doctor');
+        if (d.thenDoctorSays) {
+          step('Doctor corrects by voice');
+          await say(d.thenDoctorSays, 'doctor');
+        }
       }
       if (ctx.isAuto?.()) {
         // Automatic speakers: patients say "theek hai" / "haan" too, so the doctor taps Approve.

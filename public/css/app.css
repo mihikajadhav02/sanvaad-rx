@@ -433,3 +433,12 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .just-changed, .just-changed > td { animation: just-changed 2.4s ease-out; }
 .mic-btn.processing { box-shadow: 0 0 0 4px var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) { .just-changed, .just-changed > td { animation: none; outline: 2px solid #f2c94c; } }
+
+/* Safety alerts: quiet, for the doctor only (never spoken unless "Read safety alerts aloud" is on). */
+.safety-pop { border: 2px solid var(--red); background: var(--red-soft); color: #5c1610; border-radius: 10px; padding: 0.55rem 0.8rem; margin-bottom: 0.6rem; box-shadow: 0 4px 14px rgba(180, 35, 24, 0.15); }
+.safety-pop .sp-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; color: var(--red); font-size: 0.9rem; }
+.safety-pop .sp-head .btn-link { font-size: 1.2rem; line-height: 1; color: var(--red); }
+.safety-pop .sp-item { padding: 0.35rem 0; border-top: 1px solid rgba(180, 35, 24, 0.2); }
+.safety-pop .sp-item:first-of-type { border-top: 0; }
+.safety-pop .sp-src, .flag-src { font-size: 0.8rem; color: #6b4a46; }
+.safety-pop .sp-actions { display: flex; gap: 0.5rem; margin-top: 0.3rem; flex-wrap: wrap; }

@@ -29,11 +29,20 @@ export function sampleLines() {
         lines.push({ patientId: p.id, role, text: t, spoken: sp.lines[t] || t, voice: role === 'doctor' ? sp.voices.doctor : sp.voices[p.id], lang: sp.languageCode[p.id] });
       }
     };
-    if (d.doctorStarts) add('doctor', d.doctorStarts);
-    for (const t of sp.runtime[p.id]?.consent || []) add('patient', t);
-    if (d.patientSays) add('patient', d.patientSays);
-    if (d.doctorSays) add('doctor', d.doctorSays);
-    if (d.thenDoctorSays) add('doctor', d.thenDoctorSays);
+    // The natural consultation (demo.dialogue) when the sample has one; the older keys otherwise.
+    const talk = Array.isArray(d.dialogue) && d.dialogue.length ? d.dialogue : null;
+    if (talk) {
+      const opener = talk.find((l) => l.newPatient);
+      if (opener) add('doctor', opener.text);
+      for (const t of sp.runtime[p.id]?.consent || []) add('patient', t);
+      for (const l of talk.filter((x) => !x.newPatient)) add(l.who === 'D' ? 'doctor' : 'patient', l.text);
+    } else {
+      if (d.doctorStarts) add('doctor', d.doctorStarts);
+      for (const t of sp.runtime[p.id]?.consent || []) add('patient', t);
+      if (d.patientSays) add('patient', d.patientSays);
+      if (d.doctorSays) add('doctor', d.doctorSays);
+      if (d.thenDoctorSays) add('doctor', d.thenDoctorSays);
+    }
     for (const t of sp.runtime[p.id]?.teachBack || []) add('patient', t);
     if (d.patientAsks) add('patient', d.patientAsks);
     if (d.thenPatientSays) add('patient', d.thenPatientSays);

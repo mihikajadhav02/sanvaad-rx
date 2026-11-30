@@ -113,16 +113,21 @@ export function visitsRouter(store) {
     rememberFlags(s, checkSafety(s.draft, p));
     return s.lastChanged;
   }
-  /** Red flags are spoken once per visit, however many times the draft is rebuilt. */
-  function freshRedSpeech(s, p) {
-    const spoken = new Set(s.spokenFlags || []);
+  /**
+   * Safety alerts are never spoken in front of the patient: each new red / blocking flag is returned
+   * once per visit as a quiet on-screen alert for the doctor (the client plays a soft chime; it reads
+   * the alert aloud only if the doctor turned on "Read safety alerts aloud" in Settings).
+   */
+  const alertOf = (f) => ({ id: f.id, medId: f.medId ?? null, code: f.code, severity: f.severity, message: f.message, source: f.source || null, spoken: f.spoken || null });
+  function freshAlerts(s, p, flags = checkSafety(s.draft, p)) {
+    const seen = new Set(s.alertedFlags || s.spokenFlags || []);
     const out = [];
-    for (const f of checkSafety(s.draft, p)) {
-      if (f.severity !== 'red' || f.overridden || !f.spoken || spoken.has(f.id)) continue;
-      spoken.add(f.id);
-      out.push(f.spoken);
+    for (const f of flags) {
+      if (f.overridden || !(f.severity === 'red' || f.blocking) || seen.has(f.id)) continue;
+      seen.add(f.id);
+      out.push(alertOf(f));
     }
-    s.spokenFlags = [...spoken];
+    s.alertedFlags = [...seen];
     return out;
   }
   /** The effect of one doctor line, worked out once (understanding may call the AI) and kept as an op. */
@@ -244,7 +249,7 @@ export function visitsRouter(store) {
       if (s.consent?.answer !== 'yes') speaker = 'doctor'; // no consent: doctor-only dictation
       else {
         const previous = [...s.transcript].reverse().find((l) => !l.undo && l.source !== 'manual')?.speaker || null;
-        autoLabel = classifySpeaker(text, { rulesActions: parseDoctor(text, ctxFor(p)), previous });
+        autoLabel = classifySpeaker(text, { rulesActions: parseDoctor(text, ctxFor(p)), previous, patientName: p.name });
         speaker = autoLabel.speaker;
       }
     }
@@ -273,19 +278,22 @@ export function visitsRouter(store) {
     }
 
     // "Patient pregnant hai" / "7 mahine ki pregnancy": recorded on the health card; safety re-checks.
-    const preg = speaker === 'doctor' ? parsePregnancy(line.text) : null;
+    // A question ("Any chance you're pregnant?") records nothing; the answer does. The patient's own
+    // "Not pregnant" / "main pregnant hoon" counts too.
+    const asksPreg = /[?？]/.test(line.text) || /\b(?:any chance|kya aap|aahat ka|ahat ka)\b/iu.test(line.text);
+    const preg = !asksPreg ? parsePregnancy(line.text) : null;
     if (preg && (p.sex === 'F' || p.sex == null)) {
-      const beforeRed = new Set(checkSafety(s.draft, p).filter((f) => f.severity === 'red').map((f) => f.id));
       p.pregnancy = { ...preg, source: 'voice', at: new Date().toISOString() };
       line.effects = true;
       s.transcript.push(line);
       const flagsNow = checkSafety(s.draft, p);
       rememberFlags(s, flagsNow);
-      const newRed = flagsNow.filter((f) => f.severity === 'red' && !beforeRed.has(f.id) && f.spoken).map((f) => f.spoken);
+      const alerts = freshAlerts(s, p, flagsNow);
       store.logAccess('pregnancy status', p.id, preg.status);
       store.save();
+      // The doctor hears a short note (not in conversation mode); any new alert is only shown.
       const said = preg.status === 'pregnant' ? `Pregnancy noted${preg.trimester ? `, trimester ${preg.trimester}` : ''}.` : 'Not pregnant, noted.';
-      return res.json({ visit: view(s), line, changes: [{ kind: 'pregnancy', ...preg }], commands: [], readback: { text: [...newRed, said].join(' ') }, card: buildHealthCard(p), timings: { parseMs: 0 } });
+      return res.json({ visit: view(s), line, changes: [{ kind: 'pregnancy', ...preg }], commands: [], readback: s.auto ? null : { text: said }, alerts, card: buildHealthCard(p), timings: { parseMs: 0 } });
     }
 
     // Answer to "Khaane se pehle ya baad?" during the readback.
@@ -349,8 +357,7 @@ export function visitsRouter(store) {
           (s.drugMentions ||= []).push(...mentions);
           extra.drugMentions = mentions;
         }
-        const red = freshRedSpeech(s, p);
-        if (red.length) readback = { text: red.join(' ') };
+        extra.alerts = freshAlerts(s, p);
       } else {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
         s.draft = addComplaint(s.draft, complaint);
@@ -394,12 +401,11 @@ export function visitsRouter(store) {
       }
       const after = checkSafety(s.draft, p);
       rememberFlags(s, after);
-      const seen = new Set(before.filter((f) => f.severity === 'red').map((f) => f.id));
-      if (s.auto) {
-        // A conversation is not read back line by line: only a new red flag is spoken, once.
-        const red = freshRedSpeech(s, p);
-        readback = red.length ? { text: red.join(' ') } : null;
-      } else readback = changeReadback(changes, s.draft, { newRedFlags: after.filter((f) => f.severity === 'red' && !f.overridden && !seen.has(f.id)) });
+      void before;
+      // Safety alerts are shown (and chimed), never part of the spoken readback.
+      extra.alerts = freshAlerts(s, p, after);
+      // A conversation is not read back line by line; the Doctor / Patient toggle reads back the change only.
+      readback = s.auto ? null : changeReadback(changes, s.draft);
 
       for (const c of commands) {
         if (c.name === 'build_draft' || c.name === 'repeat_readback' || c.name === 'read_back') sequence = fullReadback(s.draft, after);
@@ -617,8 +623,9 @@ export function visitsRouter(store) {
     const blocking = flags.filter((f) => f.blocking);
     const n = d.medicines.length;
     const fu = spokenDate(d.followUp?.date);
+    // Spoken in the room: never names a warning (they are on screen for the doctor).
     const summary = blocking.length
-      ? `${blocking.length} warning baaki hai. Pehle theek kijiye.`
+      ? 'Pehle screen dekhiye.'
       : `${n} medicine${n === 1 ? '' : 's'}${d.tests.length ? `, ${d.tests.length} test${d.tests.length === 1 ? '' : 's'}` : ''}${fu ? `, follow-up ${fu}` : ''}. Confirm?`;
     return {
       patient: { name: p.name, age: p.age, sex: p.sex, phone: p.phone || null },
@@ -671,7 +678,7 @@ export function visitsRouter(store) {
     }
     if (answer !== 'yes') return res.status(422).json({ error: 'Say “theek hai” to confirm or “nahi” to go back.', heard: text });
     const card = confirmCard(s);
-    if (!card.canConfirm) return res.status(409).json({ confirmed: false, card, say: card.blocking.length ? 'Pehle red warning theek kijiye.' : 'Prescription khaali hai.' });
+    if (!card.canConfirm) return res.status(409).json({ confirmed: false, card, say: card.blocking.length ? 'Pehle screen dekhiye.' : 'Prescription khaali hai.' });
     let approval = null;
     if (s.status !== 'approved') {
       approval = approve(s);
@@ -738,7 +745,7 @@ export function visitsRouter(store) {
     const flags = checkSafety(s.draft, p);
     if (!canApprove(flags)) {
       const blocking = flags.filter((f) => f.blocking);
-      return { ok: false, say: 'Pehle warning theek kijiye.', blocking };
+      return { ok: false, say: 'Pehle screen dekhiye.', blocking };
     }
     if (s.amending) {
       // A new version (v2, v3...) of a confirmed prescription, with its reason; the record is updated in place.
@@ -1077,8 +1084,7 @@ export function visitsRouter(store) {
     const changed = rebuild(s, p);
     store.logAccess('speaker label changed', p.id, `${to}: ${line.text.slice(0, 40)}`);
     store.save();
-    const red = freshRedSpeech(s, p);
-    res.json({ visit: view(s), changed, readback: red.length ? { text: red.join(' ') } : null });
+    res.json({ visit: view(s), changed, readback: null, alerts: freshAlerts(s, p) });
   });
 
   // One AI pass over the whole conversation (only when there is new speech; cached by content).
@@ -1123,8 +1129,7 @@ export function visitsRouter(store) {
     s.labelPass = { sig: lines.map((l) => `${l.id}:${l.line.speaker}`).join('|'), at: new Date().toISOString(), ms: out.ms, model: out.model, relabelled };
     if (relabelled) store.logAccess('speaker labels (AI pass)', p.id, `${relabelled} changed`);
     store.save();
-    const red = freshRedSpeech(s, p);
-    res.json({ visit: view(s), pass: 'openai', changed, relabelled, ms: out.ms, readback: red.length ? { text: red.join(' ') } : null });
+    res.json({ visit: view(s), pass: 'openai', changed, relabelled, ms: out.ms, readback: null, alerts: freshAlerts(s, p) });
   });
 
   // "Add to prescription or note as current medicine?" for a drug the patient mentioned.

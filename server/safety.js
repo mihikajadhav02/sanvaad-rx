@@ -1,9 +1,12 @@
 // Safety rules. Always plain code (never the LLM). Unit tested in test/safety.test.js.
 //
-// checkSafety(draft, patient) -> flags[]
-//   flag: { id, medId, severity: 'red' | 'amber' | 'yellow', code, message, spoken, blocking, overridden, overrideReason }
-// Red flags block approval until the medicine is changed/removed or the doctor overrides with a reason.
-// Yellow "please confirm" flags for missing fields also block (nothing is ever guessed).
+// checkSafety(draft, patient, { today }) -> flags[]
+//   flag: { id, medId, severity: 'red' | 'amber' | 'yellow', code, message, source, alert, spoken, blocking, overridden, overrideReason }
+// Safety alerts (ALERT_CODES) are quiet on-screen alerts for the doctor, never spoken in the room
+// (flag.spoken is used only if the doctor turns on "Read safety alerts aloud"). Each one blocks
+// approval until the medicine is changed/removed or the doctor overrides it with a reason.
+// Yellow "please confirm" flags for missing fields (and a child's missing weight) also block:
+// nothing is ever guessed.
 import { getDrug, dosesPerDay } from './drugs.js';
 import { missingFields } from './draft.js';
 
@@ -18,6 +21,34 @@ const ALLERGY_GROUPS = [
   { match: /quinolone|cipro|oflox|levoflox/i, classes: ['fluoroquinolone'], label: 'fluoroquinolones' },
   { match: /statin/i, classes: ['statin'], label: 'statins' },
 ];
+
+/** Safety warnings shown as an alert (with Change / Override with reason) that block approval. */
+export const ALERT_CODES = new Set(['ambiguous', 'allergy', 'child_dose', 'child_frequency', 'max_single', 'max_daily', 'max_frequency', 'pregnancy', 'elderly_nsaid', 'bleeding_risk', 'interaction', 'duplicate']);
+
+/** "30 Nov" from 2026-11-30. */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const shortDate = (iso) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? `${Number(m[3])} ${MON[Number(m[2]) - 1]}` : null;
+};
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+// India date (the clinic's "today"), whatever the server's time zone.
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: process.env.CLINIC_TZ || 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/**
+ * The weight to check a child's dose with, and where it came from. Never guessed:
+ *   1. said / typed this visit (draft vitals) -> "said this visit"
+ *   2. the latest dated weight in the patient's record, if from the last 30 days -> "from record, 30 Nov"
+ *   otherwise null (the doctor is asked: "Weight needed").
+ */
+export function weightForDose(draft, patient = {}, today = dayFmt.format(new Date())) {
+  const said = draft.vitals?.weightKg;
+  if (said) return { kg: Number(said), source: 'said this visit', from: 'visit' };
+  const dated = (patient.vitals || []).filter((v) => v.weightKg && /^\d{4}-\d{2}-\d{2}/.test(v.date || '')).sort((a, b) => a.date.localeCompare(b.date));
+  const last = dated.at(-1);
+  if (last && daysBetween(last.date.slice(0, 10), today) <= 30) return { kg: Number(last.weightKg), source: `from record, ${shortDate(last.date)}`, from: 'record', date: last.date.slice(0, 10) };
+  return { kg: null, source: last ? `last recorded ${last.weightKg} kg on ${shortDate(last.date)}, more than 30 days ago` : 'no weight in the record', from: null, stale: last || null };
+}
 
 const ELDERLY_NSAIDS = ['Ibuprofen', 'Diclofenac', 'Aceclofenac', 'Mefenamic Acid', 'Naproxen'];
 
@@ -59,13 +90,15 @@ function firstName(patient) {
   return String(patient?.name || 'patient').split(/\s+/)[0];
 }
 
-export function checkSafety(draft, patient = {}) {
+export function checkSafety(draft, patient = {}, { today } = {}) {
   const flags = [];
   const meds = draft.medicines || [];
   const age = patient.age ?? null;
-  const weight = draft.vitals?.weightKg ?? patient.weightKg ?? null;
+  const w = weightForDose(draft, patient, today);
+  const weight = w.kg;
   const name = firstName(patient);
-  const add = (f) => flags.push({ blocking: f.severity === 'red', spoken: null, ...f, id: `${f.code}:${f.medId ?? 'all'}${f.key ? `:${f.key}` : ''}` });
+  const add = (f) => flags.push({ spoken: null, source: null, ...f, alert: ALERT_CODES.has(f.code), blocking: f.blocking ?? (f.severity === 'red' || ALERT_CODES.has(f.code)), id: `${f.code}:${f.medId ?? 'all'}${f.key ? `:${f.key}` : ''}` });
+  const RECORD = 'patient record';
 
   // Regular medicines the patient keeps taking (draft copies of the same generic replace them).
   const draftGenerics = new Set(meds.map((m) => m.generic));
@@ -77,7 +110,7 @@ export function checkSafety(draft, patient = {}) {
     // ---- ambiguous drug name ----
     if (med.ambiguous?.length) {
       const q = med.ambiguous.length > 1 ? `${med.ambiguous.join(' ya ')}?` : `${med.ambiguous[0]}? Please confirm.`;
-      add({ medId: med.id, severity: 'red', code: 'ambiguous', message: `Unclear medicine name: ${q}`, spoken: q });
+      add({ medId: med.id, severity: 'red', code: 'ambiguous', message: `Unclear medicine name: ${q}`, spoken: q, source: med.spoken ? `heard: “${med.spoken}”` : "what was said this visit" });
       continue; // other checks wait until the name is confirmed
     }
 
@@ -92,6 +125,7 @@ export function checkSafety(draft, patient = {}) {
           medId: med.id, severity: 'red', code: 'allergy', key: al.name,
           message: `Allergy: ${patient.name || 'patient'} is allergic to ${al.name}${al.reaction ? ` (${al.reaction.toLowerCase()})` : ''}. ${med.generic} belongs to the ${what} group.`,
           spoken: `Dhyan dein: ${name} ko ${what} se allergy hai.`,
+          source: `${RECORD}: allergies`,
         });
       }
       // Low cross-reactivity: penicillin allergy + cephalosporin.
@@ -112,7 +146,8 @@ export function checkSafety(draft, patient = {}) {
     // ---- child dose (under 12) ----
     if (age !== null && age < 12 && drug?.peds) {
       if (!weight) {
-        add({ medId: med.id, severity: 'yellow', code: 'weight_needed', blocking: true, message: `Child under 12: weight needed to check the ${med.generic} dose.`, spoken: 'Bachche ka wazan bataiye.' });
+        // A quiet prompt, never a guess: say or type the weight ("wazan 22 kilo") and the dose is checked.
+        add({ medId: med.id, severity: 'yellow', code: 'weight_needed', blocking: true, message: `Weight needed: ${name} is ${age}; the ${med.generic} dose is checked against a weight from the last 30 days.`, source: w.source });
       } else if (perDose != null) {
         const { minMgKg, maxMgKg, maxDosesPerDay } = drug.peds;
         const lo = minMgKg * weight, hi = maxMgKg * weight;
@@ -123,12 +158,13 @@ export function checkSafety(draft, patient = {}) {
             medId: med.id, severity: 'red', code: 'child_dose',
             message: `${med.generic} ${fmt(perDose)} ${drug.unit} per dose is too high for a ${age}-year-old of ${weight} kg (${fmt(mgkg)} mg/kg; max ${maxMgKg} mg/kg). ${range}.`,
             spoken: `Dhyan dein: ${med.generic} ki dose ${weight} kilo ke bachche ke liye zyada hai.`,
+            source: `weight ${weight} kg (${w.source}); age ${age} (${RECORD})`,
           });
         } else if (mgkg < minMgKg * 0.8) {
           add({ medId: med.id, severity: 'amber', code: 'child_dose_low', message: `${med.generic} dose looks low for ${weight} kg (${fmt(mgkg)} mg/kg). ${range}.` });
         }
         if (perDay && perDay > maxDosesPerDay) {
-          add({ medId: med.id, severity: 'red', code: 'child_frequency', message: `${med.generic}: at most ${maxDosesPerDay} doses a day for a child.` });
+          add({ medId: med.id, severity: 'red', code: 'child_frequency', message: `${med.generic}: at most ${maxDosesPerDay} doses a day for a child.`, source: `age ${age} (${RECORD}); frequency as written` });
         }
       }
     }
@@ -136,15 +172,15 @@ export function checkSafety(draft, patient = {}) {
     // ---- dose sanity (adult maximums) ----
     if (drug && perDose != null && med.strengthUnit && med.strengthUnit === drug.unit) {
       if (perDose > drug.maxSingle) {
-        add({ medId: med.id, severity: 'red', code: 'max_single', message: `${med.generic} ${fmt(perDose)} ${drug.unit} per dose is above the maximum of ${drug.maxSingle} ${drug.unit}.`, spoken: `Dhyan dein: ${med.generic} ki dose zyada hai.` });
+        add({ medId: med.id, severity: 'red', code: 'max_single', message: `${med.generic} ${fmt(perDose)} ${drug.unit} per dose is above the maximum of ${drug.maxSingle} ${drug.unit}.`, spoken: `Dhyan dein: ${med.generic} ki dose zyada hai.`, source: 'dose as written; limit from the drug table' });
       } else if (perDay && perDose * perDay > drug.maxDaily) {
-        add({ medId: med.id, severity: 'red', code: 'max_daily', message: `${med.generic} ${fmt(perDose * perDay)} ${drug.unit} a day is above the daily maximum of ${drug.maxDaily} ${drug.unit}.`, spoken: `Dhyan dein: ${med.generic} din bhar mein zyada ho raha hai.` });
+        add({ medId: med.id, severity: 'red', code: 'max_daily', message: `${med.generic} ${fmt(perDose * perDay)} ${drug.unit} a day is above the daily maximum of ${drug.maxDaily} ${drug.unit}.`, spoken: `Dhyan dein: ${med.generic} din bhar mein zyada ho raha hai.`, source: 'dose and frequency as written; limit from the drug table' });
       } else if (!med.perMl && med.strengthValue != null && drug.strengths?.length && !drug.strengths.includes(med.strengthValue) && !(age !== null && age < 12)) {
         add({ medId: med.id, severity: 'amber', code: 'unusual_strength', message: `${med.generic} ${med.strength} is not a usual strength (usual: ${drug.strengths.join(', ')} ${drug.unit}).` });
       }
     }
     if (med.frequency && /x\/day$/.test(med.frequency)) {
-      add({ medId: med.id, severity: 'red', code: 'max_frequency', message: `${med.generic}: ${med.frequency} is more often than usual. Please confirm.` });
+      add({ medId: med.id, severity: 'red', code: 'max_frequency', message: `${med.generic}: ${med.frequency} is more often than usual. Please confirm.`, source: 'frequency as written' });
     }
 
     // ---- pregnancy ----
@@ -156,14 +192,15 @@ export function checkSafety(draft, patient = {}) {
         add({
           medId: med.id, severity: sev, code: 'pregnancy',
           message: `Pregnant${t ? ` (trimester ${t})` : ''}: ${med.generic}: ${rule.why(t)}.${PREG_NOTE}`,
-          spoken: sev === 'red' ? `Dhyan dein: patient pregnant hai. ${med.generic} nahi.` : null,
+          spoken: `Dhyan dein: patient pregnant hai. ${med.generic} nahi.`,
+          source: patient.pregnancy.source === 'voice' ? 'pregnancy said this visit' : patient.pregnancy.source === 'tap' ? 'pregnancy set on the health card' : `${RECORD}: pregnancy`,
         });
       }
     }
 
     // ---- elderly + NSAID ----
     if (age !== null && age >= 65 && ELDERLY_NSAIDS.includes(med.generic)) {
-      add({ medId: med.id, severity: 'amber', code: 'elderly_nsaid', message: `Age ${age}: ${med.generic} (NSAID) raises the risk of stomach bleeding, kidney injury and higher BP in older patients.` });
+      add({ medId: med.id, severity: 'amber', code: 'elderly_nsaid', message: `Age ${age}: ${med.generic} (NSAID) raises the risk of stomach bleeding, kidney injury and higher BP in older patients.`, spoken: `Dhyan dein: ${age} saal ki umar mein ${med.generic} se pet aur kidney ka khatra hai.`, source: `age ${age} (${RECORD})` });
     }
   }
 
@@ -179,7 +216,8 @@ export function checkSafety(draft, patient = {}) {
       add({
         medId: nsaid.id, severity: severe ? 'red' : 'amber', code: 'bleeding_risk',
         message: `Bleeding risk: ${nsaid.generic} with ${partners.map(label).join(' + ')}.`,
-        spoken: severe ? `Dhyan dein: ${nsaid.generic} aur ${partners.map((p) => getDrug(p.generic)?.generic || p.generic).join(' aur ')} se bleeding ka khatra hai.` : null,
+        spoken: `Dhyan dein: ${nsaid.generic} aur ${partners.map((p) => getDrug(p.generic)?.generic || p.generic).join(' aur ')} se bleeding ka khatra hai.`,
+        source: partners.some((p) => !p.isNew) ? `${RECORD}: regular medicines` : 'this prescription',
       });
     }
   }
@@ -188,7 +226,7 @@ export function checkSafety(draft, patient = {}) {
       for (const b of bList.flatMap(has)) {
         if (!x.isNew && !b.isNew) continue;
         const target = x.isNew ? x : b;
-        add({ medId: target.id, severity, code, key: `${x.generic}-${b.generic}`, message: `${label(x)} + ${label(b)}: ${why}`, spoken: severity === 'red' ? `Dhyan dein: ${x.generic} aur ${b.generic} saath mein nahi.` : null });
+        add({ medId: target.id, severity, code, key: `${x.generic}-${b.generic}`, message: `${label(x)} + ${label(b)}: ${why}`, spoken: `Dhyan dein: ${x.generic} aur ${b.generic} saath mein nahi.`, source: !x.isNew || !b.isNew ? `${RECORD}: regular medicines` : 'this prescription' });
       }
     }
   };
@@ -205,6 +243,7 @@ export function checkSafety(draft, patient = {}) {
         medId: med.id, severity: 'red', code: 'duplicate',
         message: `Duplicate: ${med.generic} is already in this prescription${first.brand || med.brand ? ` (${[first.brand, med.brand].filter(Boolean).join(' and ')} are the same salt)` : ''}.`,
         spoken: `Dhyan dein: ${med.generic} do baar likha hai.`,
+        source: 'this prescription',
       });
     } else seen.set(med.generic, med);
   }

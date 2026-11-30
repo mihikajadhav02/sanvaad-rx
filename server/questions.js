@@ -67,11 +67,13 @@ const Q_WORDS = ['kya', 'kab', 'kaise', 'kitne', 'kitni', 'kitna', 'kyun', 'kyon
   'kay', 'kadhi', 'kiti', 'kasa', 'kashi', 'kase', 'kuthe', 'chalel', 'ghyaychi', 'ghyaycha', 'ghyayche', 'shakto', 'shakte',
   'can i', 'should i', 'when', 'how', 'what', 'why', 'is it', 'do i', 'will it', 'can we',
   'क्या', 'कब', 'कैसे', 'कितने', 'कितनी', 'कितना', 'क्यों', 'कौन', 'कहाँ', 'सकता', 'सकती', 'चलेगा', 'चलेगी', 'काय', 'कधी', 'किती', 'कसा', 'कशी', 'कुठे', 'चालेल', 'घ्यायची', 'शकतो', 'शकते'];
+// "kadhi kadhi" / "कधी कधी" means "sometimes", not "when?".
+const SOMETIMES = /(?:kadhi[\s-]+kadhi|कधी[\s-]+कधी|kabhi[\s-]+kabhi|कभी[\s-]+कभी)/giu;
 export function isQuestion(text) {
   const t = String(text || '').trim();
   if (!t) return false;
   if (/[?？]\s*$/.test(t)) return true;
-  return hasPhrase(normalize(t), Q_WORDS);
+  return hasPhrase(normalize(t.replace(SOMETIMES, ' ')), Q_WORDS);
 }
 
 // English gist for the doctor, from fixed patterns (no AI needed). With a key, a GPT translation

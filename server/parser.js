@@ -1057,6 +1057,11 @@ export function parsePatient(text) {
     if (en === 'Burning in stomach' && symptoms.includes('Burning urination')) continue;
     symptoms.push(en);
   }
+  // "Don mahine zale, thandit jasta dukhtat": pain with no body part named (it was said just before).
+  if (!symptoms.some((x) => /pain|ache/i.test(x)) && /(?:^|\s)(?:dukh\p{L}*|dard|pain|दुख\p{L}*|दर्द)(?=[\s,.!?।]|$)/iu.test(rest)) {
+    const cold = /(?:thandit|thandi mein|thand mein|in the cold|in winter|थंडीत|ठंड में)/iu.test(s);
+    symptoms.push(cold ? 'Pain, worse in the cold' : 'Pain');
+  }
   const duration = patientDuration(s);
   let summaryEn = null;
   if (symptoms.length) {

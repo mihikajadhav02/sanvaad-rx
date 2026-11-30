@@ -83,7 +83,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
 2. The sample visit types that patient's lines as if spoken and runs the real pipeline:
    - consent in the patient's language;
    - the patient's complaint and the doctor's words, with **no Doctor / Patient button**: each line is labelled from what was said, and the draft fills itself;
-   - safety checks, with a red flag spoken once;
+   - safety checks: a quiet red alert for the doctor only (never spoken in the room), with **Change** and **Override with reason**;
    - a correction by voice;
    - **Approve**: a short readback and the final confirmation card, then Confirm;
    - the A4 print preview and the PDF;
@@ -94,7 +94,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
    - for Priya (the last token): "Dawai mangwa do" → pincode by voice → she picks a pharmacy → then **"Aaj ka summary"** for the whole day.
    - Every line is spoken in its speaker's voice, one after another (Dr. Anjali, then the patient), with a small **"AI-generated voice (Sarvam Bulbul)"** label while it plays.
 
-   Sample visits use pre-recorded AI voices; your own speech uses OpenAI if a key is set, or the browser voice otherwise. The clips (33 lines, about 2 MB, `public/audio/samples/` + `manifest.json`) are rebuilt with `node scripts/record-sample-voices.mjs` (needs `SARVAM_API_KEY`); the Devanagari each line is spoken from is in `demo-data/sample-speech.json`.
+   Sample visits use pre-recorded AI voices; your own speech uses OpenAI if a key is set, or the browser voice otherwise. The clips (50 lines, about 2.5 MB, `public/audio/samples/` + `manifest.json`) are rebuilt with `node scripts/record-sample-voices.mjs` (needs `SARVAM_API_KEY`); the Devanagari each line is spoken from is in `demo-data/sample-speech.json`.
 
    Sample-visit voices: Sarvam Bulbul v3.
 3. Or type your own lines and press Enter: the doctor's and the patient's, in any order. Each line is labelled automatically (tap the label to flip it) and goes through the same pipeline as speech.
@@ -109,7 +109,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - **With a key**, after every pause one AI call re-reads the whole conversation so far (numbered lines plus the patient's health card) and re-checks every label; a line it relabels is marked "(AI)". Results are cached by content, so nothing is sent when there is no new speech, and an older pass that finishes after a newer one starts is dropped. Medicines still go through the validated line-by-line understanding (eval: 0 wrong drugs). OpenAI's speaker-separating transcription model (`gpt-4o-transcribe-diarize`) was checked and not used: it takes no drug-name prompt or keywords, its speaker letters don't carry across clips, and it shuts down on 26 Feb 2027.
   - **The draft is rebuilt from the whole conversation** after every line: each line's effect is kept, replayed in order (corrections applied, last value wins), then the doctor's hand edits are replayed last. So **an automatic update never overwrites a field the doctor edited by hand**; it is marked **edited by doctor**. What changed is highlighted for a moment, in place (no jump, no flicker).
   - **A patient line never adds a medicine.** A medicine the patient mentions ("main Pantoprazole le raha hoon") asks the doctor: **Add to prescription** or **Current medicine** (noted in findings). What the patient denies ("nahi, ulti nahi", "no fever") never becomes a complaint.
-  - **Safety on every update:** drug-list validation and the safety rules run on every rebuild; a red flag is spoken **once** per visit, not on every update. The conversation is not read back line by line.
+  - **Safety on every update:** drug-list validation and the safety rules run on every rebuild; a new safety problem is a quiet on-screen alert (with a soft chime) shown once per visit, never spoken in front of the patient. The conversation is not read back line by line.
   - **Patients say "theek hai" and "haan" all the time,** so with automatic speakers those never act: approve with the button (or "prescription theek hai"), and the confirm card needs a tap or "confirm". Other voice commands ("nahi, do baar", "undo karo", templates, documents) still work, and are optional.
   - No key: labels by content and drafts by the rules parser, exactly as above. Settings → **Automatic speakers (beta)** off brings back the Doctor / Patient toggle with a readback after every line.
 - **Silent test runs:** open the app with `?mute=1` (e.g. `/?mute=1&demoSpeed=4`) and every readback and patient voice still runs, with the same timing and events (TTS is still generated or served from the cache), but nothing plays through the speakers. The patient view inherits it. Automated headless runs use it plus Chrome's `--mute-audio`.
@@ -194,7 +194,7 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
   - **The patient gets the answer in their language:** the prescription's own answer when a field changed, a fixed "yes" / "no" sentence, or *"डॉक्टर म्हणतात: …"* with the doctor's own words (never machine-translated). During the visit it is spoken aloud; on the patient page it appears under **Your questions** with ▶ and **Send on WhatsApp**.
   - Unanswered questions stay in the health card's **Pending** box and are listed in **Aaj ka summary**.
 - **Emergency danger signs** (fixed word lists in Marathi, Hindi and English, checked before any AI; `server/emergency.js`): chest pain, breathlessness, fainting, severe bleeding, stroke signs, seizure, in what the patient says or asks ("seene mein dard", "धाप लागते", "she fainted"…; "seene mein dard *nahi* hai" is not flagged).
-  - The doctor sees a red **DANGER SIGN** banner, spoken once per sign per visit; an urgent question is marked red in **📨 Questions**.
+  - The doctor sees a red **DANGER SIGN** banner, with a soft chime (not spoken); an urgent question is marked red in **📨 Questions**.
   - The patient's page shows *"Call 108 now or go to the nearest hospital"* in their language with a 📞 108 button, and a question containing a danger sign gets that message first, never an answer from the prescription.
   - It never gives medical advice and is not a diagnosis: it is a word list that errs on the side of telling the doctor.
 - **Lab report photo** (📷 Lab report; with a key): upload a photo, or capture one on a phone.
@@ -272,16 +272,16 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
 | Rule | Result |
 |---|---|
 | Allergy by drug or class (penicillin → amoxicillin, co-amoxiclav, ampicillin, cloxacillin; sulfa → cotrimoxazole) | **Red**, approval blocked until removed or overridden with a reason |
-| Child under 12: mg/kg per dose (paracetamol 10–15, ibuprofen 5–10…) | **Red** with the safe range ("22 kg → 220–330 mg per dose"); asks for the weight if missing |
-| Age 65+ with ibuprofen, diclofenac, aceclofenac, mefenamic acid | Amber |
-| Aspirin / clopidogrel / warfarin + NSAID; warfarin + metronidazole or ciprofloxacin; clopidogrel + omeprazole; atorvastatin + clarithromycin | Amber or red, with the reason |
+| Child under 12: mg/kg per dose (paracetamol 10–15, ibuprofen 5–10…) | **Red** with the safe range ("22 kg → 220–330 mg per dose"). The weight is the one said this visit, else the latest in the record from the last 30 days, shown with its source ("22 kg (from record, 30 Nov)"); otherwise a quiet **"Weight needed"** prompt. Never a guessed weight |
+| Age 65+ with ibuprofen, diclofenac, aceclofenac, mefenamic acid | Amber alert, blocks approval until changed or overridden |
+| Aspirin / clopidogrel / warfarin + NSAID; warfarin + metronidazole or ciprofloxacin; clopidogrel + omeprazole; atorvastatin + clarithromycin | Amber or red alert with the reason; blocks approval until changed or overridden |
 | Same generic twice (Dolo + Crocin) | **Red**; same class twice: amber |
 | Above per-drug single or daily maximum | **Red** |
 | Missing strength, frequency or duration | Yellow "please confirm" (never filled in by guessing) |
 | **Pregnancy** (marked on the health card, or by voice: "patient pregnant hai", "garbhavati aahe, saat mahine"): NSAIDs (red in the 3rd trimester, amber before), doxycycline, statins, warfarin, ARB / ACE inhibitors (red); fluoroquinolones, cotrimoxazole (amber; red in T1). **Demo values, needs clinical review.** | Red or amber, with the reason |
 | Ambiguous drug name | **Red** with the question ("Cefixime ya Cefuroxime?") |
 
-Red flags are also spoken: "Dhyan dein: Ramesh ko penicillin se allergy hai." *Drafting aid only. The doctor checks and signs every prescription.*
+**Safety alerts are never spoken in front of the patient.** Each one is a quiet red alert by the medicine (and a pop-up above the draft) for the doctor only: what is wrong, where the data came from (*patient record: allergies*, *weight 22 kg (from record, 30 Nov)*, *pregnancy said this visit*, *this prescription*), and **Change** / **Override with reason** buttons, with a soft chime and no words. Every alert blocks Approve until it is fixed or overridden. Settings → **Read safety alerts aloud** turns speech on (off by default). Danger signs are a red banner for the doctor; the patient's own page still tells them to call 108. *Drafting aid only. The doctor checks and signs every prescription.*
 
 ## Privacy
 

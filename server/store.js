@@ -22,7 +22,9 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
     const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
     const patients = {};
     for (const p of seed.patients) {
-      patients[p.id] = { consents: [], ...p };
+      // "today" in the seed (e.g. a child weighed at reception) becomes the clinic's date at seed time.
+      const vitals = (p.vitals || []).map((v) => (v.date === 'today' ? { ...v, date: todayISO() } : v));
+      patients[p.id] = { consents: [], ...p, ...(p.vitals ? { vitals } : {}) };
     }
     const tokens = { ...seed.queue.tokens };
     return {
