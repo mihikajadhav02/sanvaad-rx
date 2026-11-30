@@ -12,6 +12,9 @@
 import { Vad, BargeIn, mostlySilent, levelHint } from './vad.js';
 
 const now = () => performance.now();
+// A recording smaller than this is only a container header (or nothing): the server rejects it as
+// "empty audio", so it is never sent.
+export const MIN_BLOB_BYTES = 1000;
 
 /**
  * Browser speech recognition that actually works: Chrome and Edge only. Firefox (and others) may
@@ -85,9 +88,13 @@ export class ClipEngine {
   }
 
   _newRecorder() {
-    this.chunks = [];
+    // One recorder (and one complete WebM/Ogg file, header included) per segment. Each recorder
+    // keeps its OWN chunk list: the data of a stopped recorder arrives asynchronously, after the
+    // next recorder has started, so a shared this.chunks would hand the old clip 0 bytes.
+    const chunks = [];
     const rec = new MediaRecorder(this.stream, this.mime ? { mimeType: this.mime, audioBitsPerSecond: 32000 } : undefined);
-    rec.ondataavailable = (e) => e.data.size && this.chunks.push(e.data);
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec._chunks = chunks;
     rec.start();
     this.rec = rec;
     this.vad.reset(now());
@@ -118,10 +125,19 @@ export class ClipEngine {
       if (this.mode === 'once' || this.mode === 'ptt') this._release();
       return;
     }
-    const chunks = this.chunks;
+    const chunks = rec._chunks;
     const mime = rec.mimeType || this.mime || 'audio/webm';
     const cutAt = now();
-    rec.onstop = () => this.h.onSegment?.({ blob: new Blob(chunks, { type: mime }), mime, speechEndAt, cutAt, reason });
+    const done = new Promise((resolve) => {
+      rec.onstop = () => {
+        const blob = new Blob(chunks, { type: mime });
+        // Never upload an empty or header-only blob.
+        if (blob.size < MIN_BLOB_BYTES) this.h.onDropped?.({ reason: 'empty recording', bytes: blob.size, ...info });
+        else this.h.onSegment?.({ blob, mime, speechEndAt, cutAt, reason });
+        resolve();
+      };
+    });
+    this.flushing = done;
     rec.stop();
     this.rec = null;
     if (this.mode === 'continuous' && !this.paused) this._newRecorder();
@@ -206,15 +222,27 @@ export class ClipEngine {
     this.stop();
   }
 
+  /** Stop the mic. Speech already heard in the current segment is still sent (never lost). */
   stop() {
+    const rec = this.rec;
+    const heard = rec && rec.state !== 'inactive' && !this.paused && this.vad.speechStartAt;
+    if (heard) {
+      const info = this.vad.summary(this.vad.lastVoiceAt ?? now());
+      this.mode = 'off';
+      if (!mostlySilent(info)) {
+        this._cut(this.vad.lastVoiceAt ?? now(), 'stop', info);
+      }
+    }
     this.mode = 'off';
     this._discard();
     clearInterval(this.timer);
     this.timer = null;
     this.meter?.close();
     this.meter = null;
-    this.stream?.getTracks().forEach((t) => t.stop());
+    // Release the mic once the last recorder has handed over its data.
+    const stream = this.stream;
     this.stream = null;
+    Promise.resolve(this.flushing).finally(() => stream?.getTracks().forEach((t) => t.stop()));
     this.h.onLevel?.(0);
     this.h.onState?.('off');
   }
@@ -240,7 +268,10 @@ export class BrowserEngine {
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     let lastInterimAt = null;
+    this.lastAliveAt = now();
     rec.onresult = (e) => {
+      this.lastAliveAt = this.lastResultAt = now();
+      this.stalled = false;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         const r = e.results[i];
         const text = r[0].transcript.trim();
@@ -256,24 +287,76 @@ export class BrowserEngine {
         }
       }
     };
+    rec.onstart = () => {
+      if (this.rec === rec) this.running = true;
+    };
     rec.onerror = (e) => {
       if (e.error === 'no-speech' || e.error === 'aborted') return;
-      this.h.onError?.(new Error(e.error === 'not-allowed' ? 'Microphone permission denied' : `Speech recognition error: ${e.error}`));
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.stop();
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        this.h.onError?.(new Error('Microphone permission denied'));
+        this.stop();
+        return;
+      }
+      // network / audio-capture: onend follows and the recogniser is restarted (see _restart).
+      console.warn(`[voice] browser speech error: ${e.error}`);
     };
     rec.onend = () => {
-      // Chrome ends recognition after silence; restart while we are meant to be listening.
-      if (this.rec === rec && (this.mode === 'continuous' || this.mode === 'ptt') && !this.paused) {
-        try {
-          rec.start();
-        } catch {}
-      } else if (this.rec === rec && this.mode === 'once' && !this.paused) {
-        this.mode = 'off';
-        this.h.onState?.('off');
+      if (this.rec !== rec) return;
+      this.running = false;
+      if (this.mode === 'stopping' || (this.mode === 'once' && !this.paused)) {
+        this.rec = null;
+        this._teardown();
+        return;
       }
+      // Chrome ends recognition after silence, after ~1 minute, and on network errors:
+      // start a fresh recogniser while we are meant to be listening.
+      if ((this.mode === 'continuous' || this.mode === 'ptt') && !this.paused) this._restart();
     };
     this.rec = rec;
-    rec.start();
+    this.running = false;
+    this.madeAt = now();
+    try {
+      rec.start();
+    } catch {
+      this._restart();
+    }
+  }
+
+  /** Restart after Chrome ended recognition. Too many restarts with no words heard -> "stalled". */
+  _restart() {
+    const t = now();
+    this.restarts = (this.restarts || []).filter((x) => t - x < 30000);
+    this.restarts.push(t);
+    if (this.restarts.length > 6 && !(this.lastResultAt > t - 30000)) {
+      this.stalled = true;
+      this.h.onState?.('stalled'); // the app shows "Mic stopped, tap to resume"
+      return;
+    }
+    clearTimeout(this.restartTimer);
+    this.restartTimer = setTimeout(() => {
+      this.restartTimer = null;
+      if ((this.mode === 'continuous' || this.mode === 'ptt') && !this.paused && !this.running) {
+        this._abort();
+        this._make();
+      }
+    }, this.restarts.length > 2 ? 400 : 50);
+  }
+
+  /** Watchdog: Chrome sometimes stops recognising without firing onend; a silent recogniser is replaced. */
+  _watch() {
+    clearInterval(this.watchdog);
+    this.watchdog = setInterval(() => {
+      if (this.mode !== 'continuous' || this.paused || this.stalled) return;
+      if (!this.running && !this.restartTimer && now() - this.madeAt > 5000) this._restart();
+      else if (this.running && now() - this.lastAliveAt > 70000) {
+        // Running but nothing (not even a no-speech end) for 70 s: replace it.
+        this._abort();
+        this._make();
+      }
+    }, 3000);
+  }
+  get isStalled() {
+    return Boolean(this.stalled);
   }
 
   async _meter() {
@@ -304,10 +387,14 @@ export class BrowserEngine {
 
   async startContinuous(lang) {
     this.lang = lang || this.lang;
+    this._abort();
     this.mode = 'continuous';
     this.paused = false;
+    this.stalled = false;
+    this.restarts = [];
     await this._meter();
     this._make();
+    this._watch();
     this.h.onState?.('listening');
   }
   async listenOnce(lang) {
@@ -344,7 +431,10 @@ export class BrowserEngine {
   resume() {
     if (!this.paused) return;
     this.paused = false;
-    if (this.mode !== 'off') this._make();
+    if (this.mode !== 'off' && this.mode !== 'stopping') {
+      this._abort();
+      this._make();
+    }
   }
   _abort() {
     if (this.rec) {
@@ -356,9 +446,34 @@ export class BrowserEngine {
     }
     this.rec = null;
   }
+  /** Stop listening. Words already heard still arrive: stop() (not abort) delivers the final result. */
   stop() {
-    this.mode = 'off';
+    clearInterval(this.watchdog);
+    clearTimeout(this.restartTimer);
+    this.restartTimer = null;
+    this.stalled = false;
+    const rec = this.rec;
+    if (rec && this.running && !this.paused && this.mode !== 'off' && this.mode !== 'stopping') {
+      this.mode = 'stopping';
+      try {
+        rec.stop();
+      } catch {}
+      // If onend never comes, tear down anyway.
+      setTimeout(() => {
+        if (this.rec === rec) {
+          this._abort();
+          this._teardown();
+        }
+      }, 2500);
+      this.h.onState?.('off');
+      return;
+    }
     this._abort();
+    this._teardown();
+  }
+  _teardown() {
+    this.mode = 'off';
+    clearInterval(this.watchdog);
     clearInterval(this.timer);
     this.meter?.close();
     this.meter = null;

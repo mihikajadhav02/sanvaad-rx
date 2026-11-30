@@ -91,7 +91,8 @@ const browser = new BrowserEngine({
   onText: (r) => onBrowserText(r),
   onInterim: (t) => ($('#interim').textContent = t),
 });
-const eng = () => (state.engine === 'openai' ? clip : state.engine === 'browser' ? browser : null);
+// While voice is "unavailable" but OpenAI is being retried, the recorder is still the mic (tap stops it).
+const eng = () => (state.engine === 'openai' || (state.engine === 'unavailable' && state.fallback) ? clip : state.engine === 'browser' ? browser : null);
 
 function chooseEngine() {
   if (state.health?.providers.voice === 'openai' && clipRecordingSupported()) state.engine = 'openai';
@@ -99,7 +100,9 @@ function chooseEngine() {
   else state.engine = 'none';
 }
 
-const recLang = (speaker = curSpeaker()) => (speaker === 'patient' ? SPEECH_LANG[state.patient?.language] || 'hi-IN' : state.doctorLang);
+// Browser speech listens in one language. With automatic speakers (and for the patient) that is the
+// patient's language: an en-IN recogniser turns "tumhi sanga" into "Tum Hi Sanga".
+const recLang = (speaker = curSpeaker()) => (speaker === 'doctor' ? state.doctorLang : SPEECH_LANG[state.patient?.language] || 'hi-IN');
 
 async function startListening() {
   const e = eng();
@@ -116,16 +119,19 @@ async function startListening() {
 function stopListening() {
   state.wantListening = false;
   eng()?.stop();
+  if (state.fallback) clip.stop();
   $('#interim').textContent = '';
   renderMicState();
 }
 function pauseListening() {
   const e = eng();
   if (e?.active) e.pause();
+  if (state.fallback && clip.active) clip.pause();
 }
 function resumeListening() {
   const e = eng();
   if (!e) return;
+  if (state.fallback && clip.active) clip.resume();
   if (e.active) e.resume();
   else if (state.wantListening && !state.consentListening) e.startContinuous(recLang()).catch(micError);
 }
@@ -133,36 +139,99 @@ function micError(err) {
   toast(err?.name === 'NotAllowedError' ? 'Microphone permission denied. Allow the mic in the address bar, or type below.' : err?.message || String(err), true);
 }
 
+/** Errors where trying OpenAI again cannot help: bad or missing key, daily cap. */
+const permanentSttError = (err) => err.code === 'daily_limit' || err.status === 401 || err.status === 403 || err.status === 503;
+
 /**
- * OpenAI transcription failed. A blip (429 / 5xx / timeout) asks to repeat once. Otherwise:
- * Chrome/Edge fall back to browser speech; every other browser shows "Voice unavailable" with Retry
- * (never a fake "listening" state). If our own server is unreachable, browser speech would not
- * help either (understanding runs on the server), so that always shows the Retry banner.
+ * One clip to OpenAI, retried once (a blip or an odd clip should not cost the doctor a line).
+ * Never called with an empty blob (the recorder drops those).
+ */
+async function sttWithRetry(blob, opts) {
+  try {
+    return await api.stt(blob, opts);
+  } catch (err) {
+    if (!err.status || permanentSttError(err)) throw err; // server down / no key: retrying is pointless
+    await new Promise((r) => setTimeout(r, 400));
+    return api.stt(blob, opts);
+  }
+}
+
+/**
+ * OpenAI transcription of a clip failed (after its retry). One failed clip only asks to repeat.
+ * After 2 failed clips in a row: Chrome/Edge switch to browser speech in the patient's language
+ * and keep listening, while the recorder keeps quietly testing OpenAI (at most one clip every
+ * 20 s); the first success switches back by itself. Bad key / daily cap / no browser speech:
+ * "Voice unavailable" with Retry (never a fake "listening" state). If our own server is
+ * unreachable, browser speech would not help either, so that always shows the Retry banner.
  */
 function sttFailed(err) {
   state.sttFailures++;
   const unreachable = !err.status; // fetch itself failed: the local server is down or restarting
-  const transient = !unreachable && err.code !== 'daily_limit' && (err.status === 429 || err.status >= 500);
-  if (transient && state.sttFailures < 2) {
+  console.warn(`[voice] OpenAI transcription failed (${state.sttFailures} in a row): ${err.status || 'unreachable'} ${err.message}`);
+  if (!unreachable && !permanentSttError(err) && state.sttFailures < 2) {
     toast(`Transcription failed: ${err.message}. Please repeat.`, true);
     return;
   }
-  clip.stop();
-  state.wantListening = false;
+  const keepListening = state.wantListening;
   // Keep the reason short: first sentence of OpenAI's message ("Incorrect API key provided: [key] ...").
   const reason = unreachable ? 'is `npm start` still running?' : err.message.replace(/(\[key\])[^()]*?(\(check OPENAI_API_KEY\))?$/, '$1 $2').trim();
+  // Keep testing OpenAI in the background unless retrying cannot help (bad key, cap, server down).
+  const probe = !unreachable && !permanentSttError(err) && clip.mode === 'continuous';
+  if (!probe) clip.stop();
+  state.fallback = probe ? { lastProbeAt: performance.now(), inflight: false } : null;
   if (!unreachable && browserSpeechSupported()) {
     state.engine = 'browser';
     state.engineNote = 'OpenAI failed';
-    toast(`OpenAI speech failed (${reason}). Switched to browser speech.`, true);
+    toast(`OpenAI speech failed twice (${reason}). Using browser speech${probe ? ' for now; OpenAI is retried in the background' : ''}.`, true);
     showVoiceError(null);
+    if (keepListening) browser.startContinuous(recLang()).catch(micError);
   } else {
+    if (!probe) state.wantListening = false;
     state.engine = 'unavailable';
     state.engineNote = unreachable ? 'server unreachable' : 'OpenAI failed';
-    showVoiceError(`Voice unavailable: ${unreachable ? 'server not reachable' : 'OpenAI failed'} (${reason}). Type, use Wispr Flow, or retry.`);
+    showVoiceError(`Voice unavailable: ${unreachable ? 'server not reachable' : 'OpenAI failed'} (${reason}).${probe ? ' Still listening: OpenAI is retried every 20 s and comes back by itself.' : ''} Type, use Wispr Flow, or retry.`);
   }
   renderStatusChip();
   renderMicState();
+}
+
+/**
+ * On browser speech after OpenAI failures: a clip from the still-running recorder tests OpenAI.
+ * Its words were already taken by browser speech, so the result is only used to switch back.
+ */
+function probeOpenAI(seg) {
+  const f = state.fallback;
+  if (!f || f.inflight || performance.now() - f.lastProbeAt < 20000) return;
+  f.inflight = true;
+  f.lastProbeAt = performance.now();
+  const lang = state.patient?.language || 'hi';
+  const speaker = curSpeaker();
+  api.stt(seg.blob, { speaker: speaker === 'patient' ? 'patient' : speaker === 'auto' ? 'auto' : 'doctor', lang }).then(
+    (out) => {
+      if (state.fallback !== f) return;
+      // No browser speech heard this clip: its words are used (otherwise browser speech already has them).
+      const useText = state.engine === 'unavailable' && out.text;
+      state.fallback = null;
+      state.sttFailures = 0;
+      state.engine = 'openai';
+      state.engineNote = '';
+      if (browser.active) browser.stop();
+      showVoiceError(null);
+      console.info('[voice] OpenAI transcription works again: switched back');
+      toast('OpenAI speech is working again: switched back.');
+      renderStatusChip();
+      renderMicState();
+      if (useText) state.chain = state.chain.then(() => (state.consentListening ? handleConsentAnswer(out.text, 'voice') : handleText(out.text, speaker, { engine: 'openai' }, 'voice')));
+    },
+    (err) => {
+      f.inflight = false;
+      console.warn(`[voice] OpenAI still failing: ${err.status || 'unreachable'} ${err.message}`);
+      if (permanentSttError(err) && state.fallback === f) {
+        state.fallback = null;
+        clip.stop();
+      }
+    },
+  );
 }
 
 function showVoiceError(text) {
@@ -181,6 +250,7 @@ async function retryVoice() {
   }
   state.engineNote = '';
   state.sttFailures = 0;
+  state.fallback = null;
   chooseEngine();
   renderStatusChip();
   renderMicState();
@@ -194,6 +264,7 @@ async function retryVoice() {
 
 // ---------------------------------------------------------------- captured speech
 function onClip(seg) {
+  if (state.engine !== 'openai') return probeOpenAI(seg);
   const speaker = state.consentListening ? 'patient' : curSpeaker();
   const lang = speaker === 'patient' ? state.patient?.language || 'hi' : 'hi';
   const timing = { engine: 'openai', speechEndAt: seg.speechEndAt, cutAt: seg.cutAt };
@@ -202,7 +273,7 @@ function onClip(seg) {
   state.inflight++;
   renderMicState();
   // Upload starts at once (even if an earlier clip is still being handled); results are applied in order.
-  const stt = api.stt(seg.blob, { speaker, lang }).then((out) => {
+  const stt = sttWithRetry(seg.blob, { speaker, lang }).then((out) => {
     timing.sttMs = performance.now() - up0;
     return out;
   });
@@ -870,7 +941,8 @@ function renderMicState() {
   $('#rec-dot').classList.toggle('on', mode !== 'off' && !state.speaking && !e?.paused);
   const label = state.engine === 'openai' ? 'OpenAI' : 'browser';
   let text;
-  if (state.engine === 'unavailable') text = 'Voice unavailable (see the banner above). Type below, or press Retry.';
+  if (e?.isStalled) text = 'Mic stopped · tap to resume';
+  else if (state.engine === 'unavailable') text = state.fallback ? 'OpenAI not responding · retrying every 20 s (type meanwhile) · tap to stop' : 'Voice unavailable (see the banner above). Type below, or press Retry.';
   else if (!e) text = 'Voice needs Chrome/Edge, or an OpenAI key. Type below.';
   else if (state.speaking) text = 'Speaking… (mic paused)';
   else if (state.consentListening) text = 'Listening for consent…';
@@ -1076,6 +1148,12 @@ async function pressStart() {
   if (!e) return toast(noVoiceMessage(), true);
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
+  if (e.isStalled) {
+    // Browser speech gave up restarting: one tap starts it again.
+    state.press = null;
+    await e.startContinuous(recLang()).catch(micError);
+    return renderMicState();
+  }
   state.press = { at: performance.now(), wasContinuous: e.mode === 'continuous' };
   if (!state.press.wasContinuous) state.press.started = e.pttStart(recLang()).catch((err) => micError(err));
   renderMicState();
