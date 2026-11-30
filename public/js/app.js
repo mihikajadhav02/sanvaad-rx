@@ -839,6 +839,7 @@ function renderMicState() {
 }
 
 // ---------------------------------------------------------------- timer
+const indiaDay = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 function fmtElapsed(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -848,10 +849,16 @@ function renderTimer() {
   const v = state.visit;
   if (!v) return;
   const start = new Date(v.startedAt).getTime();
-  const tick = () => ($('#timer-value').textContent = fmtElapsed((v.approvedAt ? new Date(v.approvedAt).getTime() : Date.now()) - start));
+  // Stops at confirmation (the confirmed time stays on screen); never shows a visit from another day.
+  const end = v.approvedAt || v.confirmedAt;
+  const stale = (t) => t - start > 6 * 3600e3 || indiaDay(start) !== indiaDay(t);
+  const tick = () => {
+    const t = end ? new Date(end).getTime() : Date.now();
+    $('#timer-value').textContent = stale(t) ? '--:--' : fmtElapsed(t - start);
+  };
   tick();
-  $('#timer').classList.toggle('running', !v.approvedAt);
-  if (!v.approvedAt) state.timerHandle = setInterval(tick, 500);
+  $('#timer').classList.toggle('running', !end);
+  if (!end) state.timerHandle = setInterval(tick, 500);
 }
 
 // ---------------------------------------------------------------- misc UI

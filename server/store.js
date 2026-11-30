@@ -6,10 +6,12 @@ import { config } from './config.js';
 
 const MAX_ACCESS_LOG = 5000;
 
+// The clinic's "today" is always India time (CLINIC_TZ), whatever the server's own time zone is
+// (Railway and most containers run in UTC; a laptop may be set to anything).
+const CLINIC_TZ = process.env.CLINIC_TZ || 'Asia/Kolkata';
+const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: CLINIC_TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
 export function todayISO(d = new Date()) {
-  // Local date, not UTC, so the clinic's "today" is right in IST.
-  const tz = d.getTimezoneOffset() * 60000;
-  return new Date(d.getTime() - tz).toISOString().slice(0, 10);
+  return dayFmt.format(d); // en-CA formats as YYYY-MM-DD
 }
 
 export function createStore({ dataDir = config.dataDir, seedFile = config.seedFile } = {}) {
@@ -102,12 +104,34 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
     return result;
   }
 
+  /**
+   * A new clinic day: the queue shows today's date and starts again; an unconfirmed visit left open
+   * from an earlier day is closed (kept under db.abandoned, never resumed), so no timer runs across days.
+   */
+  function rollDay() {
+    const today = todayISO();
+    if (!db || db.queue.date === today) return;
+    db.queue.date = today;
+    db.queue.status = Object.fromEntries(db.queue.order.map((id) => [id, 'waiting']));
+    db.queue.current = null;
+    for (const [id, s] of Object.entries(db.sessions)) {
+      if (s.status === 'approved' || todayISO(new Date(s.startedAt)) === today) continue;
+      (db.abandoned ||= []).push({ id, patientId: s.patientId, startedAt: s.startedAt, closedAt: new Date().toISOString(), lines: s.transcript?.length || 0 });
+      delete db.sessions[id];
+    }
+    logAccess('new clinic day', null, today);
+    save();
+  }
+
   load();
+  rollDay();
 
   return {
     get db() {
+      rollDay();
       return db;
     },
+    rollDay,
     load,
     reset,
     save,
