@@ -31,7 +31,7 @@ Open a patient and give consent (Yes). Then type a line and press **Enter**: the
 
 **Doctor, Hinglish:**
 - `Paracetamol 650 din mein teen baar paanch din khaane ke baad`
-- `Paracetamol 650 nahi, 500` → only 500 remains, and the readback says 500
+- `Paracetamol 650 nahi, 500` → only 500 remains (with the Doctor / Patient toggle, the readback says 500)
 - `Amoxicillin... nahi, Azithromycin 500 roz ek baar teen din`
 - `Pantoprazole 40 add karo, subah khaali pet` · `Nahi, do baar` · `Paracetamol hatao`
 - `BP 132/84, temperature 100.4` · `CBC aur sugar test likho` · `Follow-up 5 tarikh`
