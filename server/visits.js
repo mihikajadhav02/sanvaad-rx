@@ -73,7 +73,8 @@ export function visitsRouter(store) {
       canUndo: s.status !== 'approved' && (s.auto ? (s.ops || []).some((o) => !o.undone && o.kind !== 'base') : s.history.length > 0),
       auto: Boolean(s.auto),
       changed: s.lastChanged || [],
-      drugMentions: (s.drugMentions || []).filter((d) => d.status === 'pending'),
+      // A mention the doctor has since prescribed (by voice or tap) needs no question any more.
+      drugMentions: (s.drugMentions || []).filter((d) => d.status === 'pending' && !s.draft.medicines.some((m) => m.generic === d.generic)),
       labelPass: s.labelPass || null,
       versions: (s.versions || []).map(({ v, at, reason, changes }) => ({ v, at, reason, changes })),
       amending: s.amending || null,

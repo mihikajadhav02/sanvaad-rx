@@ -148,6 +148,19 @@ test('a medicine the patient mentions: ask the doctor (add, or note as current m
   assert.ok(add.visit.missing[add.visit.draft.medicines[0].id].length, 'the doctor still fills strength / when / days');
 });
 
+test('"Nahi, do baar" after a patient line is still the doctor’s correction; a prescribed mention needs no question', async () => {
+  const v = await open('p-ramesh');
+  await say(v, 'Paracetamol 650 teen vela paach divas.');
+  await say(v, 'Mala khokla pan aahe.');
+  const c = await say(v, 'Nahi, do baar');
+  assert.equal(c.line.speaker, 'doctor');
+  assert.equal(c.visit.draft.medicines[0].frequency, '1-0-1');
+  const m = await say(v, 'Main Pantoprazole 40 le raha hoon.');
+  assert.equal(m.visit.drugMentions.length, 1);
+  const d = await say(v, 'Pantoprazole 40 roz subah khaali pet, paanch din.');
+  assert.equal(d.visit.drugMentions.length, 0, 'the doctor prescribed it: the question goes away');
+});
+
 test('undo karo with automatic speakers: the last change is switched off, the rest rebuilt', async () => {
   const v = await open('p-ramesh');
   await say(v, 'Paracetamol 650 teen vela paach divas.');

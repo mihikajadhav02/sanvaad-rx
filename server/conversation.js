@@ -121,7 +121,14 @@ export function classifySpeaker(text, { rulesActions = [], previous = null } = {
     pat -= p.symptoms.length ? 2 : 0;
     why.push('history question');
   }
-  if (ANSWER_START.test(t) && previous === 'doctor' && !orders.some(strong)) {
+  // "Nahi, do baar" / "nahi, 500": a correction of a dose is the doctor's, even though it starts with "no".
+  const DOSING = /(?:^|\s)(?:\d+|ek|do|teen|char|chaar|don|tin|one|two|three)\s*(?:baar|bar|vela|vela|times|mg|ml|tablet|goli)\b|(?:^|\s)(?:once|twice|thrice|1-0-1|1-1-1|0-0-1|1-0-0)\b|^\s*(?:nahi|nahin|no)[,\s]+\d+\s*$/iu;
+  const correction = DOSING.test(t) && acts.some((a) => ['update_med', 'change_value', 'set_value'].includes(a.type));
+  if (correction) {
+    doc += 4;
+    why.push('dose correction');
+  }
+  if (ANSWER_START.test(t) && previous === 'doctor' && !orders.some(strong) && !correction) {
     pat += 3;
     why.push('answers the doctor');
   }
