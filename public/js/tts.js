@@ -1,3 +1,5 @@
+/** Automated and headless runs open the app with ?mute=1: speech still runs (same timing, same events) but is silent. */
+export const MUTED = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mute') === '1';
 // Browser text-to-speech (speechSynthesis). OpenAI TTS replaces this in Phase 5 when the key is set.
 // Picks the best voice for the language and reports which one was used.
 
@@ -81,6 +83,8 @@ function speakNow(text, { lang = 'en-IN', rate = 1.05, onStart } = {}) {
     }
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
+    // ?mute=1 (automated / headless runs): everything is spoken exactly as usual, at volume 0.
+    if (MUTED) u.volume = 0;
     const v = pickVoice(lang);
     if (v) {
       u.voice = v;

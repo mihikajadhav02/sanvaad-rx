@@ -1903,7 +1903,7 @@ function openPatientView() {
   if (!v) return Promise.resolve(null);
   stopListening(); // the patient view may use the microphone for teach-back
   stopSpeaking();
-  const url = `/p/${v.id}?embed=1`;
+  const url = `/p/${v.id}?embed=1${new URLSearchParams(location.search).get('mute') === '1' ? '&mute=1' : ''}`;
   $('#patient-open-tab').href = `/p/${v.id}`;
   const frame = $('#patient-frame');
   const loaded = new Promise((resolve) => {

@@ -6,7 +6,7 @@
 // - Inside the embedded patient view, playback goes through the workspace's (parent's) unlocked
 //   player, so sample visits started from the workspace are audible.
 // - If playback is still blocked, the caller gets { blocked: true } and shows a big ▶ button.
-import { speak as browserSpeak, pickVoice, stopSpeaking as stopBrowser, hasBrowserVoices } from './tts.js';
+import { speak as browserSpeak, pickVoice, stopSpeaking as stopBrowser, hasBrowserVoices, MUTED } from './tts.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN', hg: 'en-IN' }; // hg: Hinglish in Roman script
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
@@ -20,6 +20,7 @@ function getPlayer() {
   if (!player) {
     player = new Audio();
     player.preload = 'auto';
+    player.muted = MUTED; // ?mute=1: the clip is fetched and "played" (events fire) but nothing is heard
   }
   return player;
 }
