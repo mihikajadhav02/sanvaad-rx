@@ -2024,7 +2024,7 @@ const isLastToken = (id) => {
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
   // Sample visits speak every line in its speaker's voice (recording → OpenAI → browser voice).
-  speakLine: (text, role, hint) => speakLine(text, { role, patient: state.patient, hint, ttsProvider: state.health?.providers.tts }),
+  speakLine: (text, role, hint, patient) => speakLine(text, { role, patient: patient || state.patient, hint, ttsProvider: state.health?.providers.tts }),
   stopLine: () => stopPatientVoice(),
   setSpeaker,
   isAuto: () => state.auto,

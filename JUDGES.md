@@ -6,7 +6,7 @@
 
 ## 1. Watch a full visit (no microphone needed)
 
-Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. The dark bar at the top shows each step. There is **no Doctor / Patient button**: watch each transcript line get its label (Doctor ⇄ / Patient ⇄) from what was said, and the draft fill itself.
+Click **▶** next to a patient in the left queue. The visit types itself and runs the real pipeline. Every line is spoken aloud in its speaker's voice, one after another. Sample visits use pre-recorded AI voices; your own speech uses OpenAI if a key is set, or the browser voice otherwise. No key is needed to hear them. The dark bar at the top shows each step. There is **no Doctor / Patient button**: watch each transcript line get its label (Doctor ⇄ / Patient ⇄) from what was said, and the draft fill itself.
 
 | Click | What to look for |
 |---|---|

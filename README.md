@@ -89,6 +89,11 @@ On the start screen, **🧭 Take a 2-minute tour**: small popovers walk you thro
    - Priya's own question;
    - the WhatsApp share;
    - for Priya (the last token): "Dawai mangwa do" → pincode by voice → she picks a pharmacy → then **"Aaj ka summary"** for the whole day.
+   - Every line is spoken in its speaker's voice, one after another (Dr. Anjali, then the patient), with a small **"AI-generated voice (Sarvam Bulbul)"** label while it plays.
+
+   Sample visits use pre-recorded AI voices; your own speech uses OpenAI if a key is set, or the browser voice otherwise. The clips (33 lines, about 2 MB, `public/audio/samples/` + `manifest.json`) are rebuilt with `node scripts/record-sample-voices.mjs` (needs `SARVAM_API_KEY`); the Devanagari each line is spoken from is in `demo-data/sample-speech.json`.
+
+   Sample-visit voices: Sarvam Bulbul v3.
 3. Or type your own lines and press Enter: the doctor's and the patient's, in any order. Each line is labelled automatically (tap the label to flip it) and goes through the same pipeline as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try in Marathi, Hindi and English.

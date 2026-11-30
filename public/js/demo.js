@@ -8,6 +8,7 @@ class Stopped extends Error {}
 export function createDemoPlayer(ctx) {
   const speed = Math.max(0.25, Number(new URLSearchParams(location.search).get('demoSpeed')) || 1);
   let token = null;
+  let current = null; // the sample patient (whose voices are used)
 
   const check = () => {
     if (!token || token.stopped) throw new Stopped();
@@ -39,7 +40,7 @@ export function createDemoPlayer(ctx) {
 
   /** Speak a line in its speaker's voice (to the end) while it is typed, then send it. */
   async function say(text, speaker, hint = '') {
-    const voice = ctx.speakLine?.(text, speaker, hint);
+    const voice = ctx.speakLine?.(text, speaker, hint, current);
     await type(text, speaker);
     await voice;
     check();
@@ -52,6 +53,7 @@ export function createDemoPlayer(ctx) {
   async function play(patient) {
     if (token) return stop();
     token = { stopped: false };
+    current = patient;
     const d = patient.demo;
     const steps = ['Consent', d.patientSays && 'Patient', 'Doctor', d.thenDoctorSays && 'Correction', 'Confirm', ...(ctx.extraSteps?.(patient) || [])].filter(Boolean);
     let n = 0;
@@ -61,7 +63,7 @@ export function createDemoPlayer(ctx) {
       if (d.doctorStarts) {
         step('New patient by voice');
         await ctx.closePatient();
-        const voice = ctx.speakLine?.(d.doctorStarts, 'doctor');
+        const voice = ctx.speakLine?.(d.doctorStarts, 'doctor', '', patient);
         await type(d.doctorStarts, 'doctor');
         await voice;
         check();
@@ -77,7 +79,7 @@ export function createDemoPlayer(ctx) {
       check();
       const yes = patient.language === 'en' ? 'Yes' : patient.language === 'hi' ? 'हाँ' : 'हो';
       await sleep(400);
-      await ctx.speakLine?.(yes, 'patient', d.patientSays);
+      await ctx.speakLine?.(yes, 'patient', d.patientSays, patient);
       check();
       await ctx.answerConsent(yes);
       await sleep(400);

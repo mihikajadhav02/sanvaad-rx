@@ -1,0 +1,106 @@
+{
+  "about": "How each ▶ sample-visit line is recorded (Sarvam Bulbul v3, scripts/record-sample-voices.mjs): Marathi / Hindi words in Devanagari so the voice pronounces them natively; drug names, doses and numbers in Latin script, written the way they are said. The screen still shows the original line. 'runtime' lists lines the app makes during a sample (consent answer, teach-back answer, order steps).",
+  "voices": {
+    "doctor": "shreya",
+    "p-ramesh": "anand",
+    "p-aarav": "kavya",
+    "p-irfan": "rehan",
+    "p-kamala": "rupali",
+    "p-sunita": "ritu",
+    "p-priya": "neha"
+  },
+  "voiceNotes": {
+    "doctor": "Dr. Anjali Deshpande (female)",
+    "p-aarav": "Aarav is 7: his mother Neha speaks (female)",
+    "p-ramesh": "male",
+    "p-irfan": "male",
+    "p-kamala": "female",
+    "p-sunita": "female",
+    "p-priya": "female"
+  },
+  "languageCode": {
+    "p-ramesh": "mr-IN",
+    "p-aarav": "mr-IN",
+    "p-irfan": "hi-IN",
+    "p-kamala": "mr-IN",
+    "p-sunita": "mr-IN",
+    "p-priya": "hi-IN"
+  },
+  "runtime": {
+    "p-ramesh": {
+      "consent": [
+        "हो"
+      ],
+      "teachBack": [
+        "दिवसातून एक वेळा."
+      ]
+    },
+    "p-aarav": {
+      "consent": [
+        "हो"
+      ],
+      "teachBack": [
+        "दिवसातून तीन वेळा."
+      ]
+    },
+    "p-irfan": {
+      "consent": [
+        "हाँ"
+      ],
+      "teachBack": [
+        "दिन में एक बार।"
+      ]
+    },
+    "p-kamala": {
+      "consent": [
+        "हो"
+      ],
+      "teachBack": [
+        "दिवसातून दोन वेळा."
+      ]
+    },
+    "p-sunita": {
+      "consent": [
+        "हो"
+      ],
+      "teachBack": [
+        "दिवसातून एक वेळा."
+      ]
+    },
+    "p-priya": {
+      "consent": [
+        "Yes",
+        "हाँ"
+      ],
+      "teachBack": [
+        "दिन में दो बार।"
+      ],
+      "order": [
+        "411038",
+        "doosra"
+      ]
+    }
+  },
+  "lines": {
+    "Don divas zale taap aahe, ratri khup khokla yeto, ghasa dukhto.": "दोन दिवस झाले ताप आहे, रात्री खूप खोकला येतो, घसा दुखतो.",
+    "Temperature 100.4, BP 132/84, gala laal aahe. Paracetamol 650 teen vela paach divas. Amoxicillin 500 teen vela paach divas. Paach divsanni follow-up.": "Temperature 100 point 4, BP 132 by 84, गळा लाल आहे. Paracetamol 650, तीन वेळा, पाच दिवस. Amoxicillin 500, तीन वेळा, पाच दिवस. पाच दिवसांनी follow-up.",
+    "Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.": "Amoxicillin हटाओ. Azithromycin 500, रोज एक वेळा, तीन दिवस.",
+    "Kaal ratri pasun taap aahe, 101 hota, jevan kami kela.": "काल रात्रीपासून ताप आहे, 101 होता, जेवण कमी केलं.",
+    "Temperature 101, wazan 22 kilo. Paracetamol 650 teen vela teen divas.": "Temperature 101, वजन 22 किलो. Paracetamol 650, तीन वेळा, तीन दिवस.",
+    "Paracetamol syrup 250 per 5 ml, 6.5 ml, din mein teen baar, teen din.": "Paracetamol syrup 250 per 5 ml, 6 point 5 ml, दिन में तीन बार, तीन दिन.",
+    "Naya patient, Mohammed Irfan Shaikh, 34 saal.": "नया patient, Mohammed Irfan Shaikh, 34 साल.",
+    "Doctor sahab, ek hafte se pet mein jalan hai, khaane ke baad khatti dakaar aati hai, raat ki shift hai.": "डॉक्टर साहब, एक हफ़्ते से पेट में जलन है, खाने के बाद खट्टी डकार आती है, रात की shift है.",
+    "Acidity wala template lagao. Smoking kam karo, raat ko late mat khao. Do din ka medical certificate banao, aaram ke liye.": "Acidity वाला template लगाओ. Smoking कम करो, रात को late मत खाओ. दो दिन का medical certificate बनाओ, आराम के लिए.",
+    "Gudghe khup dukhtat, jina chadhta yet nahi.": "गुडघे खूप दुखतात, जिना चढता येत नाही.",
+    "BP 142/86. Ibuprofen 400 don vela paach divas.": "BP 142 by 86. Ibuprofen 400, दोन वेळा, पाच दिवस.",
+    "Ibuprofen hatao. Paracetamol 650 don vela paach divas. Orthopaedic la referral letter banva.": "Ibuprofen हटाओ. Paracetamol 650, दोन वेळा, पाच दिवस. Orthopaedic ला referral letter बनवा.",
+    "Sagla theek aahe, fakt thakva yeto kadhi kadhi.": "सगळं ठीक आहे, फक्त थकवा येतो कधी कधी.",
+    "Pichli dawai continue karo, teen mahine. TSH aur Vitamin D test likho. Teen mahine baad follow-up.": "पिछली दवाई continue करो, तीन महीने. TSH और Vitamin D test लिखो. तीन महीने बाद follow-up.",
+    "Doctor, two days se urine mein burning ho rahi hai, baar baar jaana padta hai.": "Doctor, two days से urine में burning हो रही है, बार बार जाना पड़ता है.",
+    "UTI template lagao. Paani zyada piyo. Paanch din baad follow-up.": "UTI template लगाओ. पानी ज़्यादा पियो. पाँच दिन बाद follow-up.",
+    "Ye goli khaane se pehle leni hai ya baad mein?": "ये गोली खाने से पहले लेनी है या बाद में?",
+    "Dawai mangwa do.": "दवाई मंगवा दो.",
+    "doosra": "दूसरा",
+    "411038": "4 1 1 0 3 8"
+  }
+}
