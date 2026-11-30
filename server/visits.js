@@ -1333,7 +1333,8 @@ export function visitsRouter(store) {
     if (!text) return res.status(400).json({ error: 'text required' });
     if (providerStatus().providers.tts !== 'openai') return res.status(503).json({ error: 'OpenAI key not set', fallback: 'browser' });
     try {
-      const out = await synthesize(text, lang);
+      const role = ['doctor', 'patient'].includes(req.body?.role) ? req.body.role : null;
+      const out = await synthesize(text, lang, { role, voice: role ? req.body?.voice : null });
       res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, ms: out.ms, voice: `OpenAI ${out.voice}` });
     } catch (e) {
       res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });

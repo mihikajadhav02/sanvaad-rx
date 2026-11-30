@@ -37,8 +37,12 @@ export function createDemoPlayer(ctx) {
     el.classList.remove('demo-typing');
   }
 
-  async function say(text, speaker) {
+  /** Speak a line in its speaker's voice (to the end) while it is typed, then send it. */
+  async function say(text, speaker, hint = '') {
+    const voice = ctx.speakLine?.(text, speaker, hint);
     await type(text, speaker);
+    await voice;
+    check();
     const r = await ctx.submit(text, speaker);
     check();
     await r?.spoken;
@@ -57,7 +61,10 @@ export function createDemoPlayer(ctx) {
       if (d.doctorStarts) {
         step('New patient by voice');
         await ctx.closePatient();
+        const voice = ctx.speakLine?.(d.doctorStarts, 'doctor');
         await type(d.doctorStarts, 'doctor');
+        await voice;
+        check();
         const r = await ctx.submit(d.doctorStarts, 'doctor');
         await r?.spoken;
         check();
@@ -70,12 +77,14 @@ export function createDemoPlayer(ctx) {
       check();
       const yes = patient.language === 'en' ? 'Yes' : patient.language === 'hi' ? 'हाँ' : 'हो';
       await sleep(400);
+      await ctx.speakLine?.(yes, 'patient', d.patientSays);
+      check();
       await ctx.answerConsent(yes);
       await sleep(400);
 
       if (d.patientSays) {
         step('Patient describes the problem');
-        await say(d.patientSays.replace(/^\([^)]*\)\s*/, ''), 'patient');
+        await say(d.patientSays.replace(/^\([^)]*\)\s*/, ''), 'patient', d.patientSays);
       }
       step(ctx.isAuto?.() ? 'Doctor speaks' : 'Doctor dictates', ctx.isAuto?.() ? 'labelled automatically · draft fills · red flag spoken once' : 'parse · safety · readback');
       await say(d.doctorSays, 'doctor');
@@ -115,6 +124,7 @@ export function createDemoPlayer(ctx) {
   function stop() {
     if (token) token.stopped = true;
     ctx.stopSpeaking();
+    ctx.stopLine?.();
   }
 
   return { play, stop, get playing() {

@@ -21,6 +21,12 @@ export const INSTRUCTIONS = {
   doctor: 'Speak short Hinglish confirmations quickly and clearly, in a neutral Indian accent.',
 };
 
+// Sample visits: the doctor's and the patient's own spoken lines (not the app's readback).
+export const ROLE_INSTRUCTIONS = {
+  doctor: 'a calm, warm Indian doctor in Pune, natural pace, speaking Marathi/Hindi as a native speaker',
+  patient: 'a tired but friendly middle-aged Indian patient, natural conversational pace, native Marathi/Hindi speaker',
+};
+
 // Built-in voices of gpt-4o-mini-tts (OpenAI text-to-speech guide). OpenAI recommends marin or cedar.
 export const VOICES = ['marin', 'cedar', 'coral', 'sage', 'shimmer', 'ballad', 'verse', 'ash', 'alloy', 'echo', 'fable', 'nova', 'onyx'];
 // Default for every language: marin (OpenAI's recommended quality voice). The patient-facing Marathi
@@ -45,21 +51,23 @@ const cacheDir = () => path.join(config.dataDir, 'tts-cache');
 const inflight = new Map();
 
 /** Cache key: model + voice + instructions + text, so a new voice or new instructions make new audio. */
-export function ttsKey(text, lang, voice = voiceFor(lang)) {
-  return createHash('sha256').update(JSON.stringify([config.models.tts, voice, INSTRUCTIONS[lang] || INSTRUCTIONS.en, text])).digest('hex').slice(0, 32);
+export function ttsKey(text, lang, voice = voiceFor(lang), instructions = INSTRUCTIONS[lang] || INSTRUCTIONS.en) {
+  return createHash('sha256').update(JSON.stringify([config.models.tts, voice, instructions, text])).digest('hex').slice(0, 32);
 }
 export function cachedPath(hash) {
   return /^[a-f0-9]{32}$/.test(hash) ? path.join(cacheDir(), `${hash}.mp3`) : null;
 }
 
 /** Returns { hash, cached, ms } once the MP3 exists in the cache. */
-export async function synthesize(text, lang = 'en', { voice = null } = {}) {
+export async function synthesize(text, lang = 'en', { voice = null, role = null } = {}) {
   const key = getOpenAIKey();
   if (!key) throw Object.assign(new Error('OpenAI key not set'), { status: 503 });
   const v = voice && VOICES.includes(voice) ? voice : voiceFor(lang);
   // Marathi / Hindi: Devanagari, numbers as words, short comma-separated phrases (the screen text is unchanged).
-  const input = speechText(String(text), lang).slice(0, 4000);
-  const hash = ttsKey(input, lang, v);
+  // A sample line is spoken as written (it is what the speaker said); app text gets speechText().
+  const instructions = ROLE_INSTRUCTIONS[role] || INSTRUCTIONS[lang] || INSTRUCTIONS.en;
+  const input = (role ? String(text) : speechText(String(text), lang)).slice(0, 4000);
+  const hash = ttsKey(input, lang, v, instructions);
   const file = cachedPath(hash);
   if (fs.existsSync(file)) return { hash, cached: true, ms: 0, voice: v };
   if (inflight.has(hash)) return inflight.get(hash);
@@ -72,7 +80,7 @@ export async function synthesize(text, lang = 'en', { voice = null } = {}) {
       res = await fetch(URL, {
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: config.models.tts, voice: v, input, instructions: INSTRUCTIONS[lang] || INSTRUCTIONS.en, response_format: 'mp3' }),
+        body: JSON.stringify({ model: config.models.tts, voice: v, input, instructions, response_format: 'mp3' }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (e) {

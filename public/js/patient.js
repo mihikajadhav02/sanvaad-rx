@@ -397,7 +397,7 @@ async function submitAnswer(body) {
 }
 
 /** Ask the teach-back question aloud, then listen for one answer (or wait for a tap). */
-async function teachBack(simulatedAnswer = null) {
+async function teachBack(simulatedAnswer = null, { sayLine = null } = {}) {
   const tb = state.ex.teachback;
   if (!tb || state.tbBusy) return null;
   state.tbBusy = true;
@@ -405,7 +405,7 @@ async function teachBack(simulatedAnswer = null) {
     await say(tb.question);
     if (simulatedAnswer) {
       $('#pv-tb-status').textContent = `🎤 “${simulatedAnswer}”`;
-      await new Promise((r) => setTimeout(r, 900));
+      await Promise.all([sayLine?.(simulatedAnswer), new Promise((r) => setTimeout(r, 900))]);
       return await submitAnswer({ text: simulatedAnswer, source: 'sample' });
     }
     return null;
@@ -606,7 +606,7 @@ window.sanvaadPatient = {
     if (info?.blocked) info.tapped = await waitForTap(12000);
     return info;
   },
-  teachBack: (answer) => teachBack(answer),
+  teachBack: (answer, opts) => teachBack(answer, opts),
   ask: async (text) => {
     $('#pv-ask').scrollIntoView({ behavior: 'smooth', block: 'center' });
     for (const ch of text) {
@@ -624,8 +624,9 @@ window.sanvaadPatient = {
     return say(state.care.reminder, 'reminder');
   },
   /** Sample visit: "Dawai mangwa do" -> spoken pincode -> spoken choice. */
-  order: async (request, pincodeSaid, choiceSaid) => {
+  order: async (request, pincodeSaid, choiceSaid, { sayLine = null } = {}) => {
     await window.sanvaadPatient.ask(request);
+    const said = sayLine ? (t) => sayLine(t) : async () => {};
     const slow = async (el, text) => {
       el.value = '';
       for (const ch of text) {
@@ -633,10 +634,10 @@ window.sanvaadPatient = {
         await new Promise((r) => setTimeout(r, 40));
       }
     };
-    await slow($('#pv-pin'), pincodeSaid);
+    await Promise.all([said(pincodeSaid), slow($('#pv-pin'), pincodeSaid)]);
     await submitPincode(pincodeSaid);
     $('#pv-pharm-status').textContent = `🎤 “${choiceSaid}”`;
-    await new Promise((r) => setTimeout(r, 900));
+    await Promise.all([said(choiceSaid), new Promise((r) => setTimeout(r, 900))]);
     return choosePharmacy({ text: choiceSaid });
   },
   get explanation() {

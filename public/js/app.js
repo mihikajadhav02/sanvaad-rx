@@ -8,7 +8,8 @@ import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupport
 import { speak, stopSpeaking, ttsAvailable } from './tts.js';
 import { createDemoPlayer } from './demo.js';
 import { startTour } from './tour.js';
-import { exposeAudioHost, unlockAudio, speakPatient, playHere } from './patient-voice.js';
+import { exposeAudioHost, unlockAudio, speakPatient, playHere, stopPatientVoice } from './patient-voice.js';
+import { speakLine } from './line-voice.js';
 
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
@@ -2022,6 +2023,9 @@ const isLastToken = (id) => {
 };
 const demo = createDemoPlayer({
   input: () => $('#transcript-input'),
+  // Sample visits speak every line in its speaker's voice (recording → OpenAI → browser voice).
+  speakLine: (text, role, hint) => speakLine(text, { role, patient: state.patient, hint, ttsProvider: state.health?.providers.tts }),
+  stopLine: () => stopPatientVoice(),
   setSpeaker,
   isAuto: () => state.auto,
   // Automatic speakers: the sample sends lines unlabelled, exactly like the microphone does.
@@ -2091,6 +2095,8 @@ const demo = createDemoPlayer({
     $('#print-dialog').close();
 
     const LN = { mr: 'Marathi', hi: 'Hindi', en: 'English' };
+    // The patient's own words in these steps are spoken too (in the patient's voice).
+    const patientLine = (text) => (text ? speakLine(text, { role: 'patient', patient, hint: patient.demo.patientSays, ttsProvider: state.health?.providers.tts }) : null);
     t.step('Explain to patient', `${LN[patient.language] || ''} · fixed templates · dose chart`);
     const pv = await openPatientView();
     t.check();
@@ -2101,7 +2107,7 @@ const demo = createDemoPlayer({
       const tb = pv.explanation?.teachback;
       if (tb) {
         t.step('Teach-back', `asks: “${tb.question}”`);
-        await pv.teachBack(tb.sampleAnswer);
+        await pv.teachBack(tb.sampleAnswer, { sayLine: patientLine });
         t.check();
         await t.sleep(1500);
       }
@@ -2112,13 +2118,17 @@ const demo = createDemoPlayer({
       }
       if (patient.demo.patientAsks) {
         t.step('Patient asks', `“${patient.demo.patientAsks}” · answered only from her prescription`);
+        await patientLine(patient.demo.patientAsks);
+        t.check();
         await pv.ask(patient.demo.patientAsks);
         t.check();
         await t.sleep(2000);
       }
       if (patient.demo.thenPatientSays) {
         t.step('Order medicines', `“${patient.demo.thenPatientSays}” → pincode by voice → she picks “doosra” · the doctor never chooses, no fees`);
-        await pv.order(patient.demo.thenPatientSays, patient.pincode || '411038', 'doosra');
+        await patientLine(patient.demo.thenPatientSays);
+        t.check();
+        await pv.order(patient.demo.thenPatientSays, patient.pincode || '411038', 'doosra', { sayLine: patientLine });
         t.check();
         await t.sleep(2000);
       }
