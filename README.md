@@ -4,6 +4,9 @@
 
 **Voice-first prescriptions for busy Indian OPDs.** The doctor speaks the consultation in Marathi, Hindi, Hinglish or English. Sanvaad Rx drafts a structured prescription, reads it back, takes corrections by voice, catches safety problems (allergies, child doses, risky combinations) and prints a clean A4 prescription with generic names in capitals. Each patient keeps a one-screen health card for their next visit.
 
+Live demo: https://sanvaad-rx.onrender.com  
+Product page: https://sanvaad-rx.onrender.com/about
+
 Prototype. All patients, numbers and records in this repo are fictional.
 
 ## Screenshots

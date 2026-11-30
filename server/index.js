@@ -215,6 +215,9 @@ export function createApp({ store = createStore() } = {}) {
     store.save();
     res.type('html').send(renderLabOrder(c));
   });
+  // Product page (public/about/): served at /about and /about/ alike (no redirect). No CSP is set
+  // anywhere, so its Google Fonts load as they are.
+  app.get(['/about', '/about/'], (_req, res) => res.sendFile(path.join(ROOT, 'public', 'about', 'index.html')));
   app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
   // Installable patient page: its own manifest, so the home-screen icon opens this patient's page.
   app.get(/^\/p\/([\w-]+)\/manifest\.webmanifest$/, (req, res) => {
