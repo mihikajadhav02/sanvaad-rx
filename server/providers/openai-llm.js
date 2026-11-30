@@ -138,3 +138,64 @@ export async function translateForDoctor(text, { timeoutMs = 6000 } = {}) {
   const out = json.output_text || (json.output || []).flatMap((o) => o.content || []).find((c) => c.type === 'output_text')?.text || '';
   return out.trim().replace(/^"|"$/g, '').slice(0, 300);
 }
+
+/**
+ * Automatic speakers: ONE call over the whole conversation so far (numbered lines) plus a short
+ * summary of the patient's health card -> who said each line. Medicines are not extracted here:
+ * each doctor line still goes through the validated understanding path (eval: 0 wrong drugs).
+ */
+const LABEL_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['lines'],
+  properties: {
+    lines: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['n', 'speaker', 'sure'],
+        properties: { n: { type: 'integer' }, speaker: { type: 'string', enum: ['doctor', 'patient'] }, sure: { type: 'boolean' } },
+      },
+    },
+  },
+};
+const LABEL_INSTRUCTIONS = `You label who spoke each line of an Indian OPD consultation between a doctor and a patient (or the patient's family member).
+Lines may be Hindi, Marathi, English or a mix, in Roman or Devanagari script, and come from speech recognition, so expect errors.
+The doctor: asks history questions, examines, states vitals and findings, names medicines with strength / frequency / duration, orders tests, gives advice, follow-up, commands to the app ("template lagao", "print karo", "undo karo").
+The patient: describes their own symptoms in the first person, answers questions, says which medicines they already take, asks how to take a medicine, asks for an order.
+Short replies ("haan", "theek hai", "ok") belong to whoever is answering the previous line.
+Return one entry per input line with its number n. sure=false when the words do not make it clear.`;
+
+export async function labelSpeakers({ lines, card, timeoutMs = 8000 }) {
+  const key = getOpenAIKey();
+  if (!key) throw Object.assign(new Error('OpenAI key not set'), { status: 503 });
+  const body = {
+    model: config.models.llm,
+    instructions: LABEL_INSTRUCTIONS,
+    input: JSON.stringify({ patient: card, lines: lines.map((l) => ({ n: l.n, text: l.text })) }),
+    text: { format: { type: 'json_schema', name: 'speaker_labels', strict: true, schema: LABEL_SCHEMA } },
+    max_output_tokens: 1500,
+    store: false,
+  };
+  if (!reasoningUnsupported && config.models.llmReasoning) body.reasoning = { effort: config.models.llmReasoning };
+  const t0 = performance.now();
+  let res;
+  try {
+    res = await fetch(URL, { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+  } catch (e) {
+    throw Object.assign(new Error(e.name === 'TimeoutError' ? 'OpenAI timeout' : 'network error'), { status: 504 });
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(`OpenAI ${res.status}: ${String(json?.error?.message || '').replace(/\bsk-[\w*.-]+/g, '[key]').slice(0, 200)}`), { status: res.status });
+  const text = json.output_text || (json.output || []).flatMap((o) => o.content || []).find((c) => c.type === 'output_text')?.text;
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw Object.assign(new Error('OpenAI returned no valid JSON'), { status: 502 });
+  }
+  const ms = Math.round(performance.now() - t0);
+  console.log(`[llm] speaker labels ${ms} ms model=${json.model || config.models.llm} lines=${lines.length}`);
+  return { labels: Array.isArray(data.lines) ? data.lines : [], ms, model: json.model || config.models.llm };
+}

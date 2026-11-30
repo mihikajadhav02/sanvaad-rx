@@ -34,6 +34,8 @@ import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
+import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp } from './conversation.js';
+import { labelSpeakers } from './providers/openai-llm.js';
 
 const MAX_HISTORY = 30;
 const MAX_LATENCY = 500;
@@ -68,7 +70,11 @@ export function visitsRouter(store) {
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
-      canUndo: s.status !== 'approved' && s.history.length > 0,
+      canUndo: s.status !== 'approved' && (s.auto ? (s.ops || []).some((o) => !o.undone && o.kind !== 'base') : s.history.length > 0),
+      auto: Boolean(s.auto),
+      changed: s.lastChanged || [],
+      drugMentions: (s.drugMentions || []).filter((d) => d.status === 'pending'),
+      labelPass: s.labelPass || null,
       versions: (s.versions || []).map(({ v, at, reason, changes }) => ({ v, at, reason, changes })),
       amending: s.amending || null,
     };
@@ -88,6 +94,41 @@ export function visitsRouter(store) {
     }
     store.logAccess('danger sign', p.id, signs.map((x) => x.en).join(', '));
     return { signs, fresh };
+  }
+
+  // ---- automatic speakers: the draft is rebuilt from the conversation's ops (see conversation.js) ----
+  function ensureOps(s) {
+    if (!s.ops) {
+      s.ops = [];
+      // Switched on part-way through a visit: keep what is already in the draft.
+      if (s.transcript.some((l) => l.effects)) s.ops.push({ kind: 'base', draft: structuredClone(s.draft) });
+    }
+    return s.ops;
+  }
+  function rebuild(s, p) {
+    const before = s.draft;
+    s.draft = rebuildDraft(ensureOps(s), p, ctxFor(p));
+    s.lastChanged = changedKeys(before, s.draft);
+    rememberFlags(s, checkSafety(s.draft, p));
+    return s.lastChanged;
+  }
+  /** Red flags are spoken once per visit, however many times the draft is rebuilt. */
+  function freshRedSpeech(s, p) {
+    const spoken = new Set(s.spokenFlags || []);
+    const out = [];
+    for (const f of checkSafety(s.draft, p)) {
+      if (f.severity !== 'red' || f.overridden || !f.spoken || spoken.has(f.id)) continue;
+      spoken.add(f.id);
+      out.push(f.spoken);
+    }
+    s.spokenFlags = [...spoken];
+    return out;
+  }
+  /** The effect of one doctor line, worked out once (understanding may call the AI) and kept as an op. */
+  async function doctorOp(s, p, line) {
+    const u = await understandDoctorLine(line.text, s.draft, ctxFor(p));
+    const acts = u.actions.filter((a) => a.type !== 'command');
+    return { op: acts.length ? { kind: 'actions', lineId: line.id, actions: portableActions(acts, s.draft), mode: s.draft.medicines.length ? 'edit' : 'dictation' } : null, u };
   }
 
   function getSession(req, res) {
@@ -163,16 +204,18 @@ export function visitsRouter(store) {
     if (!s) return;
     const t0 = performance.now();
     const p = db().patients[s.patientId];
-    const { speaker = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
+    const { speaker: said = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
+    // 'auto': nobody pressed Doctor / Patient; the line is labelled from what was said.
+    let speaker = ['doctor', 'patient', 'auto'].includes(said) ? said : 'doctor';
     if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
     // "Jawab: khaane ke baad" / "Answer: yes": the doctor answers the patient's oldest open question.
-    const jawab = speaker === 'doctor' ? /^\s*(?:jawab|jawaab|javab|answer|uttar|उत्तर|जवाब|जबाब)(?:\s+(?:do|dena|de|is|hai))?\s*[:,\-–]?\s*(.+)$/iu.exec(text) : null;
+    const jawab = speaker !== 'patient' ? /^\s*(?:jawab|jawaab|javab|answer|uttar|उत्तर|जवाब|जबाब)(?:\s+(?:do|dena|de|is|hai))?\s*[:,\-–]?\s*(.+)$/iu.exec(text) : null;
     const openQ = jawab ? (s.questions || []).find((q) => q.status === 'pending' && (!req.body?.questionId || q.id === req.body.questionId)) : null;
     if (jawab && openQ) {
       const out = answerByDoctor(s, db().patients[s.patientId], openQ, jawab[1], source);
       return res.json({ visit: view(s), line: null, changes: out.changes, commands: [], readback: null, answeredQuestion: out.question, patientSay: out.say, card: buildHealthCard(db().patients[s.patientId]), timings: { parseMs: Math.round(performance.now() - t0) } });
     }
-    if (speaker === 'doctor' && RE_UNDO.test(text)) {
+    if (speaker !== 'patient' && RE_UNDO.test(text)) {
       const out = undoLast(s, db().patients[s.patientId], source === 'typed' ? 'typed' : 'voice');
       if (!out.ok) return res.status(out.status).json({ error: out.say, readback: { text: out.say } });
       return res.json({ visit: view(s), line: null, changes: [{ kind: 'undo', text: out.say }], commands: [], readback: { text: out.say }, undone: true, timings: { parseMs: Math.round(performance.now() - t0) } });
@@ -180,6 +223,8 @@ export function visitsRouter(store) {
     if (s.status === 'approved' && speaker !== 'patient') {
       // Approved: only commands ("print karo", "bhejo", "agla patient") are allowed, no edits.
       const acts = parseDoctor(text, ctxFor(p));
+      // Automatic speakers: the conversation goes on after confirmation; anything that is not a command is ignored.
+      if (speaker === 'auto' && (!acts.length || acts.some((a) => a.type !== 'command') || isBareAck(text))) return res.json({ visit: view(s), line: null, changes: [], commands: [], readback: null, ignored: true, timings: { parseMs: 0 } });
       if (!acts.length || acts.some((a) => a.type !== 'command')) return res.status(409).json({ error: 'This prescription is already confirmed. Say "agla patient" for the next patient.' });
       const extra = runOutputCommands(s, acts);
       store.logAccess('doctor command', p.id, acts.map((a) => a.name).join(','));
@@ -191,7 +236,27 @@ export function visitsRouter(store) {
       return res.status(403).json({ error: s.consent?.answer === 'no' ? 'Patient declined recording: doctor-only dictation.' : 'Ask for consent before recording the patient.' });
     }
 
+    let autoLabel = null;
+    if (speaker === 'auto') {
+      s.auto = true;
+      ensureOps(s);
+      if (s.consent?.answer !== 'yes') speaker = 'doctor'; // no consent: doctor-only dictation
+      else {
+        const previous = [...s.transcript].reverse().find((l) => !l.undo && l.source !== 'manual')?.speaker || null;
+        autoLabel = classifySpeaker(text, { rulesActions: parseDoctor(text, ctxFor(p)), previous });
+        speaker = autoLabel.speaker;
+      }
+    }
     const line = { id: randomUUID(), speaker, text: text.trim(), source, at: new Date().toISOString() };
+    if (s.auto) Object.assign(line, { speakerAuto: Boolean(autoLabel), speakerUncertain: autoLabel ? !autoLabel.confident : false, speakerWhy: autoLabel?.why || null });
+    // "Theek hai", "haan", "ok": patients say these all the time. With automatic speakers they are
+    // kept in the transcript but never act (approve with the button, or "prescription theek hai").
+    if (autoLabel && isBareAck(line.text)) {
+      line.effects = false;
+      s.transcript.push(line);
+      store.save();
+      return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, timings: { parseMs: Math.round(performance.now() - t0) } });
+    }
     const spoken = ['openai', 'browser', 'voice'].includes(source);
 
     // "Marathi / Hindi / English mein bolo": sets the patient's language for this visit (overrides detection).
@@ -228,8 +293,12 @@ export function visitsRouter(store) {
       const med = s.draft.medicines.find((m) => m.id === focusMedId);
       if (food && med) {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
-        const r2 = applyActions(s.draft, [{ type: 'set_med', medId: med.id, med: { food } }], { ...ctxFor(p), mode: 'edit' });
-        s.draft = r2.draft;
+        const acts = [{ type: 'set_med', medId: med.id, med: { food } }];
+        const r2 = applyActions(s.draft, acts, { ...ctxFor(p), mode: 'edit' });
+        if (s.auto) {
+          s.ops.push({ kind: 'actions', lineId: line.id, actions: portableActions(acts, s.draft) });
+          rebuild(s, p);
+        } else s.draft = r2.draft;
         line.effects = true;
         s.transcript.push(line);
         store.save();
@@ -265,9 +334,27 @@ export function visitsRouter(store) {
         return res.json({ visit: view(s), line, changes: [], commands: [], readback: null, question: extra.question, ...(extra.emergency ? { emergency: extra.emergency } : {}), ...(extra.languageChanged ? { languageChanged: extra.languageChanged } : {}), timings: { parseMs: Math.round(performance.now() - t0) } });
       }
       const complaint = parsePatient(line.text);
-      s.history.push({ lineId: line.id, draftBefore: s.draft });
-      s.draft = addComplaint(s.draft, complaint);
-      changes = [{ kind: 'complaint', text: complaint.summaryEn || complaint.original }];
+      if (s.auto) {
+        // Only something that sounds like a complaint goes into the draft ("achha, samajh gaya" does not).
+        if (complaint.symptoms.length || complaint.duration) {
+          s.ops.push({ ...patientOp(line), complaint });
+          rebuild(s, p);
+          changes = [{ kind: 'complaint', text: complaint.summaryEn || complaint.original }];
+        }
+        // A patient line never adds a medicine: drugs they mention are a question for the doctor.
+        const known = new Set([...s.draft.medicines.map((m) => m.generic), ...(s.drugMentions || []).map((d) => d.generic)]);
+        const mentions = (autoLabel?.drugs || []).filter((g) => !known.has(g)).map((generic) => ({ id: randomUUID(), lineId: line.id, generic, status: 'pending', at: line.at }));
+        if (mentions.length) {
+          (s.drugMentions ||= []).push(...mentions);
+          extra.drugMentions = mentions;
+        }
+        const red = freshRedSpeech(s, p);
+        if (red.length) readback = { text: red.join(' ') };
+      } else {
+        s.history.push({ lineId: line.id, draftBefore: s.draft });
+        s.draft = addComplaint(s.draft, complaint);
+        changes = [{ kind: 'complaint', text: complaint.summaryEn || complaint.original }];
+      }
       extra.complaint = complaint;
     } else {
       const before = checkSafety(s.draft, p);
@@ -285,19 +372,30 @@ export function visitsRouter(store) {
         s.transcript.push(line);
         store.logAccess('doctor line (not heard)', p.id, unsure);
         store.save();
-        return res.json({ visit: view(s), line, changes: [], commands: [], readback: { text: 'Phir se boliye.' }, lowConfidence: unsure, understanding: extra.understanding, timings: { parseMs: Math.round(performance.now() - t0) } });
+        return res.json({ visit: view(s), line, changes: [], commands: [], readback: s.auto ? null : { text: 'Phir se boliye.' }, lowConfidence: unsure, understanding: extra.understanding, timings: { parseMs: Math.round(performance.now() - t0) } });
       }
-      const result = applyActions(draftIn, u.actions, { ...ctxFor(p), mode: mode === 'edit' ? 'edit' : 'dictation' });
+      // With automatic speakers the server decides: a medicine already in the draft is updated, not repeated.
+      const effMode = s.auto ? (draftIn.medicines.length ? 'edit' : 'dictation') : mode === 'edit' ? 'edit' : 'dictation';
+      const result = applyActions(draftIn, u.actions, { ...ctxFor(p), mode: effMode });
       changes = result.changes;
       commands = result.commands;
-      if (changes.length) {
+      if (changes.length && s.auto) {
+        // Kept as an op; the draft is rebuilt so the doctor's hand edits stay on top.
+        const focusGeneric = draftIn.focusMedId ? draftIn.medicines.find((m) => m.id === draftIn.focusMedId)?.generic || null : null;
+        s.ops.push({ kind: 'actions', lineId: line.id, actions: portableActions(u.actions, draftIn), focusGeneric, mode: effMode });
+        rebuild(s, p);
+      } else if (changes.length) {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
         s.draft = result.draft;
       }
       const after = checkSafety(s.draft, p);
       rememberFlags(s, after);
       const seen = new Set(before.filter((f) => f.severity === 'red').map((f) => f.id));
-      readback = changeReadback(changes, s.draft, { newRedFlags: after.filter((f) => f.severity === 'red' && !f.overridden && !seen.has(f.id)) });
+      if (s.auto) {
+        // A conversation is not read back line by line: only a new red flag is spoken, once.
+        const red = freshRedSpeech(s, p);
+        readback = red.length ? { text: red.join(' ') } : null;
+      } else readback = changeReadback(changes, s.draft, { newRedFlags: after.filter((f) => f.severity === 'red' && !f.overridden && !seen.has(f.id)) });
 
       for (const c of commands) {
         if (c.name === 'build_draft' || c.name === 'repeat_readback' || c.name === 'read_back') sequence = fullReadback(s.draft, after);
@@ -369,6 +467,7 @@ export function visitsRouter(store) {
     for (const v of values) d.vitals[v.field] = v.value;
     d.vitalsSource = { ...(d.vitalsSource || {}), ...Object.fromEntries(values.map((v) => [v.field, 'report photo (checked by doctor)'])) };
     s.draft = d;
+    if (s.auto) ensureOps(s).push({ kind: 'manual', lineId: null, edit: { op: 'vitals_merge', values: Object.fromEntries(values.map((v) => [v.field, v.value])), sources: Object.fromEntries(values.map((v) => [v.field, 'report photo (checked by doctor)'])) } });
     s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `✎ from report photo (checked): ${values.map((v) => `${LAB_LABEL[v.field]} ${v.value}${v.unit && v.field !== 'bp' ? ` ${v.unit}` : ''}`).join(', ')}`, source: 'manual', at: new Date().toISOString(), effects: true });
     s.history[s.history.length - 1].lineId = s.transcript.at(-1).id;
     const p = db().patients[s.patientId];
@@ -474,10 +573,23 @@ export function visitsRouter(store) {
       changes = [{ kind: field === 'followUp' ? 'follow_up' : 'manual', field, date: draft.followUp?.date ?? null }];
     }
     s.history.push({ lineId: null, draftBefore }); // only once the edit is valid (undo never hits a no-op)
-    s.draft = draft;
     // Audit trail in the transcript; voice and manual edits share the same draft.
     s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `✎ ${label}`, source: 'manual', at: new Date().toISOString(), effects: true });
     s.history[s.history.length - 1].lineId = s.transcript.at(-1).id;
+    if (s.auto) {
+      // Hand edits are replayed after everything said, so no automatic update overwrites them.
+      const existing = medId ? draftNow.medicines.find((m) => m.id === medId) : null;
+      const edit = op === 'med_update' ? { op, generic: existing.generic, fields }
+        : op === 'med_remove' ? { op, generic: existing.generic }
+          : op === 'med_add' ? { op, med: actions[0].med }
+            : { op: 'set', field, value: draft[field] };
+      ensureOps(s).push({ kind: 'manual', lineId: s.transcript.at(-1).id, edit });
+      rebuild(s, p);
+      if (op === 'med_update' || op === 'med_add') {
+        const m = op === 'med_add' ? s.draft.medicines.findLast((x) => x.manual) : s.draft.medicines.findLast((x) => x.generic === (fields.name ? draft.medicines.find((y) => y.id === medId)?.generic : existing.generic));
+        if (m) changes = changes.map((c) => (c.medId ? { ...c, medId: m.id } : c));
+      }
+    } else s.draft = draft;
     const after = checkSafety(s.draft, p);
     rememberFlags(s, after);
     const touched = changes.find((c) => c.medId && c.kind !== 'removed');
@@ -832,7 +944,10 @@ export function visitsRouter(store) {
         const r2 = applyActions(focus ? { ...s.draft, focusMedId: focus } : s.draft, acts, { ...ctxFor(p), mode: 'edit' });
         if (r2.changes.length) {
           s.history.push({ lineId: q.id, draftBefore: s.draft });
-          s.draft = r2.draft;
+          if (s.auto) {
+            ensureOps(s).push({ kind: 'actions', lineId: q.id, actions: portableActions(acts, s.draft), focusGeneric: targets[0]?.generic || null });
+            rebuild(s, p);
+          } else s.draft = r2.draft;
           changes = r2.changes;
           rememberFlags(s, checkSafety(s.draft, p));
         }
@@ -884,6 +999,21 @@ export function visitsRouter(store) {
   }
   function undoLast(s, p, source = 'button') {
     if (s.status === 'approved') return { ok: false, status: 409, say: 'Prescription confirm ho chuka hai: undo nahi hoga.' };
+    if (s.auto) {
+      // The last thing that changed the draft (a line or a hand edit) is switched off; the rest is rebuilt.
+      const op = (s.ops || []).findLast((o) => !o.undone && o.kind !== 'base');
+      if (!op) return { ok: false, status: 409, say: 'Undo karne ke liye kuch nahi hai.' };
+      const before = s.draft;
+      op.undone = true;
+      rebuild(s, p);
+      const line = s.transcript.find((l) => l.id === op.lineId);
+      if (line) line.undone = true;
+      const say = undoText(before, s.draft);
+      s.transcript.push({ id: randomUUID(), speaker: 'doctor', text: `↶ ${say}`, source: source === 'voice' ? 'voice' : 'undo', at: new Date().toISOString(), effects: true, undo: true });
+      store.logAccess('undo', p.id, say);
+      store.save();
+      return { ok: true, say };
+    }
     const h = s.history.pop();
     if (!h) return { ok: false, status: 409, say: 'Undo karne ke liye kuch nahi hai.' };
     const before = s.draft;
@@ -897,6 +1027,129 @@ export function visitsRouter(store) {
     store.save();
     return { ok: true, say };
   }
+  // ---- automatic speakers: flip a label, the background pass, drugs the patient mentioned ----
+  /** Give a line a new speaker and re-derive its effect (understood against the draft as it was then). */
+  async function relabel(s, p, line, to) {
+    line.speaker = to;
+    const ops = ensureOps(s);
+    const order = new Map(s.transcript.map((l, i) => [l.id, i]));
+    let idx = ops.findIndex((o) => o.lineId === line.id);
+    if (idx >= 0) ops.splice(idx, 1);
+    else {
+      const at = order.get(line.id);
+      idx = ops.findIndex((o) => o.kind !== 'base' && o.kind !== 'manual' && order.has(o.lineId) && order.get(o.lineId) > at);
+      if (idx < 0) idx = ops.filter((o) => o.kind !== 'manual').length;
+    }
+    let op = null;
+    if (to === 'patient') {
+      const complaint = parsePatient(line.text);
+      if (complaint.symptoms.length || complaint.duration) op = { ...patientOp(line), complaint };
+    } else {
+      const saved = s.draft;
+      s.draft = rebuildDraft(ops.slice(0, idx).filter((o) => o.kind !== 'manual'), p, ctxFor(p));
+      try {
+        ({ op } = await doctorOp(s, p, line));
+      } finally {
+        s.draft = saved;
+      }
+      if (s.drugMentions) s.drugMentions = s.drugMentions.filter((d) => d.lineId !== line.id || d.status !== 'pending');
+    }
+    if (op) ops.splice(idx, 0, op);
+    line.effects = Boolean(op);
+  }
+
+  r.post('/visits/:id/lines/:lineId/speaker', async (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed.' });
+    const p = db().patients[s.patientId];
+    const line = s.transcript.find((l) => l.id === req.params.lineId);
+    if (!line || line.source === 'manual' || line.undo) return res.status(404).json({ error: 'line not found' });
+    const to = ['doctor', 'patient'].includes(req.body?.speaker) ? req.body.speaker : line.speaker === 'doctor' ? 'patient' : 'doctor';
+    if (to === 'patient' && s.consent?.answer !== 'yes') return res.status(403).json({ error: 'Patient declined recording: doctor-only dictation.' });
+    s.auto = true;
+    if (to !== line.speaker) await relabel(s, p, line, to);
+    Object.assign(line, { speakerAuto: false, speakerUncertain: false, speakerFlipped: true });
+    const changed = rebuild(s, p);
+    store.logAccess('speaker label changed', p.id, `${to}: ${line.text.slice(0, 40)}`);
+    store.save();
+    const red = freshRedSpeech(s, p);
+    res.json({ visit: view(s), changed, readback: red.length ? { text: red.join(' ') } : null });
+  });
+
+  // One AI pass over the whole conversation (only when there is new speech; cached by content).
+  // A newer pass makes an older one's result stale: it is dropped, never applied.
+  r.post('/visits/:id/refresh', async (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    if (!s.auto || s.status === 'approved') return res.json({ visit: view(s), pass: 'none' });
+    const lines = s.transcript.filter((l) => !l.undo && l.source !== 'manual').map((l, i) => ({ n: i + 1, id: l.id, text: l.text, line: l }));
+    const sig = lines.map((l) => `${l.id}:${l.line.speaker}`).join('|');
+    if (!lines.some((l) => l.line.speakerAuto)) return res.json({ visit: view(s), pass: 'nothing to check' });
+    if (!hasOpenAIKey()) return res.json({ visit: view(s), pass: 'rules' });
+    if (s.labelPass?.sig === sig) return res.json({ visit: view(s), pass: 'cached' });
+    if (!allow('llm')) return res.json({ visit: view(s), pass: 'limit' });
+    const gen = (s.passGen || 0) + 1;
+    s.passGen = gen;
+    count('llm');
+    let out;
+    try {
+      const card = buildHealthCard(p);
+      out = await labelSpeakers({ lines, card: { age: p.age, sex: p.sex, language: p.language, conditions: card.conditions || p.conditions || [], currentMedicines: (p.currentMedicines || p.medications || []).map((m) => m.generic || m.name || m) } });
+    } catch (e) {
+      console.warn(`[speakers] pass failed: ${e.message}`);
+      return res.json({ visit: view(s), pass: 'failed', error: e.message });
+    }
+    if (s.passGen !== gen || s.status === 'approved') return res.json({ visit: view(s), pass: 'stale' });
+    let relabelled = 0;
+    for (const { n, speaker, sure } of out.labels) {
+      const l = lines.find((x) => x.n === n)?.line;
+      if (!l || !l.speakerAuto || l.speakerFlipped) continue; // the doctor's own flip always wins
+      if (speaker === 'patient' && s.consent?.answer !== 'yes') continue;
+      if (speaker !== l.speaker && !isBareAck(l.text)) {
+        await relabel(s, p, l, speaker);
+        relabelled++;
+        l.speakerBy = 'ai';
+      }
+      l.speakerUncertain = !sure;
+    }
+    if (s.passGen !== gen) return res.json({ visit: view(s), pass: 'stale' });
+    const changed = relabelled ? rebuild(s, p) : [];
+    s.labelPass = { sig: lines.map((l) => `${l.id}:${l.line.speaker}`).join('|'), at: new Date().toISOString(), ms: out.ms, model: out.model, relabelled };
+    if (relabelled) store.logAccess('speaker labels (AI pass)', p.id, `${relabelled} changed`);
+    store.save();
+    const red = freshRedSpeech(s, p);
+    res.json({ visit: view(s), pass: 'openai', changed, relabelled, ms: out.ms, readback: red.length ? { text: red.join(' ') } : null });
+  });
+
+  // "Add to prescription or note as current medicine?" for a drug the patient mentioned.
+  r.post('/visits/:id/drug-mentions/:mid', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed.' });
+    const p = db().patients[s.patientId];
+    const d = (s.drugMentions || []).find((x) => x.id === req.params.mid);
+    if (!d) return res.status(404).json({ error: 'not found' });
+    const action = req.body?.action;
+    if (!['add', 'current', 'ignore'].includes(action)) return res.status(400).json({ error: 'action must be add, current or ignore' });
+    d.status = action;
+    const lineId = randomUUID();
+    if (action === 'add') {
+      const { fields: f } = medFieldsFromForm({ name: d.generic }, null);
+      const med = { brand: null, form: 'tablet', strength: null, strengthValue: null, strengthUnit: null, perMl: null, dose: null, doseValue: null, doseUnit: null, frequency: null, durationDays: null, food: null, notes: '', source: 'manual', ambiguous: null, ...f };
+      s.transcript.push({ id: lineId, speaker: 'doctor', text: `✎ added ${d.generic} (patient mentioned it)`, source: 'manual', at: new Date().toISOString(), effects: true });
+      ensureOps(s).push({ kind: 'manual', lineId, edit: { op: 'med_add', med } });
+    } else if (action === 'current') {
+      s.transcript.push({ id: lineId, speaker: 'doctor', text: `✎ noted: patient already takes ${d.generic}`, source: 'manual', at: new Date().toISOString(), effects: true });
+      ensureOps(s).push({ kind: 'manual', lineId, edit: { op: 'note', text: `Patient already takes ${d.generic} (said in consultation)` } });
+    }
+    const changed = action === 'ignore' ? [] : rebuild(s, p);
+    store.logAccess('patient-mentioned medicine', p.id, `${d.generic}: ${action}`);
+    store.save();
+    res.json({ visit: view(s), changed });
+  });
+
   r.post('/visits/:id/undo', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;

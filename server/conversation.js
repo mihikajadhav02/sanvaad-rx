@@ -1,0 +1,231 @@
+// Seamless consultation ("automatic speakers"): the doctor and the patient just talk.
+// - Every line gets a speaker label from its content (no key needed); uncertain lines say "check speaker".
+// - The draft is rebuilt from the whole conversation: each line's effect is kept as an "op", ops are
+//   replayed in order from an empty draft, then the doctor's hand edits are replayed last, so an
+//   automatic update can never overwrite a field the doctor edited by hand.
+// - Flipping a label (or the AI relabelling a line) just re-derives that line's op and rebuilds.
+// Pure functions: the route code in visits.js does the I/O.
+import { applyActions, addComplaint, emptyDraft, medFieldsFromForm } from './draft.js';
+import { parseDoctor, parsePatient } from './parser.js';
+import { findDrugMentions } from './drugs.js';
+import { normalize } from './text.js';
+import { isQuestion } from './questions.js';
+
+// ---------------------------------------------------------------- speaker by content
+const W = (list) => new RegExp(`(?:^|[^\\p{L}])(?:${list.join('|')})(?=$|[^\\p{L}])`, 'iu');
+// The patient talking about themselves (Hindi / Marathi / English, Roman and Devanagari).
+const FIRST_PERSON = W([
+  'mujhe', 'mujhko', 'mera', 'meri', 'mere', 'main', 'mai', 'hum', 'humko', 'hamein',
+  'mala', 'majha', 'majhi', 'majhe', 'maza', 'mazi', 'maze', 'mi', 'amhala', 'aamhala',
+  'i', "i'm", 'im', 'my', 'me', 'myself',
+  'मुझे', 'मुझको', 'मेरा', 'मेरी', 'मेरे', 'मैं', 'हमें', 'मला', 'माझा', 'माझी', 'माझे', 'मी', 'आम्हाला',
+  'doctor sahab', 'doctor saheb', 'daktar', 'डॉक्टर साहब', 'डॉक्टर साहेब',
+]);
+const SYMPTOM_FEELING = W([
+  'dard', 'dukh\\w*', 'dukhta\\w*', 'dukhat\\w*', 'taap', 'bukhar', 'bukhaar', 'khokla', 'khansi', 'khaansi', 'jalan', 'thakva', 'thakan',
+  'chakkar', 'ulti', 'ultee', 'julab', 'loose motion', 'burning', 'pain', 'fever', 'cough', 'tired', 'vomit\\w*', 'itching', 'khaj', 'sujan',
+  'hai', 'aahe', 'aahet', 'hota', 'hoti', 'yeto', 'yete', 'hotay', 'ho raha', 'ho rahi', 'lagta', 'lagti', 'vatta', 'watta',
+  'दर्द', 'दुखत\\p{L}*', 'दुख\\p{L}*', 'ताप', 'बुखार', 'खोकला', 'खांसी', 'जलन', 'थकवा', 'चक्कर', 'उलटी', 'उल्टी',
+]);
+// The doctor: instructions, examination, orders, addressing the patient.
+const DOCTOR_WORDS = W([
+  'lijiye', 'lo', 'lena', 'khao', 'khaiye', 'khayiye', 'piyo', 'pijiye', 'ghya', 'ghe', 'ghyaa', 'kara', 'karo', 'kijiye', 'karva', 'karvaa', 'karao',
+  'take', 'avoid', 'continue', 'stop', 'start', 'rest', 'aaram', 'test', 'tests', 'report', 'follow-?up', 'template', 'likho', 'likh do', 'lihun',
+  'tablet', 'tab', 'capsule', 'syrup', 'mg', 'ml', 'injection', 'dose', 'divas', 'din', 'days', 'vela', 'baar', 'times',
+  'bp', 'temperature', 'pulse', 'spo2', 'sugar', 'wazan', 'weight', 'gala laal', 'chest clear', 'examination',
+  'aapko', 'aap', 'tumhala', 'tumhi', 'tumcha', 'tumchi', 'tumhe', 'you', 'your',
+  'kab se', 'kitne din', 'kiti divas', 'kadhi pasun', 'since when', 'how long', 'any allergy', 'allergy aahe ka', 'allergy hai kya',
+  'लीजिए', 'लो', 'खाइए', 'घ्या', 'करा', 'करो', 'आप', 'आपको', 'तुम्हाला', 'तुम्ही', 'दिवस', 'वेळा', 'बार', 'गोळी', 'टॅबलेट',
+]);
+const PATIENT_ONLY = W(['dawai mangwa\\w*', 'dawa mangwa\\w*', 'aushadh mag\\w*', 'medicine mangwa\\w*', 'order kar do', 'मंगवा \\p{L}*', 'doctor sahab', 'doctor saheb', 'doctor ji', 'daktar saheb', 'डॉक्टर साहब', 'डॉक्टर साहेब', 'kya karu', 'kay karu', 'kya karun', 'kay karaycha']);
+// Taking a medicine already (a patient's current medicine, not an order).
+const TAKING = W(['le raha', 'le rahi', 'leta', 'leti', 'kha raha', 'kha rahi', 'khata', 'khati', 'ghet\\w*', "i'm taking", 'i am taking', 'i take', 'i took', 'li thi', 'li hai', 'ghetli', 'ghetla', 'chalu aahe', 'chal rahi', 'चालू आहे', 'ले रहा', 'ले रही', 'घेत\\p{L}*']);
+// The doctor asking about the history.
+const DOCTOR_QUESTION = W(['kab se', 'kabse', 'kitne din', 'kiti divas', 'kadhi pasun', 'kevha pasun', 'since when', 'how long', 'how many days', 'allergy', 'koi aur', 'aur kuch', 'aani kahi', 'कब से', 'कधीपासून', 'किती दिवस']);
+// The patient asking about their medicine.
+const MED_WORDS = W(['goli', 'golee', 'dawai', 'dawa', 'davai', 'aushadh', 'tablet', 'medicine', 'syrup', 'गोळी', 'गोली', 'दवाई', 'दवा', 'औषध']);
+const ACK = /^\s*(?:theek hai|thik hai|ठीक है|ठीक आहे|theek aahe|thik aahe|ok(?:ay)?|haan|ha|ho|hoy|हाँ|हो|accha|achha|बरं|bara|yes|ji|जी)[\s.!।,]*$/iu;
+
+/**
+ * Who said this? { speaker: 'doctor'|'patient', confident, why, drugs } from the words alone.
+ * `rulesActions` (parseDoctor output) is passed in so this stays a pure function of the text.
+ */
+export function classifySpeaker(text, { rulesActions = [], previous = null } = {}) {
+  const t = normalize(String(text || ''));
+  const drugs = [...new Set(findDrugMentions(t, { fuzzy: false }).map((m) => m.drug?.generic || m.generic).filter(Boolean))];
+  const acts = rulesActions.filter((a) => a.type !== 'note');
+  const commands = acts.filter((a) => a.type === 'command');
+  const orders = acts.filter((a) => a.type !== 'command');
+  let doc = 0;
+  let pat = 0;
+  const why = [];
+  if (ACK.test(t)) return { speaker: previous === 'doctor' ? 'patient' : 'doctor', confident: false, why: 'short reply', drugs: [] };
+  if (commands.length) {
+    doc += 3;
+    why.push('command');
+  }
+  const STRONG = ['add_med', 'set_med', 'update_med', 'change_value', 'set_value', 'remove_med', 'template', 'repeat_meds', 'tests', 'follow_up', 'document', 'advice'];
+  // A change with no medicine named ("2 divas", "ratri") is weak: patients say durations too.
+  const strong = (a) => STRONG.includes(a.type) && !(['update_med', 'change_value'].includes(a.type) && !a.target && !a.medId) && !(a.type === 'advice' && !a.text);
+  if (orders.some(strong)) {
+    doc += 3;
+    why.push('order');
+  } else if (orders.some((a) => ['vitals', 'diagnosis', 'finding'].includes(a.type))) {
+    doc += 1;
+    why.push('exam');
+  }
+  if (DOCTOR_WORDS.test(t)) {
+    doc += 1;
+    why.push('doctor words');
+  }
+  const p = parsePatient(t);
+  if (p.symptoms.length) {
+    pat += 2;
+    why.push('symptoms');
+  }
+  if (FIRST_PERSON.test(t)) {
+    pat += 2;
+    why.push('first person');
+  }
+  if (PATIENT_ONLY.test(t)) {
+    pat += 3;
+    why.push('addresses the doctor');
+  }
+  if (p.symptoms.length && SYMPTOM_FEELING.test(t) && !orders.some((a) => a.type === 'add_med')) pat += 1;
+  if (/^\s*(?:doctor|doc|daktar|डॉक्टर)\b/iu.test(t)) {
+    pat += 3;
+    why.push('addresses the doctor');
+  }
+  const asks = isQuestion(t) || /[?？]\s*$/.test(t);
+  if (asks && DOCTOR_QUESTION.test(t)) {
+    doc += 3;
+    why.push('history question');
+  } else if (asks && MED_WORDS.test(t)) {
+    pat += 4;
+    doc -= 3;
+    why.push('asks about medicine');
+  } else if (asks && !DOCTOR_WORDS.test(t)) pat += 1;
+  if (drugs.length && TAKING.test(t)) {
+    pat += 3; // "main Metformin le raha hoon": a current medicine, not an order
+    doc -= 3;
+    why.push('already taking');
+  }
+  const speaker = doc > pat ? 'doctor' : pat > doc ? 'patient' : previous === 'doctor' ? 'patient' : 'doctor';
+  const confident = Math.abs(doc - pat) >= 2;
+  return { speaker, confident, why: why.join(', ') || 'no clue', drugs };
+}
+
+/** Short acknowledgements ("theek hai", "ok") are said by patients too: never a command when speakers are automatic. */
+export const isBareAck = (text) => ACK.test(String(text || ''));
+
+// ---------------------------------------------------------------- ops and replay
+const MED_ID_ACTIONS = new Set(['set_med', 'remove_med', 'update_med', 'change_value', 'set_value']);
+
+/** Remember which medicine (by name) each id-based action meant, so a replay can find it again. */
+export function portableActions(actions, draft) {
+  const byId = new Map(draft.medicines.map((m) => [m.id, m.generic]));
+  return actions
+    .filter((a) => a.type !== 'command')
+    .map((a) => (MED_ID_ACTIONS.has(a.type) && a.medId ? { ...a, _generic: byId.get(a.medId) || null } : { ...a }));
+}
+
+function resolve(actions, draft) {
+  const out = [];
+  for (const a of actions) {
+    if (!a._generic) {
+      out.push(a);
+      continue;
+    }
+    const m = [...draft.medicines].reverse().find((x) => x.generic === a._generic);
+    if (!m) continue; // the medicine is not in the draft any more (e.g. its line was flipped to the patient)
+    const { _generic, ...rest } = a;
+    out.push({ ...rest, medId: m.id });
+  }
+  return out;
+}
+
+/** Apply one op to the draft (pure). */
+export function applyOp(draft, op, ctx) {
+  if (op.kind === 'complaint') return addComplaint(draft, op.complaint);
+  if (op.kind === 'actions') {
+    const focus = op.focusGeneric ? [...draft.medicines].reverse().find((m) => m.generic === op.focusGeneric)?.id || null : null;
+    const acts = resolve(op.actions, draft);
+    if (!acts.length) return draft;
+    return applyActions(focus ? { ...draft, focusMedId: focus } : draft, acts, { ...ctx, mode: op.mode || 'edit' }).draft;
+  }
+  if (op.kind === 'manual') return applyManual(draft, op.edit, ctx);
+  return draft;
+}
+
+/** A hand edit, replayed after everything said. Marks what the doctor edited. */
+function applyManual(draftIn, e, ctx) {
+  let draft = draftIn;
+  if (e.op === 'med_update' || e.op === 'med_remove') {
+    const med = [...draft.medicines].reverse().find((m) => m.generic === e.generic);
+    if (!med) return draft;
+    if (e.op === 'med_remove') return applyActions(draft, [{ type: 'remove_med', medId: med.id }], { ...ctx, mode: 'edit' }).draft;
+    const { fields: f, errors } = medFieldsFromForm(e.fields, med);
+    if (errors.length) return draft;
+    draft = applyActions(draft, [{ type: 'set_med', medId: med.id, med: { ...f, ambiguous: f.ambiguous !== undefined ? f.ambiguous : med.ambiguous } }], { ...ctx, mode: 'edit' }).draft;
+    const m2 = draft.medicines.find((m) => m.id === med.id);
+    if (m2) m2.editedFields = [...new Set([...(m2.editedFields || []), ...Object.keys(e.fields)])];
+    return draft;
+  }
+  if (e.op === 'med_add') {
+    if (draft.medicines.some((m) => m.generic === e.med.generic && m.manual)) return draft;
+    draft = applyActions(draft, [{ type: 'add_med', med: e.med }], { ...ctx, mode: 'edit' }).draft;
+    const m2 = draft.medicines.at(-1);
+    if (m2) Object.assign(m2, { manual: true, editedFields: ['all'] });
+    return draft;
+  }
+  if (e.op === 'set') {
+    draft = structuredClone(draft);
+    draft[e.field] = structuredClone(e.value);
+    draft.editedFields = [...new Set([...(draft.editedFields || []), e.field])];
+    return draft;
+  }
+  if (e.op === 'note') {
+    draft = structuredClone(draft);
+    if (!draft.findings.includes(e.text)) draft.findings.push(e.text);
+    return draft;
+  }
+  if (e.op === 'vitals_merge') {
+    draft = structuredClone(draft);
+    Object.assign(draft.vitals, e.values);
+    draft.vitalsSource = { ...(draft.vitalsSource || {}), ...e.sources };
+    return draft;
+  }
+  return draft;
+}
+
+/** The whole draft from the conversation: spoken ops in order, then hand edits. */
+export function rebuildDraft(ops, patient, ctx) {
+  const live = ops.filter((o) => !o.undone);
+  // A visit switched to automatic speakers part-way starts from the draft it had then.
+  const base = ops.find((o) => o.kind === 'base');
+  let draft = base ? structuredClone(base.draft) : emptyDraft(patient);
+  for (const op of live.filter((o) => o.kind !== 'manual')) draft = applyOp(draft, op, ctx);
+  for (const op of live.filter((o) => o.kind === 'manual')) draft = applyOp(draft, op, ctx);
+  draft.focusMedId = null;
+  return draft;
+}
+
+/** Which fields changed between two drafts, for the "just changed" highlight. */
+export function changedKeys(prev, cur) {
+  const keys = [];
+  const pm = new Map((prev?.medicines || []).map((m) => [m.id, m]));
+  for (const m of cur.medicines) {
+    const o = pm.get(m.id);
+    if (!o || o.generic !== m.generic) keys.push(`med:${m.id}`);
+    else for (const k of ['strength', 'dose', 'frequency', 'durationDays', 'food', 'brand']) if (JSON.stringify(o[k] ?? null) !== JSON.stringify(m[k] ?? null)) keys.push(`med:${m.id}:${k}`);
+  }
+  for (const k of ['complaints', 'vitals', 'findings', 'diagnosis', 'tests', 'advice', 'followUp', 'documents']) if (JSON.stringify(prev?.[k] ?? null) !== JSON.stringify(cur[k] ?? null)) keys.push(k);
+  return keys;
+}
+
+/** The op for one line, given who said it. Doctor lines need their understood actions (passed in). */
+export function patientOp(line) {
+  return { kind: 'complaint', lineId: line.id, complaint: parsePatient(line.text) };
+}
+
+export { parseDoctor };
