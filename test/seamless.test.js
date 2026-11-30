@@ -77,6 +77,7 @@ test('Ramesh, no toggle: complaint from the patient, medicines from the doctor, 
   const c = await say(v, 'Kab se khokla aahe?');
   assert.equal(c.line.speaker, 'doctor');
   assert.equal(c.readback, null);
+  assert.deepEqual(c.visit.draft.notes, [], 'a question is not a "not understood" note');
 
   const d = await say(v, 'Amoxicillin hatao. Azithromycin 500 roz ek vela, teen divas.');
   assert.deepEqual(meds(d), ['Paracetamol 650 mg 1-1-1', 'Azithromycin 500 mg 1-0-0']);

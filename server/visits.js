@@ -127,7 +127,7 @@ export function visitsRouter(store) {
   /** The effect of one doctor line, worked out once (understanding may call the AI) and kept as an op. */
   async function doctorOp(s, p, line) {
     const u = await understandDoctorLine(line.text, s.draft, ctxFor(p));
-    const acts = u.actions.filter((a) => a.type !== 'command');
+    const acts = u.actions.filter((a) => a.type !== 'command' && a.type !== 'note');
     return { op: acts.length ? { kind: 'actions', lineId: line.id, actions: portableActions(acts, s.draft), mode: s.draft.medicines.length ? 'edit' : 'dictation' } : null, u };
   }
 
@@ -361,6 +361,9 @@ export function visitsRouter(store) {
       const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
       // OpenAI understanding for medicines when the key is set (validated), rules otherwise / as fallback.
       const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
+      // A conversation is full of questions and chatter: with automatic speakers, what is not
+      // understood stays in the transcript instead of piling up as "not understood" notes.
+      if (s.auto) u.actions = u.actions.filter((a) => a.type !== 'note');
       extra.understanding = { engine: u.understanding, ms: u.llmMs, fallback: u.fallback, reason: u.reason || null, dropped: u.dropped, model: u.model || null };
       line.understanding = u.understanding;
       if (u.understanding === 'openai' || u.fallback) console.log(`[understanding] ${u.understanding}${u.reason ? ` [${u.reason}]` : ''}${u.llmMs != null ? ` ${u.llmMs} ms` : ''}${u.fallback ? ` (${u.fallback === 'clean line' ? 'clean line, no GPT' : /no medicines/.test(u.fallback) ? u.fallback : `fallback: ${u.fallback}`})` : ''}${u.dropped?.length ? ` dropped: ${u.dropped.join('; ')}` : ''}`);
