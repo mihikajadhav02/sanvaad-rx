@@ -23,6 +23,15 @@ export function dueDate(item, today) {
   return null;
 }
 
+/** The last day it can still be done on time: a month-only date ("due Dec 2026") runs to the end of that month. */
+export function dueBy(item, today) {
+  const d = dueDate(item, today);
+  if (!d || (item.due && /^\d{4}-\d{2}-\d{2}$/.test(item.due))) return d;
+  if (!/due\s+[A-Za-z]{3}[a-z]*\s+\d{4}/i.test(String(item.text || ''))) return d;
+  const [y, m] = d.split('-').map(Number);
+  return iso(new Date(Date.UTC(y, m, 0))); // day 0 of the next month = last day of this one
+}
+
 const NOT_WARNINGS = new Set(['allergy', 'missing', 'weight_needed', 'ambiguous']);
 
 /**
@@ -54,7 +63,7 @@ export function computeDaySummary(db, today) {
       const d = dueDate(item, today);
       if (!d) continue;
       const diff = dayDiff(d, today);
-      if (diff < 0) due.push({ patientId: p.id, patient: p.name, text: item.text, due: d, status: 'overdue' });
+      if (dayDiff(dueBy(item, today), today) < 0) due.push({ patientId: p.id, patient: p.name, text: item.text, due: d, status: 'overdue' });
       else if (diff <= 7) due.push({ patientId: p.id, patient: p.name, text: item.text, due: d, status: 'due soon' });
     }
   }

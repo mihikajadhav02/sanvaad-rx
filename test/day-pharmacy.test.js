@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parsePincode, parsePharmacyChoice, isOrderRequest, orderLines, optionLine } from '../server/pharmacy.js';
-import { dueDate } from '../server/day.js';
+import { dueDate, dueBy } from '../server/day.js';
 
 const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
 const ph = seed.pharmacies;
@@ -35,6 +35,11 @@ test('due dates from pending notes', () => {
   assert.equal(dueDate({ text: 'HbA1c test ordered on 12 Nov, not done yet' }, '2026-11-29'), '2026-11-26');
   assert.equal(dueDate({ text: 'Lipid profile due Dec 2026' }, '2026-11-29'), '2026-12-01');
   assert.equal(dueDate({ due: '2026-12-04' }, '2026-11-29'), '2026-12-04');
+  // A month-only date is due during that month: overdue only once the month is over.
+  assert.equal(dueBy({ text: 'Lipid profile due Dec 2026' }, '2026-12-02'), '2026-12-31');
+  assert.equal(dueBy({ text: 'Typhoid booster due Feb 2027' }, '2027-02-10'), '2027-02-28');
+  assert.equal(dueBy({ due: '2026-12-04' }, '2026-11-29'), '2026-12-04');
+  assert.equal(dueBy({ text: 'HbA1c test ordered on 12 Nov, not done yet' }, '2026-11-29'), '2026-11-26');
 });
 
 test('time saved: an estimate against a handwritten prescription (2 min), never negative', async () => {
