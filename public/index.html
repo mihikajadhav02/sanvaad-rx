@@ -26,6 +26,7 @@
       </div>
       <div class="status-chip" id="status-chip" title="Active providers">Checking providers…</div>
       <button class="btn btn-ghost btn-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">📨 Questions <span class="badge" id="inbox-count" hidden>0</span></button>
+      <button class="btn btn-ghost" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
       <button class="btn btn-ghost" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
     </div>
   </header>
@@ -46,6 +47,7 @@
         <span class="muted" id="queue-date"></span>
       </div>
       <ol class="queue" id="queue"></ol>
+      <p class="play-hint" id="play-hint" role="status" hidden>Press ▶ to hear a full doctor–patient visit.</p>
       <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
         title="Or say: “Naya patient, &lt;name&gt;, &lt;age&gt; saal”">+ New patient</button>
       <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">📊 Aaj ka summary</button>
@@ -272,6 +274,23 @@
         </div>
       </div>
       <iframe id="patient-frame" title="Patient view" class="print-frame" allow="microphone; autoplay"></iframe>
+    </div>
+  </dialog>
+
+  <dialog id="welcome-dialog" class="dialog dialog-narrow welcome" aria-labelledby="welcome-title" aria-describedby="welcome-text">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="welcome-title">Welcome to Sanvaad Rx</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-welcome="close" aria-label="Close">✕</button>
+      </div>
+      <p id="welcome-text" class="welcome-text">A voice-first prescription assistant for OPD doctors. The doctor and patient just talk, in Marathi, Hindi or English. The prescription fills itself, safety alerts appear quietly for the doctor, and the patient gets it explained in their language.</p>
+      <div class="welcome-actions">
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="welcome-play" data-welcome="play" aria-describedby="welcome-play-note" autofocus>▶ Play a sample visit</button>
+        <p class="small welcome-note" id="welcome-play-note">Hear a full doctor–patient visit in Marathi, with recorded AI voices (Sarvam Bulbul). No microphone needed.</p>
+        <button type="button" class="btn btn-secondary btn-block" data-welcome="tour">Take the 2-minute tour</button>
+        <button type="button" class="btn btn-ghost btn-block" data-welcome="try">Try it yourself</button>
+      </div>
+      <p class="small welcome-tips">Want to talk to it yourself? Use Chrome and allow the microphone. Free server: the first load can take up to a minute. No sign-up; all data is fictional.</p>
     </div>
   </dialog>
 

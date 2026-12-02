@@ -8,6 +8,7 @@ import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupport
 import { speak, stopSpeaking, ttsAvailable, MUTED } from './tts.js';
 import { createDemoPlayer } from './demo.js';
 import { startTour } from './tour.js';
+import { initWelcome } from './welcome.js';
 import { exposeAudioHost, unlockAudio, speakPatient, playHere, stopPatientVoice } from './patient-voice.js';
 import { speakLine } from './line-voice.js';
 
@@ -2499,6 +2500,12 @@ async function init() {
     unlockAudio();
     startTour();
   });
+  // First visit: a short welcome with ▶ Play a sample visit (skipped in automated runs).
+  try {
+    initWelcome({ playSample: (id) => playSample(id).catch(showError), startTour, unlockAudio });
+  } catch (err) {
+    console.error('[init] welcome failed:', err);
+  }
   try {
     state.health = await api.health();
   } catch {

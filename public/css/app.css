@@ -442,3 +442,23 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .safety-pop .sp-item:first-of-type { border-top: 0; }
 .safety-pop .sp-src, .flag-src { font-size: 0.8rem; color: #6b4a46; }
 .safety-pop .sp-actions { display: flex; gap: 0.5rem; margin-top: 0.3rem; flex-wrap: wrap; }
+
+/* Welcome dialog (first visit, or "How to use" in the header). */
+.welcome .dialog-head h2 { font-size: 1.35rem; }
+.welcome-text { margin: 0 0 1rem; font-size: 1.02rem; }
+.welcome-actions { display: flex; flex-direction: column; gap: 0.55rem; }
+.welcome-note { margin: -0.2rem 0 0.35rem; color: var(--muted); text-align: center; }
+.welcome-tips { margin: 1rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--line); color: var(--muted); }
+.welcome .btn:focus-visible, .btn-link:focus-visible, .q-play:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+@media (max-width: 520px) { .welcome .dialog-inner { padding: 1rem; } .welcome-text { font-size: 0.97rem; } }
+/* After the welcome closes without playing: the ▶ buttons pulse gently for ~5 s, with a hint. */
+.play-hint { margin: 0.3rem 0 0.6rem; padding: 0.4rem 0.6rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.88rem; font-weight: 600; }
+@keyframes play-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(15 118 110 / 45%); } 50% { box-shadow: 0 0 0 6px rgb(15 118 110 / 0%); } }
+.welcome-pulse .q-play, .welcome-pulse #sample-buttons [data-play] { animation: play-pulse 1.25s ease-in-out 4; border-color: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .welcome-pulse .q-play, .welcome-pulse #sample-buttons [data-play] { animation: none; outline: 2px solid var(--accent); } }
+/* Phone width: the header buttons (Questions, How to use, Settings) wrap under the brand instead of overflowing. */
+@media (max-width: 760px) {
+  .app-header { flex-wrap: wrap; gap: 0.5rem; padding: 0.5rem 0.8rem; }
+  .header-right { max-width: 100%; flex-wrap: wrap; gap: 0.4rem; flex-shrink: 1; }
+  .header-right .btn { padding: 0.4rem 0.7rem; white-space: nowrap; }
+}
