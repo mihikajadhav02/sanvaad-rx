@@ -138,7 +138,7 @@ export class ClipEngine {
         const blob = new Blob(chunks, { type: mime });
         // Never upload an empty or header-only blob.
         if (blob.size < MIN_BLOB_BYTES) this.h.onDropped?.({ reason: 'empty recording', bytes: blob.size, ...info });
-        else this.h.onSegment?.({ blob, mime, speechEndAt, cutAt, reason });
+        else this.h.onSegment?.({ blob, mime, speechEndAt, cutAt, reason, voicedMs: info.voicedMs });
         resolve();
       };
     });

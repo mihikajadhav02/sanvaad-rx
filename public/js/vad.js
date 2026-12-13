@@ -6,10 +6,20 @@
 const LOUD_RMS = 0.45;
 
 /** A clip that is mostly silence is not worth sending (saves a transcription call and a "Phir se boliye"). */
-// A soft "haan" / "ho" is about 150-200 ms of voice: kept, not dropped as noise.
-export function mostlySilent({ voicedMs = 0, speechMs = 0 } = {}, { minVoicedMs = 150, minRatio = 0.2 } = {}) {
+// Anything with a little voice in it is sent (a soft "haan" is ~150 ms; even less is kept). Only clips
+// that are really empty are skipped: on silence the transcriber invents words ("Thank you.").
+export function mostlySilent({ voicedMs = 0, speechMs = 0 } = {}, { minVoicedMs = 90, minRatio = 0.2 } = {}) {
   if (voicedMs < minVoicedMs) return true;
   return speechMs > 0 && voicedMs / speechMs < minRatio;
+}
+
+/**
+ * What transcribers typically invent from silence or room noise. Ignored only when the clip had very little
+ * voice; said in a real sentence, the same words are kept.
+ */
+export const SILENCE_PHANTOMS = /^\s*(?:thank you(?: (?:so much|very much|for watching))?|thanks(?: for watching)?|you|bye|okay|subtitles? by.*|please subscribe.*|धन्यवाद|शुक्रिया|thank you for watching!?)[\s.!।]*$/iu;
+export function phantomFromSilence(text, voicedMs) {
+  return voicedMs != null && voicedMs < 400 && SILENCE_PHANTOMS.test(String(text || ''));
 }
 
 /** "quiet" when even the loudest moment was faint, "loud" when much of it was near clipping, else null. */

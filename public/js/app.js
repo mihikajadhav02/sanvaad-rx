@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL, isLocalHost } from './util.js';
 import { renderHealthCard } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
+import { phantomFromSilence } from './vad.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
 import { speak, stopSpeaking, ttsAvailable, MUTED } from './tts.js';
 import { createDemoPlayer } from './demo.js';
@@ -308,6 +309,8 @@ function onClip(seg) {
     timing.queueMs = Math.max(0, performance.now() - up0 - timing.sttMs);
     setInterim('');
     if (!out.text) return;
+    // A near-silent clip that came back as "Thank you." / "Thanks for watching": the transcriber's invention.
+    if (phantomFromSilence(out.text, seg.voicedMs)) return;
     if (state.consentListening) return handleConsentAnswer(out.text, 'voice');
     await handleText(out.text, speaker, timing, 'voice');
   }).finally(() => {

@@ -1,7 +1,7 @@
 // Voice activity detection (public/js/vad.js is a pure module shared with the browser).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vad, mostlySilent, levelHint } from '../public/js/vad.js';
+import { Vad, mostlySilent, levelHint, phantomFromSilence } from '../public/js/vad.js';
 
 /** Run a level script: [[rms, durationMs], ...] at 30 ms frames. Returns events with times. */
 function run(vad, script, opts) {
@@ -93,7 +93,8 @@ test('mostly silence is not sent: a short sound between pauses, or a sparse crac
   assert.equal(mostlySilent(sparse), true);
   assert.equal(mostlySilent({ voicedMs: 1500, speechMs: 1600 }), false); // a normal sentence
   assert.equal(mostlySilent({ voicedMs: 200, speechMs: 300 }), false); // a soft "haan" / "ho" is kept
-  assert.equal(mostlySilent({ voicedMs: 100, speechMs: 200 }), true); // a click: too little voice
+  assert.equal(mostlySilent({ voicedMs: 100, speechMs: 200 }), false); // even a very short reply is sent
+  assert.equal(mostlySilent({ voicedMs: 60, speechMs: 200 }), true); // a click: too little voice
   assert.equal(mostlySilent({ voicedMs: 400, speechMs: 4000 }), true); // 10% voiced
 });
 
@@ -138,4 +139,12 @@ test('a soft trailing-off ("…aur raat ko khansi bhi", said quietly) stays in t
   assert.ok(cut.speechEndAt >= 1700, `ends after the soft part (${cut.speechEndAt})`);
   // The same soft level alone, with no clear speech, never starts a clip (room noise stays out).
   assert.deepEqual(run(new Vad(), [[0.002, 300], [0.009, 1500], [0.002, 900]]).map((e) => e.type), []);
+});
+
+test('send everything with voice in it; only the transcriber\'s silence inventions are ignored', () => {
+  assert.equal(phantomFromSilence('Thank you.', 120), true);
+  assert.equal(phantomFromSilence('Thanks for watching!', 200), true);
+  assert.equal(phantomFromSilence('Thank you.', 900), false, 'a real "thank you" in clear speech is kept');
+  assert.equal(phantomFromSilence('haan', 120), false, 'a real short reply is kept');
+  assert.equal(phantomFromSilence('Paracetamol 650', 150), false);
 });
