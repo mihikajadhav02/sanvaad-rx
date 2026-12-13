@@ -457,3 +457,4 @@ button, input, select, textarea { font-family: inherit; }
     font-size: 0; background: var(--teal); color: #fff; border: 0; }
   body.queue-collapsed #btn-new-patient::before { content: "+"; width: 100%; text-align: center; font-size: 1.6rem; line-height: 1; font-weight: 500; }
 }
+#handoff-pdf, #act-pdf { display: none !important; }

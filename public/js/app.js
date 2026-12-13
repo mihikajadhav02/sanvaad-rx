@@ -611,7 +611,7 @@ async function waitGap(ms, token) {
 async function askConsent() {
   const v = state.visit;
   if (!v || v.consent) return;
-  $('#consent-status').textContent = 'Asking…';
+  $('#consent-status').textContent = '';
   await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
   const e = eng();
   if (!e) {
@@ -620,7 +620,7 @@ async function askConsent() {
   }
   state.consentListening = true;
   renderMicState();
-  $('#consent-status').textContent = 'Listening for the answer (हो / हां / yes · नाही / नहीं / no)…';
+  $('#consent-status').textContent = '';
   try {
     await e.listenOnce(SPEECH_LANG[state.patient.language] || 'hi-IN');
   } catch (err) {
@@ -633,7 +633,7 @@ async function askConsent() {
     if (!state.consentListening) return;
     state.consentListening = false;
     e.stop();
-    $('#consent-status').textContent = 'Did not hear an answer. Tap Yes or No, or ask again.';
+    $('#consent-status').textContent = '';
     if (state.wantListening) startListening();
   }, 9000);
 }
@@ -2272,7 +2272,7 @@ const demo = createDemoPlayer({
   closePatient: async () => closePatient(),
   askConsentAloud: async () => {
     const v = state.visit;
-    $('#consent-status').textContent = 'Asking…';
+    $('#consent-status').textContent = '';
     await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
   },
   answerConsent: async (answer) => {
