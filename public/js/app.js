@@ -747,12 +747,8 @@ function renderHome() {
   const surname = h.doctor.name.split(/\s+/).filter(Boolean).at(-1);
   $('#home-greeting').textContent = surname ? `${greeting()}, Dr. ${surname}` : greeting();
   const day = new Date(`${h.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
-  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, h.doctor.clinic].filter(Boolean).join(' · ');
-
-  const { total, done, waiting } = h.counts;
-  $('#home-progress').hidden = !total;
-  $('#home-progress-text').innerHTML = `<strong>${done}</strong> of ${total} seen · ${waiting} waiting`;
-  $('#home-progress-fill').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+  const { total, done } = h.counts;
+  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, total ? `${done} of ${total} seen` : ''].filter(Boolean).join(' · ');
 
   // Up next (or the patient still open from before)
   const n = h.hero;
@@ -791,52 +787,10 @@ function renderHome() {
     play.hidden = true;
     play.dataset.play = '';
   }
-  $('#home-then').innerHTML = h.then.length
-    ? `<li class="ht-label">After that</li>${h.then.map((q) => `<li><button type="button" class="ht-item" data-open="${esc(q.id)}"><span class="ht-token">${esc(q.token)}</span>${esc(q.name)}${q.isNew ? ' <span class="ht-new">new</span>' : ''}</button></li>`).join('')}${h.laterCount ? `<li class="ht-more">+${h.laterCount} more</li>` : ''}`
-    : '';
-
-  // Today so far
-  const st = h.stats;
-  const tile = (value, label, hint) => `<div class="hstat"><div class="hstat-value">${value ?? '<span class="muted">—</span>'}</div><div class="hstat-label">${label}</div>${hint ? `<div class="hstat-hint">${hint}</div>` : ''}</div>`;
-  $('#home-stats').innerHTML = [
-    tile(esc(st.seen), 'Patients seen'),
-    tile(st.avgRxMs != null ? esc(fmtDur(st.avgRxMs)) : null, 'Avg. Rx time', st.avgRxMs == null ? 'after the first approval' : ''),
-    tile(st.savedMinutes ? `~${esc(st.savedMinutes)}<small> min</small>` : null, 'Time saved', 'est. vs handwriting'),
-    tile(esc(st.safetyCatches), 'Safety catches', 'allergies and warnings'),
-  ].join('');
-
-  // Done today
-  $('#home-recent').innerHTML = h.recent.length
-    ? h.recent.map((v) => `<li><button type="button" class="hl-item" data-open="${esc(v.patientId)}">
-        <span class="hl-time">${esc(fmtClock(v.approvedAt))}</span>
-        <span class="hl-main"><span class="hl-title">${esc(v.patient)}${v.flagged ? ' <span class="hl-flag" title="A red safety flag was raised in this visit">flag caught</span>' : ''}</span>
-          <span class="hl-sub">${esc(v.diagnosis || v.medicines.join(', ') || 'Prescription confirmed')}</span></span>
-        ${v.ms != null ? `<span class="hl-meta" title="Time on this prescription">${esc(fmtDur(v.ms))}</span>` : ''}
-      </button></li>`).join('')
-    : '<li class="hl-empty">Approved prescriptions appear here, so you can reopen one in a tap.</li>';
-
-  // Needs you: patient questions first, then overdue, then due this week
-  const inQueue = new Set(state.queue.map((q) => q.id));
-  const needs = [
-    ...h.questions.map((q) => `<li><button type="button" class="hl-item" data-inbox>
-        <span class="hl-dot dot-blue" aria-hidden="true"></span>
-        <span class="hl-main"><span class="hl-title">${esc(q.patient)} asked</span><span class="hl-sub">“${esc(q.en || q.text)}”</span></span>
-        <span class="hl-meta">Answer</span></button></li>`),
-    ...h.due.map((d) => {
-      const tag = d.status === 'overdue' ? '<span class="hl-tag tag-red">Overdue</span>' : '<span class="hl-tag tag-amber">This week</span>';
-      const body = `<span class="hl-dot ${d.status === 'overdue' ? 'dot-red' : 'dot-amber'}" aria-hidden="true"></span>
-        <span class="hl-main"><span class="hl-title">${esc(d.patient)}</span><span class="hl-sub">${esc(d.text)}</span></span>${tag}`;
-      return inQueue.has(d.patientId) ? `<li><button type="button" class="hl-item" data-open="${esc(d.patientId)}">${body}</button></li>` : `<li><div class="hl-item">${body}</div></li>`;
-    }),
-  ];
-  $('#home-needs').innerHTML = needs.length ? needs.join('') : '<li class="hl-empty">All clear. Nothing is waiting on you.</li>';
-  $('#home-needs-count').hidden = !needs.length;
-  $('#home-needs-count').textContent = needs.length;
 }
 
 function wireHome() {
   $('#btn-nav-home').addEventListener('click', () => goHome());
-  $('#home-summary').addEventListener('click', () => showDaySummary({ speak: false }).catch(showError));
   $('#consult-empty').addEventListener('click', (e) => {
     const open = e.target.closest('[data-open]');
     if (open) return openPatient(open.dataset.open).catch(showError);
@@ -1066,7 +1020,9 @@ function renderTemplates() {
 }
 
 function renderSampleButtons() {
-  $('#sample-buttons').innerHTML = state.queue
+  const sampleButtons = document.getElementById('sample-buttons');
+  if (!sampleButtons) return; // the home screen no longer lists samples (the start card and ▶ in the queue do)
+  sampleButtons.innerHTML = state.queue
     .filter((q) => q.hasDemo)
     .map((q) => `<button type="button" class="btn btn-secondary btn-sm" data-play="${esc(q.id)}">▶ ${esc(q.token)} · ${esc(q.name.split(' ')[0])}</button>`)
     .join('');
