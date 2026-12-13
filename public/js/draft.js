@@ -166,7 +166,6 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
       ${draft.medicines.length || !locked
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
         : ''}
-      ${!draft.medicines.length && !locked ? '<div class="muted small">Say “Paracetamol 650 teen baar paanch din”, or tap “+ Add medicine”.</div>' : ''}
       ${flagsFolded(general)}
     </div></div>`}
     ${shown('vitals') ? box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>') : ''}

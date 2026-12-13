@@ -615,7 +615,7 @@ async function askConsent() {
   await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
   const e = eng();
   if (!e) {
-    $('#consent-status').textContent = 'Tap Yes or No.';
+    $('#consent-status').textContent = '';
     return;
   }
   state.consentListening = true;
@@ -1034,8 +1034,8 @@ function renderDraftView() {
   $('#approve-row').hidden = locked && !v.amending;
   const nRed = v.flags.filter((f) => f.blocking && f.severity === 'red').length;
   const nFill = v.flags.filter((f) => f.blocking && f.severity !== 'red').length;
-  $('#approve-hint').textContent = locked ? '' : v.canApprove ? (v.draft.medicines.length ? 'Ready to approve' : '') : [nRed && `${nRed} must-fix`, nFill && `${nFill} to fill in`].filter(Boolean).join(' · ');
-  if (!locked && v.canApprove && emptyRx) $('#approve-hint').textContent = 'Say or add a medicine, test or advice first';
+  $('#approve-hint').textContent = locked ? '' : v.canApprove ? '' : [nRed && `${nRed} must-fix`, nFill && `${nFill} to fill in`].filter(Boolean).join(' · ');
+  if (!locked && v.canApprove && emptyRx) $('#approve-hint').textContent = '';
   $('#approve-hint').className = `small approve-hint ${v.canApprove && !emptyRx ? 'ok' : 'blocked'}`;
   $('#btn-lab-photo').disabled = locked;
   // After confirmation: one clear "Hand to patient" panel.
