@@ -52,6 +52,7 @@ export const api = {
   clinic: () => request('GET', '/api/settings/clinic'),
   saveClinic: (body) => request('PUT', '/api/settings/clinic', body),
   setVoice: (lang, voice) => request('PUT', '/api/settings/voices', { lang, voice }),
+  appVoice: (text, lang) => request('POST', '/api/tts/app', { text, lang }),
   previewVoice: (lang, voice) => request('POST', '/api/tts/preview', { lang, voice }),
   answerQuestion: (visitId, qid, body) => request('POST', `/api/visits/${visitId}/questions/${encodeURIComponent(qid)}/answer`, body),
   drugs: () => request('GET', '/api/drugs'),

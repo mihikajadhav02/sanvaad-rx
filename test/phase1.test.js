@@ -89,7 +89,8 @@ test('GET /api/health reports providers without any secret values', async () => 
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.keys.OPENAI_API_KEY, 'not_set');
-  assert.deepEqual(body.providers, { voice: 'browser', understanding: 'rules', tts: 'browser' });
+  assert.deepEqual(body.providers, { voice: 'browser', understanding: 'rules', tts: 'browser', appVoice: 'browser' });
+  assert.equal(body.keys.SARVAM_API_KEY, 'not_set');
   assert.equal(body.models, null);
 });
 
