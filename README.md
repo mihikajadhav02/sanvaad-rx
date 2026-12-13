@@ -128,11 +128,14 @@ If the patient answers with a question about recording ("recording to nahi hogi 
 
 ## Pharmacy
 
-One question and one WhatsApp message; no extra pages, no prices, no cart.
+One question on the clinic screen, a WhatsApp message to the shop, and optional search links for the patient. No extra pages, no prices kept, no cart.
 
 1. **"Medicines from which shop?"** After confirmation the **Hand to the patient** panel asks this. The **patient** names the shop and the clinic types it (known shops autocomplete, A to Z, never ranked). The doctor never chooses a pharmacy. For a shop the clinic doesn't know, it can add the shop's WhatsApp number. **Change** replaces it.
-2. **The shop's message.** **Send to <shop>** opens WhatsApp (`wa.me`) to the shop with the medicines **exactly as prescribed**, one line each as on the A4 print: `1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food`. Brand names stay; nothing is substituted, priced or counted. The patient appears as first name and last initial. With no number on record, WhatsApp opens and asks which chat. A person at the clinic presses Send: there is no automatic sending.
+2. **The shop's message.** **Send prescription to <shop>** opens WhatsApp (`wa.me`) to the shop with the medicines **exactly as prescribed**, one line each as on the A4 print: `1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food`. Brand names stay; nothing is substituted, priced or counted. The patient appears as first name and last initial. With no number on record, WhatsApp opens and asks which chat. A person at the clinic presses Send: there is no automatic sending.
 3. **The patient's message** gets one line, in their language: *"Medicines being kept ready at <shop>."* (`READY_AT` in `server/questions.js`).
+4. **Buy online (the patient's choice).** The patient's WhatsApp message (the one **WhatsApp** tap) also carries a block each for **Tata 1mg**, **PharmEasy** and **Apollo 24/7**, with a link for every medicine. For each one the app uses, in order: the **product page** from a saved table of common medicines (`demo-data/pharmacy-links.json`: 215 PharmEasy pages for the brands and strengths in `server/drugs.js`, rebuilt with `node scripts/find-pharmacy-links.mjs`); a **live lookup** of PharmEasy's public search page (cached, 2.5 s limit; `PHARMACY_LIVE_LOOKUP=off` turns it off); otherwise the site's **search link**. A product is used only if its name is exactly the prescribed brand and strength (no "Plus", "ER" or other strength), so a near miss becomes a search link, never a wrong product. 1mg and Apollo fill their search pages in the browser, so they always get the search link. No prices or cart are kept here.
+
+The shop's message ends with a link to the prescription PDF (`/print/visit/<id>/rx.pdf`, no login, like the patient's page): `Prescription (PDF): …`.
 
 The three seeded shops (`demo-data/seed.json`) have made-up WhatsApp numbers. The day summary counts prescriptions sent to a shop. Re-ordering a refill is being redesigned: the patient page shows the "running out" alert only, and the old `POST /api/patients/:id/refill-order` stays on the server for that work.
 

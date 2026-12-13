@@ -60,7 +60,7 @@ let serverLog = '';
 before(async () => {
   assert.notEqual(PORT, 3000, 'never run the reliability suite on port 3000');
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-reliability-'));
-  const env = { ...process.env, DATA_DIR: dataDir, SANVAAD_SKIP_DOTENV: '1', PORT: String(PORT) };
+  const env = { ...process.env, DATA_DIR: dataDir, SANVAAD_SKIP_DOTENV: '1', PORT: String(PORT), PHARMACY_LIVE_LOOKUP: 'off' };
   delete env.OPENAI_API_KEY;
   proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   proc.stdout.on('data', (d) => { serverLog += d; });
@@ -571,7 +571,7 @@ describe('bad IDs are 404, not 500', () => {
     const routes = [
       'GET /api/visits/nope', 'GET /api/visits/nope/explain',
       'GET /api/visits/nope/fhir', 'GET /api/visits/nope/share', 'GET /api/visits/nope/qr.svg', 'GET /api/visits/nope/confirm-card',
-      'GET /api/visits/nope/aftercare', 'GET /api/visits/nope/questions',
+      'GET /api/visits/nope/aftercare', 'GET /api/visits/nope/questions', 'GET /api/visits/nope/pharmacy',
       'POST /api/visits/nope/approve', 'POST /api/visits/nope/utterance', 'POST /api/visits/nope/edit', 'POST /api/visits/nope/confirm',
       'POST /api/visits/nope/amend', 'POST /api/visits/nope/override', 'POST /api/visits/nope/undo', 'POST /api/visits/nope/consent',
       'POST /api/visits/nope/move-last', 'POST /api/visits/nope/readback', 'POST /api/visits/nope/pharmacy',

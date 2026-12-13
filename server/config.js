@@ -24,6 +24,9 @@ export const config = {
   // Base URL for links sent to patients (WhatsApp share). PUBLIC_URL wins; on Railway the generated
   // domain is used (TLS ends at Railway's edge, so the app itself only sees http). Otherwise the
   // request's own host is used, which is right for localhost and Docker.
+  // Live lookup of product links on online pharmacies' public search pages (PharmEasy). 'off' keeps
+  // only the saved table and search links (tests run with it off: no outside calls).
+  pharmacyLiveLookup: env('PHARMACY_LIVE_LOOKUP', 'on') !== 'off',
   publicUrl: (env('PUBLIC_URL', '') || (env('RAILWAY_PUBLIC_DOMAIN', '') ? `https://${env('RAILWAY_PUBLIC_DOMAIN', '')}` : '')).replace(/\/+$/, '') || null,
   // Behind another reverse proxy that sets X-Forwarded-Proto/Host, set TRUST_PROXY=1.
   trustProxy: env('TRUST_PROXY', '') === '1',

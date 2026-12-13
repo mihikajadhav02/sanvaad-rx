@@ -805,8 +805,19 @@ function goHome() {
   $('#consult-empty').scrollIntoView?.({ block: 'start' });
 }
 
+/**
+ * Who "Next patient" opens: the first waiting patient AFTER the one on screen, in token order;
+ * only when nobody after is waiting, the first one skipped earlier. Never the patient on screen.
+ */
+function nextWaiting() {
+  const q = state.queue || [];
+  const cur = state.patient ? q.findIndex((x) => x.id === state.patient.id) : -1;
+  const ok = (x) => x.status === 'waiting' && x.id !== state.patient?.id;
+  return q.slice(cur + 1).find(ok) || q.slice(0, Math.max(cur, 0)).find(ok) || null;
+}
+
 async function openNext() {
-  const n = state.queue.find((q) => q.status === 'waiting');
+  const n = nextWaiting();
   if (n) return openPatient(n.id);
   toast('Queue finished. Open “Aaj ka summary” for the day’s numbers.');
   return say('Queue khatam.');
@@ -958,7 +969,7 @@ function renderQueue() {
 function renderRailNext() {
   const b = document.getElementById('btn-rail-next');
   if (!b) return;
-  const n = state.queue.find((q) => q.status === 'waiting');
+  const n = nextWaiting();
   b.disabled = !n;
   b.innerHTML = n ? `Next patient <span class="rail-next-token">${esc(n.token)}</span>` : 'Queue done';
   b.title = n ? `Open token ${n.token}, ${n.name}. Or say “Agla patient”.` : 'Everyone on today’s list has been seen. Say “Aaj ka summary” for the day.';
@@ -2378,10 +2389,21 @@ function renderShop(v) {
   $('#shop-form').hidden = Boolean(shop) && !editing;
   $('#shop-done').hidden = !shop || editing;
   if (shop) {
+    // The visit's copy has no PDF link (it needs this server's public address): fetch the full message once.
+    const key = `${v.id}|${shop.at}|${v.confirmedAt}`;
+    const full = state.shopMsg?.key === key ? state.shopMsg.pharmacy : null;
+    if (!full && state.shopMsgLoading !== key) {
+      state.shopMsgLoading = key;
+      api.getPharmacy(v.id).then((r) => {
+        state.shopMsg = { key, pharmacy: r.pharmacy };
+        if (state.visit?.id === v.id) renderShop(state.visit);
+      }).catch(() => {}).finally(() => { if (state.shopMsgLoading === key) state.shopMsgLoading = null; });
+    }
+    const msg = (full || shop).wa;
     $('#shop-label').textContent = shop.name;
-    $('#shop-send').href = shop.wa.url;
-    $('#shop-send').textContent = `Send to ${shop.name}${shop.phone ? '' : ' (pick the chat)'}`;
-    $('#shop-send').title = shop.wa.text;
+    $('#shop-send').href = msg.url;
+    $('#shop-send').textContent = `Send prescription to ${shop.name}${shop.phone ? '' : ' (pick the chat)'}`;
+    $('#shop-send').title = msg.text;
   }
 }
 async function saveShop() {
@@ -2396,6 +2418,7 @@ async function saveShop() {
   state.shopEditing = null;
   state.share = null; // the patient's WhatsApp message now says where the medicines are kept ready
   state.visit = { ...state.visit, pharmacy: r.pharmacy };
+  state.shopMsg = { key: `${v.id}|${r.pharmacy.at}|${state.visit.confirmedAt}`, pharmacy: r.pharmacy }; // carries the PDF link
   renderShop(state.visit);
   toast(`Noted: ${r.pharmacy.name}. Tap Send to give the shop the prescription.`);
   return r.pharmacy;

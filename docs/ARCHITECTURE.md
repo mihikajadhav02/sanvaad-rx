@@ -55,6 +55,8 @@ One question on the clinic screen and one WhatsApp message. `server/pharmacy.js`
 | Typing aid | `GET /api/pharmacies` | known shops' `id` and `name` only, A to Z (never ranked or suggested) |
 | The patient names the shop | `POST /api/visits/:id/pharmacy` `{ name, phone? }` | 409 before confirmation, while amending, or with no medicines; 400 for an empty name or a phone that isn't 10–13 digits. `findPharmacy` matches a seeded shop by name and fills in its number. Stored as `session.pharmacy` and on the visit: `{ name, phone, pharmacyId, at, namedBy: 'patient' }`; the last one wins |
 | The shop's message | `pharmacyMessage` (`shopFor` in `visits.js`), returned by the POST, the visit view (`visit.pharmacy`) and `/share` | first name + last initial, then each medicine as `rxText` (`server/print.js`) prints it: brand kept, no quantities, prices or substitutes. `wa.me/<number>?text=…`, or `wa.me/?text=…` with no number |
+| PDF link in the shop's message | `shopFor(s, req)`: POST and `GET /api/visits/:id/pharmacy`, `/share` | `Prescription (PDF): <publicBase>/print/visit/:id/rx.pdf`; the visit view's copy has no link (no request to take the address from), so the clinic screen fetches `GET /visits/:id/pharmacy` once |
+| Buy online | `resolveLinks` (`server/pharmacy-lookup.js`) → `onlineMessages(draft, lang, resolved)` → `shareMessage(..., { online })` | per medicine and site: saved table (`demo-data/pharmacy-links.json`, `scripts/find-pharmacy-links.mjs`) → live lookup of PharmEasy's public search page (`lookupLive`, in-memory cache, `PHARMACY_LIVE_LOOKUP`) → search link. `matchesTerm` accepts only the exact brand and strength |
 | The patient's message | `shareMessage(..., { pharmacy })` | one line, `READY_AT[lang]` |
 | Day summary | `computeDaySummary` | `toPharmacy`: today's visits with a shop |
 | Refill (kept for later) | `POST /api/patients/:id/refill-order` | unchanged, not called by any page now: `pharmaciesFor`, `parsePharmacyChoice`, `orderSent` |
@@ -87,7 +89,7 @@ Under `/api`, from `server/visits.js`:
 
 - **Visit:** open, get, consent, utterance, edit, undo, move-last, lines/:lineId/speaker, refresh, override, suggestions/:sid, drug-mentions/:mid, readback, approve, confirm-card, confirm, amend, fhir.
 - **Patient side:** explain, question, questions/:qid/answer, questions, aftercare, played, share; `GET /questions/inbox`.
-- **Pharmacy:** `GET /pharmacies`, `POST /visits/:id/pharmacy`, `POST /patients/:id/refill-order` (kept for later).
+- **Pharmacy:** `GET /pharmacies`, `POST` and `GET /visits/:id/pharmacy`, `POST /patients/:id/refill-order` (kept for later).
 - **Other:** `POST /patients`, `POST /patients/:id/pregnancy`, `/visits/:id/lab-photo`, `/visits/:id/lab-values`, `/vocabulary` (GET, POST, DELETE `/:term`), `GET /drugs`, `GET /day-summary`, `POST /command`, `POST /stt`, `/tts`, `/tts/preview`, `GET /tts/:hash.mp3`, `/settings/clinic`, `/settings/signature`, `/settings/voices`, `/metrics`, `/metrics/latency`.
 
 Pages: `/` (workspace), `/about`, `/p/:visitId` (patient page and its own `manifest.webmanifest`), and `/print/visit/:visitId/rx`, `rx.pdf`, `doc/:index`, `lab`.

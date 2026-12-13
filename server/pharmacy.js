@@ -25,14 +25,49 @@ export function findPharmacy(list, name) {
  * Only the first name + initial and the medicines, line by line as printed. With no number on
  * record, the link opens WhatsApp without a contact so the clinic picks the shop's chat.
  */
-export function pharmacyMessage({ shop, draft, patient, doctor, date }) {
+export function pharmacyMessage({ shop, draft, patient, doctor, date, pdfUrl = null }) {
   const [first = 'Patient', last = ''] = String(patient?.name || '').split(/\s+/);
   const text = [
     `Prescription for ${first}${last ? ` ${last[0]}.` : ''} from ${doctor.name}${date ? ` (${date})` : ''}. Please keep these ready:`,
     ...draft.medicines.map((m, i) => `${i + 1}. ${rxText(m)}`),
+    ...(pdfUrl ? ['', `Prescription (PDF): ${pdfUrl}`] : []),
   ].join('\n');
   const phone = waPhone(shop.phone);
   return { phone, text, url: `https://wa.me/${phone || ''}?text=${encodeURIComponent(text)}` };
+}
+
+// ---- online pharmacies: search links the patient may use (their choice; no cart, no prices here) ----
+// Search URL patterns, one place to fix them if a site changes. All three open the site's search (checked 13 Dec 2026).
+export const ONLINE_PHARMACIES = [
+  { id: '1mg', name: 'Tata 1mg', search: (q) => `https://www.1mg.com/search/all?name=${encodeURIComponent(q)}` },
+  { id: 'pharmeasy', name: 'PharmEasy', search: (q) => `https://pharmeasy.in/search/all?name=${encodeURIComponent(q)}` },
+  { id: 'apollo', name: 'Apollo 24/7', search: (q) => `https://www.apollopharmacy.in/search-medicines/${encodeURIComponent(q)}` },
+];
+
+/** What to search for: the brand the doctor said ("Dolo 650", "Niftran 100 mg"), else generic + strength. */
+export function searchTerm(m) {
+  if (m.brand) return /\d/.test(m.brand) || !m.strength ? m.brand : `${m.brand} ${m.strength}`;
+  return [m.generic, m.form === 'syrup' ? 'syrup' : null, m.strength].filter(Boolean).join(' ');
+}
+
+// mr: for native-speaker review.
+const ONLINE_HEAD = {
+  mr: (n) => `${n} वर तुमची औषधं शोधा (ऑनलाइन घ्यायची की नाही, हे तुम्ही ठरवा):`,
+  hi: (n) => `${n} पर अपनी दवाइयां खोजें (ऑनलाइन लेनी हैं या नहीं, यह आप तय करें):`,
+  en: (n) => `Find your medicines on ${n} (buying online is your choice):`,
+};
+
+/**
+ * One block per online pharmacy: every medicine of the prescription with a link. `resolved` (from
+ * resolveLinks in pharmacy-lookup.js) gives product pages where found; otherwise the search link.
+ */
+export function onlineMessages(draft, lang = 'en', resolved = null) {
+  const head = ONLINE_HEAD[lang] || ONLINE_HEAD.en;
+  return ONLINE_PHARMACIES.map((ph) => ({
+    id: ph.id,
+    name: ph.name,
+    text: [head(ph.name), ...draft.medicines.map((m) => `💊 ${searchTerm(m)}: ${resolved?.[m.id]?.[ph.id]?.url || ph.search(searchTerm(m))}`)].join('\n'),
+  }));
 }
 
 // ---- refill re-ordering (to be redesigned later; kept as it was) ----

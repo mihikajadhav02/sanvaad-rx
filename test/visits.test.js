@@ -245,11 +245,19 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.equal(shop.pharmacy.name, 'Karve Road Chemists');
   assert.equal(shop.pharmacy.phone, '+91 90000 00072', 'a known shop fills in its number');
   assert.match(shop.pharmacy.wa.url, /^https:\/\/wa\.me\/919000000072\?text=Prescription%20for%20Priya%20S\./);
-  assert.match(shop.pharmacy.wa.text, /^Prescription for Priya S\. from Dr\. Anjali Deshpande \(\d+ [A-Z][a-z]+ \d{4}\)\. Please keep these ready:\n1\. NITROFURANTOIN 100 mg \(Niftran\) · 1 capsule · 1-0-1 \(morning, night\) · 5 days · After food$/);
+  assert.match(shop.pharmacy.wa.text, new RegExp(`^Prescription for Priya S\\. from Dr\\. Anjali Deshpande \\(\\d+ [A-Z][a-z]+ \\d{4}\\)\\. Please keep these ready:\\n1\\. NITROFURANTOIN 100 mg \\(Niftran\\) · 1 capsule · 1-0-1 \\(morning, night\\) · 5 days · After food\\n\\nPrescription \\(PDF\\): http://127\\.0\\.0\\.1:\\d+/print/visit/${id}/rx\\.pdf$`));
+  // The shop's message with the PDF link can be fetched again; the visit view's copy has no link.
+  assert.equal((await (await fetch(`${base}/api/visits/${id}/pharmacy`)).json()).pharmacy.wa.text, shop.pharmacy.wa.text);
   assert.doesNotMatch(shop.pharmacy.wa.text, /₹|Sharma|\+91 90000 00061|generic|capsules\b/i);
   // The visit carries it (the clinic screen shows "Send to <shop>"); the patient's message gets one line.
   assert.equal((await (await fetch(`${base}/api/visits/${id}`)).json()).visit.pharmacy.name, 'Karve Road Chemists');
   const share2 = await (await fetch(`${base}/api/visits/${id}/share`)).json();
+  // Search links on 1mg, PharmEasy and Apollo 24/7 ride in the same message: one tap sends everything.
+  for (const site of ['www.1mg.com/search/all?name=', 'www.apollopharmacy.in/search-medicines/']) assert.ok(share2.message.includes(`💊 Niftran 100 mg: https://${site}Niftran%20100%20mg`), site);
+  // PharmEasy: the product page from the saved table (demo-data/pharmacy-links.json), not a search.
+  assert.match(share2.message, /💊 Niftran 100 mg: https:\/\/pharmeasy\.in\/online-medicine-order\/niftran-100[a-z0-9-]+\n/);
+  assert.ok(share2.message.indexOf('Tata 1mg') < share2.message.indexOf('PharmEasy') && share2.message.indexOf('PharmEasy') < share2.message.indexOf('Apollo 24/7'));
+  assert.equal('online' in share2, false);
   assert.equal(share2.pharmacy.name, 'Karve Road Chemists');
   assert.equal(share2.message.split('\n').filter((l) => /Karve/.test(l)).join(), '🏪 Medicines being kept ready at Karve Road Chemists.');
   const shareMr = await (await fetch(`${base}/api/visits/${id}/share?lang=mr`)).json();

@@ -207,15 +207,17 @@ export const READY_AT = {
 };
 /**
  * Short WhatsApp message in the patient's language: doctor, date, each medicine with when to take
- * it, tests, follow-up, the shop the patient named, and a link to the patient's own prescription page (/p/<visitId>).
+ * it, tests, follow-up, the shop the patient named, online-pharmacy search links, and a link to the patient's own prescription page (/p/<visitId>).
  */
-export function shareMessage(draft, patient, doctor, lang, { link = null, date = null, pharmacy = null } = {}) {
+export function shareMessage(draft, patient, doctor, lang, { link = null, date = null, pharmacy = null, online = [] } = {}) {
   const ex = buildExplanation(draft, patient, lang);
   const first = patient.name.split(' ')[0];
   const lines = [HEAD[lang](first, doctor.name, date ? dateWords(date, lang) || date : ''), ''];
   for (const it of ex.items) lines.push(`💊 ${it.text}`);
   if (ex.tail.length) lines.push('', ...ex.tail);
   if (pharmacy) lines.push('', `🏪 ${(READY_AT[lang] || READY_AT.en)(pharmacy)}`);
+  // Search links on online pharmacies (onlineMessages in pharmacy.js): one block per site, in the same message.
+  for (const o of online) lines.push('', o.text);
   if (link) lines.push('', LINK[lang](link));
   return lines.join('\n').trim();
 }

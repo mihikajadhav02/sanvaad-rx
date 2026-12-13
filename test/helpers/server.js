@@ -9,6 +9,7 @@ import path from 'node:path';
 
 export async function startTestServer(name = 'sanvaad-test') {
   process.env.SANVAAD_SKIP_DOTENV = '1';
+  process.env.PHARMACY_LIVE_LOOKUP = 'off'; // tests never call the pharmacy sites
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `${name}-`));
   const { createStore } = await import('../../server/store.js');
   const { createApp } = await import('../../server/index.js');
