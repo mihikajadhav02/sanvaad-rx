@@ -754,12 +754,11 @@ function renderHome() {
   const n = h.hero;
   const play = $('#home-play');
   if (n) {
-    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : n.lastVisit ? `Last seen ${fmtDate(n.lastVisit.date, { short: true })}${n.lastVisit.complaint ? `: ${n.lastVisit.complaint}` : ''}` : ''].filter(Boolean);
-    const chips = [
-      ...n.allergies.map((a) => `<span class="hchip hchip-red" title="Allergy">Allergy: ${esc(a)}</span>`),
-      ...n.conditions.map((c) => `<span class="hchip">${esc(c)}</span>`),
-    ];
-    if (!n.allergies.length && !n.isNew) chips.unshift('<span class="hchip hchip-ok">No known allergies</span>');
+    // Only what the doctor must know before the patient sits down: who, and any allergy.
+    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : ''].filter(Boolean);
+    const allergy = n.allergies.length
+      ? `<span class="hchip hchip-red" title="Allergy">Allergy: ${n.allergies.map(esc).join(', ')}</span>`
+      : n.isNew ? '' : '<span class="hchip hchip-ok">No known allergies</span>';
     $('#home-next-card').innerHTML = `
       <div class="hn-kicker">${n.resume ? 'With you now' : 'Up next'}</div>
       <div class="hn-row">
@@ -768,12 +767,8 @@ function renderHome() {
           <div class="hn-name">${esc(n.name)}</div>
           <div class="hn-facts">${facts.map(esc).join(' · ')}</div>
         </div>
-      </div>
-      ${chips.length ? `<div class="hn-chips">${chips.join('')}</div>` : ''}
-      ${n.complaint || n.pending.length ? `<dl class="hn-notes">
-        ${n.complaint ? `<div><dt>Told us</dt><dd>${esc(n.complaint)}</dd></div>` : ''}
-        ${n.pending.length ? `<div><dt>Pending</dt><dd>${n.pending.map(esc).join('; ')}</dd></div>` : ''}
-      </dl>` : ''}`;
+        ${allergy ? `<div class="hn-allergy">${allergy}</div>` : ''}
+      </div>`;
     $('#btn-next').textContent = n.resume ? `Continue with ${n.name.split(' ')[0]}` : `Start visit · ${n.name.split(' ')[0]}`;
     $('#btn-next').dataset.id = n.id;
     play.hidden = !n.hasDemo;
@@ -787,10 +782,16 @@ function renderHome() {
     play.hidden = true;
     play.dataset.play = '';
   }
+  const nq = h.questions.length;
+  $('#home-q-count').hidden = !nq;
+  $('#home-q-count').textContent = nq;
+  $('#home-q-sub').textContent = nq ? `${nq} waiting for your answer` : 'None waiting';
 }
 
 function wireHome() {
   $('#btn-nav-home').addEventListener('click', () => goHome());
+  $('#home-questions').addEventListener('click', () => $('#btn-inbox').click());
+  $('#home-settings').addEventListener('click', () => $('#btn-settings').click());
   $('#consult-empty').addEventListener('click', (e) => {
     const open = e.target.closest('[data-open]');
     if (open) return openPatient(open.dataset.open).catch(showError);
