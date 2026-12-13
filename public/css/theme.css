@@ -715,3 +715,12 @@ body.history-shown .consult-alerts { display: none; } /* the full alerts box is 
 /* Under the patient's name: no token / language / allergy line (allergies raise an alert on the
    medicine itself, and the full list is under History). */
 .consult-token { display: none !important; }
+
+/* Bar groups: places (Home · Find patient · Questions) | rarely used (? · Settings) | the main action. */
+.rail-sep { display: none; }
+@media (min-width: 761px) {
+  .rail-sep { display: block; width: 1px; height: 22px; background: var(--line); margin: 0 0.25rem; }
+  .rail-sep + .rail-next { margin-left: 0.1rem; }
+  /* The labelled Home button goes home; on a wide screen the ℞ is just the logo and the voice-status dot. */
+  .rail .app-brand { pointer-events: none; cursor: default; }
+}
