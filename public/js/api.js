@@ -69,8 +69,9 @@ export const api = {
   latency: (body) => request('POST', '/api/metrics/latency', body),
   metrics: () => request('GET', '/api/metrics'),
   /** Upload one audio clip for transcription. Returns { text, ms, model }. */
-  async stt(blob, { speaker, lang }) {
-    const res = await fetch(`/api/stt?speaker=${encodeURIComponent(speaker)}&lang=${encodeURIComponent(lang)}`, {
+  async stt(blob, { speaker, lang, context = '' }) {
+    const ctx = context ? `&ctx=${encodeURIComponent(String(context).slice(-240))}` : '';
+    const res = await fetch(`/api/stt?speaker=${encodeURIComponent(speaker)}&lang=${encodeURIComponent(lang)}${ctx}`, {
       method: 'POST',
       headers: { 'Content-Type': blob.type || 'audio/webm' },
       body: blob,

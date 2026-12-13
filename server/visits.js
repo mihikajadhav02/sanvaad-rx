@@ -1573,7 +1573,8 @@ export function visitsRouter(store) {
     }
     try {
       count('stt');
-      const out = await transcribe(audio, { mimeType: req.headers['content-type'] || 'audio/webm', speaker, lang });
+      const context = String(req.query.ctx || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 240);
+      const out = await transcribe(audio, { mimeType: req.headers['content-type'] || 'audio/webm', speaker, lang, context });
       console.log(`[stt] ${out.ms} ms model=${out.model} (${out.attempt}) bytes=${audio.length} speaker=${speaker}`);
       res.json(out);
     } catch (e) {

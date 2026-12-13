@@ -17,7 +17,8 @@ export function printName(m) {
 const SEVERITY_WORD = { red: '⛔ Must fix', amber: '⚠ Check', yellow: '✎ Fill in' };
 
 function flagHtml(f) {
-  return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}">
+  return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}" data-flag-id="${esc(f.id)}">
+    <span class="flag-see">⛔ Must fix · see the alert above</span>
     <span class="flag-dot" aria-hidden="true"></span>
     <span class="flag-sev">${f.overridden ? 'Overridden' : SEVERITY_WORD[f.severity] || 'Note'}:</span>
     <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}${f.rule || f.source ? ` <span class="flag-src">Why: ${esc(f.rule || '')}${f.rule && f.source ? ' · ' : ''}${esc(f.source || '')}</span>` : ''}</span>

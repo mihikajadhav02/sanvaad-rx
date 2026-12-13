@@ -92,7 +92,8 @@ test('mostly silence is not sent: a short sound between pauses, or a sparse crac
   assert.ok(sparse, 'cut');
   assert.equal(mostlySilent(sparse), true);
   assert.equal(mostlySilent({ voicedMs: 1500, speechMs: 1600 }), false); // a normal sentence
-  assert.equal(mostlySilent({ voicedMs: 200, speechMs: 300 }), true); // too little voice
+  assert.equal(mostlySilent({ voicedMs: 200, speechMs: 300 }), false); // a soft "haan" / "ho" is kept
+  assert.equal(mostlySilent({ voicedMs: 100, speechMs: 200 }), true); // a click: too little voice
   assert.equal(mostlySilent({ voicedMs: 400, speechMs: 4000 }), true); // 10% voiced
 });
 
@@ -118,4 +119,13 @@ test('fast speech (pauses under 0.3 s): after 8 s the clip is cut at a short dip
 test('no dip at all: a hard cut at 15 s', () => {
   const ev = run(new Vad(), [[0.002, 300], [0.08, 15600]]);
   assert.equal(ev.find((e) => e.type === 'cut').reason, 'max-length');
+});
+
+test('slow speaker: pauses of ~0.7 s inside a short phrase do not chop it into fragments', () => {
+  // "do din se ... bukhar ... aur khansi": 400 ms words with 700 ms pauses.
+  const ev = run(new Vad(), [[0.002, 300], [0.08, 400], [0.002, 700], [0.08, 400], [0.002, 700], [0.08, 500], [0.002, 1200]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut'], 'one clip, not three');
+  // Once a longer sentence has been heard, the usual quick cut applies.
+  const quick = run(new Vad(), [[0.002, 300], [0.08, 1600], [0.002, 900]]).find((e) => e.type === 'cut');
+  assert.ok(quick.t - quick.speechEndAt < 620);
 });

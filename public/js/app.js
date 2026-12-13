@@ -285,7 +285,10 @@ function onClip(seg) {
   state.inflight++;
   renderMicState();
   // Upload starts at once (even if an earlier clip is still being handled); results are applied in order.
-  const stt = sttWithRetry(seg.blob, { speaker, lang }).then((out) => {
+  // The last line or two of the conversation go along as context: a fragment from a slow speaker
+  // ("aur khansi bhi") is transcribed with what came before it.
+  const context = (state.visit?.transcript || []).filter((l) => !l.undone && l.source !== 'manual').slice(-2).map((l) => l.text).join(' ');
+  const stt = sttWithRetry(seg.blob, { speaker, lang, context }).then((out) => {
     timing.sttMs = performance.now() - up0;
     return out;
   });
@@ -2482,7 +2485,10 @@ function renderSafetyPop() {
   state.alertPop = state.alertPop.filter((a) => flags.some((f) => f.id === a.id && !f.overridden));
   const items = state.alertPop.map((a) => ({ ...a, ...flags.find((f) => f.id === a.id) }));
   box.hidden = !items.length || state.visit?.status === 'approved';
+  // The alert shown in the pop-up is not repeated in full by the medicine: one line points up to it.
+  document.querySelectorAll('.flag.shown-above').forEach((el) => el.classList.remove('shown-above'));
   if (box.hidden) return;
+  document.querySelector(`.flag[data-flag-id="${CSS.escape(items[0].id)}"]`)?.classList.add('shown-above');
   const med = (id) => state.visit.draft.medicines.find((m) => m.id === id);
   // One red alert at a time (alert fatigue); the rest wait their turn, amber checks are only counted.
   const a = items[0];

@@ -6,7 +6,8 @@
 const LOUD_RMS = 0.45;
 
 /** A clip that is mostly silence is not worth sending (saves a transcription call and a "Phir se boliye"). */
-export function mostlySilent({ voicedMs = 0, speechMs = 0 } = {}, { minVoicedMs = 250, minRatio = 0.2 } = {}) {
+// A soft "haan" / "ho" is about 150-200 ms of voice: kept, not dropped as noise.
+export function mostlySilent({ voicedMs = 0, speechMs = 0 } = {}, { minVoicedMs = 150, minRatio = 0.2 } = {}) {
   if (voicedMs < minVoicedMs) return true;
   return speechMs > 0 && voicedMs / speechMs < minRatio;
 }
@@ -21,8 +22,10 @@ export function levelHint({ peak = 0, loudRatio = 0 } = {}, { quietPeak = 0.035,
 export class Vad {
   // Fast talkers rarely pause for 550 ms. After softMaxMs of speech the clip is cut at the next short dip
   // (dipMs of quiet between words) instead of mid-word at the hard maxClipMs.
-  constructor({ silenceMs = 550, minSpeechMs = 220, maxClipMs = 15000, softMaxMs = 8000, dipMs = 120, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
-    this.o = { silenceMs, minSpeechMs, maxClipMs, softMaxMs, dipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
+  // Slow speakers: while only a short phrase has been heard (under shortPhraseMs), wait longer (slowSilenceMs)
+  // before cutting, so "do din se… bukhar… aur khansi" stays one clip instead of three fragments.
+  constructor({ silenceMs = 550, slowSilenceMs = 900, shortPhraseMs = 1200, minSpeechMs = 220, maxClipMs = 15000, softMaxMs = 8000, dipMs = 120, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
+    this.o = { silenceMs, slowSilenceMs, shortPhraseMs, minSpeechMs, maxClipMs, softMaxMs, dipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
     this.floor = null; // set by a short calibration when the mic opens
     this.calib = { start: null, min: Infinity };
     this.reset(0);
@@ -45,6 +48,7 @@ export class Vad {
     this.frames = 0;
     this.loudFrames = 0; // frames near clipping while speaking
     this.quietRun = 0; // ms of quiet since the last voiced frame (a dip between words)
+    this.longestGap = 0; // longest pause inside this clip so far: a slow speaker's pace
   }
 
   /** What this clip sounded like (for "mostly silence" and "too quiet / too loud"). */
@@ -87,6 +91,7 @@ export class Vad {
       }
       this.lastVoiceAt = t;
       this.voicedMs += dt;
+      this.longestGap = Math.max(this.longestGap, this.quietRun);
       this.quietRun = 0;
     } else if (this.speechStartAt) this.quietRun += dt;
     if (this.speechStartAt) {
@@ -95,7 +100,10 @@ export class Vad {
       if (rms >= LOUD_RMS) this.loudFrames += 1;
     }
     if (pttMode) return event;
-    if (this.speechStartAt && !voiced && t - this.lastVoiceAt >= this.o.silenceMs) {
+    // A short phrase so far, or a speaker who has already paused for ~0.35 s mid-phrase: wait longer.
+    const slow = this.lastVoiceAt - this.speechStartAt < this.o.shortPhraseMs || this.longestGap >= 350;
+    const pauseMs = slow ? this.o.slowSilenceMs : this.o.silenceMs;
+    if (this.speechStartAt && !voiced && t - this.lastVoiceAt >= pauseMs) {
       if (this.lastVoiceAt - this.speechStartAt >= this.o.minSpeechMs) return { type: 'cut', speechEndAt: this.lastVoiceAt, reason: 'pause', ...this.summary() };
       this.speechStartAt = null; // a click or a cough, not speech
       this.lastVoiceAt = null;

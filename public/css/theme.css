@@ -400,3 +400,8 @@ button, input, select, textarea { font-family: inherit; }
   .more-menu > summary { white-space: nowrap; padding: 0.3rem 0.7rem; }
   .live-bar { border-radius: 20px; }
 }
+
+.flag .flag-see { display: none; }
+.flag.shown-above > :not(.flag-see) { display: none; }
+.flag.shown-above .flag-see { display: inline; color: var(--red); font-weight: 600; font-size: 0.86rem; }
+.meds tr.med-row > td:nth-child(n+3):nth-child(-n+6) { white-space: nowrap; }

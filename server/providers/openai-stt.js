@@ -62,12 +62,15 @@ const EXT = { 'audio/webm': 'webm', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'aud
  * speaker: 'doctor' | 'patient'; lang: patient's language ('mr' | 'hi' | 'en').
  * Returns { text, model, ms, attempt }.
  */
-export async function transcribe(audio, { mimeType = 'audio/webm', speaker = 'doctor', lang = 'hi' } = {}) {
+export async function transcribe(audio, { mimeType = 'audio/webm', speaker = 'doctor', lang = 'hi', context = '' } = {}) {
   const key = getOpenAIKey();
   if (!key) throw Object.assign(new Error('OPENAI_API_KEY not set'), { status: 503 });
   const baseType = String(mimeType).split(';')[0].trim().toLowerCase() || 'audio/webm';
   const filename = `clip.${EXT[baseType] || 'webm'}`;
-  const prompt = speaker === 'doctor' ? PROMPTS.doctor : PROMPTS.patient[lang] || PROMPTS.patient.en;
+  // Previous words of the conversation as context: clips are cut at pauses, so a slow speaker's sentence
+  // can arrive in pieces; the transcriber continues it instead of starting cold.
+  const base = speaker === 'doctor' ? PROMPTS.doctor : PROMPTS.patient[lang] || PROMPTS.patient.en;
+  const prompt = context ? `${base} Conversation so far: ${context}` : base;
   const languages = speaker === 'doctor' ? ['hi', 'mr', 'en'] : [...new Set([lang, 'en'])];
   const model = config.models.stt;
   const isGptTranscribe = /^gpt-transcribe/.test(model);
