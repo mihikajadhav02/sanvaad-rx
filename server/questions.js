@@ -33,6 +33,14 @@ const INTENTS = {
     'दुष्परिणाम', 'साइड इफेक्ट', 'शराब', 'दारू', 'गर्भ', 'भूल', 'विसर', 'किसलिए', 'कशासाठी', 'क्यों'],
 };
 
+// A reply to the consent question that is itself a question about recording: never read as yes or no.
+// The doctor answers it in person (the app says nothing about it).
+const PRIVACY_WORDS = ['recording', 'record', 'recorded', 'rekording', 'rikording', 'video', 'camera', 'kamera', 'awaaz save', 'awaj save', 'aawaz save', 'voice save', 'save ho', 'save hot', 'save hoga',
+  'रेकॉर्ड', 'रेकॉर्डिंग', 'रिकॉर्ड', 'रिकॉर्डिंग', 'वीडियो', 'विडियो', 'व्हिडिओ', 'व्हिडीओ', 'कॅमेरा', 'कैमरा', 'सेव'];
+export function isPrivacyQuestion(text) {
+  return hasPhrase(numberize(normalize(text)), PRIVACY_WORDS);
+}
+
 /** Language to answer in: Devanagari Marathi/Hindi, English, or Hinglish for Roman-script Hindi. */
 const EN_WORDS = new Set(['the', 'is', 'are', 'do', 'does', 'i', 'can', 'should', 'take', 'what', 'how', 'when', 'my', 'this', 'it', 'or', 'and', 'before', 'after', 'food', 'many', 'days', 'times', 'long', 'with', 'of', 'for', 'have', 'will']);
 

@@ -642,7 +642,7 @@ async function handleConsentAnswer(text, source) {
     // Automatic speakers: after consent the whole consultation is listened to (not in a sample or the tour).
     if (state.auto && r.visit.consent?.answer && eng() && !state.playingId && !document.body.dataset.tour) state.wantListening = true;
   } catch (err) {
-    if (err.status === 422) $('#consent-status').textContent = `Heard “${text}”. Tap Yes or No.`;
+    if (err.status === 422) $('#consent-status').textContent = err.data?.question ? `Patient asked something (“${text}”): answer them, then tap Yes or No.` : `Heard “${text}”. Tap Yes or No.`;
     else showError(err);
   }
   if (state.wantListening && !eng()?.active) startListening();

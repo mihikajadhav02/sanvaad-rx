@@ -54,3 +54,4 @@ test('WhatsApp: short message in the patient language with a link to their presc
   const aarav = { name: 'Aarav', phone: '+91 90000 00021', family: [{ name: 'Neha', relation: 'mother', phone: '+91 90000 00021', getsMessages: true }] };
   assert.equal(shareTargets(aarav).length, 1);
 });
+

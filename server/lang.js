@@ -7,10 +7,10 @@ export const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 
 // ---------------------------------------------------------------- consent
 export const CONSENT_QUESTION = {
-  // Warm and plain (GP feedback: "record" frightened a patient). The voice is never stored.
-  mr: 'डॉक्टर तुमची चिठ्ठी नीट लिहिण्यासाठी आवाज-मदतनीस वापरतील. तुमचा आवाज जतन केला जात नाही. चालेल ना?', // for native-speaker review
-  hi: 'डॉक्टर आपकी पर्ची साफ़ लिखने के लिए आवाज़-सहायक इस्तेमाल करेंगे। आपकी आवाज़ सेव नहीं होती। ठीक है?',
-  en: 'The doctor will use a voice helper so your prescription is clear. Your voice is not saved. Is that okay?',
+  // Short and plain: says it listens (honest), adds nothing to worry about.
+  mr: 'डॉक्टर एक सहाय्यक वापरतात, जो ऐकून तुमची चिठ्ठी लिहितो. चालेल ना?', // for native-speaker review
+  hi: 'डॉक्टर एक सहायक इस्तेमाल करते हैं, जो सुनकर आपकी पर्ची लिखता है। ठीक है?',
+  en: 'The doctor uses a helper that listens and writes your prescription. Is that okay?',
 };
 export const CONSENT_RESULT = {
   yes: { mr: 'धन्यवाद.', hi: 'धन्यवाद।', en: 'Thank you.' }, // mr: for native-speaker review

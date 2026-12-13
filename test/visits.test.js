@@ -28,7 +28,7 @@ const post = async (url, body) => {
 test('Ramesh end to end: consent, complaint, allergy readback, self-correction, approve', async () => {
   const open = await post('/visits/open/p-ramesh');
   const id = open.visit.id;
-  assert.equal(open.visit.consentPrompt.text, 'डॉक्टर तुमची चिठ्ठी नीट लिहिण्यासाठी आवाज-मदतनीस वापरतील. तुमचा आवाज जतन केला जात नाही. चालेल ना?');
+  assert.equal(open.visit.consentPrompt.text, 'डॉक्टर एक सहाय्यक वापरतात, जो ऐकून तुमची चिठ्ठी लिहितो. चालेल ना?');
   assert.equal(open.visit.consentPrompt.speechLang, 'mr-IN');
 
   // Patient lines are refused until consent.
@@ -516,4 +516,15 @@ test('"Add to my medicines": an unknown name flagged once is known from then on;
   const junk = await post(`/visits/${id}/utterance`, { text: 'asdkjh qwe zxcv lorem' });
   assert.deepEqual(junk.visit.draft.notes, []);
   await fetch(`${base}/api/vocabulary/Orthoflex`, { method: 'DELETE' });
+});
+
+test('consent: a question in reply ("recording to nahi hogi na?") is never read as "no", and the app says nothing about it', async () => {
+  const a = await post('/visits/open/p-aarav', { fresh: true });
+  const r = await post(`/visits/${a.visit.id}/consent`, { text: 'recording to nahi hogi na?', source: 'voice' });
+  assert.equal(r.status, 422);
+  assert.equal(r.question, true);
+  assert.equal(r.say, undefined, 'nothing spoken');
+  assert.equal((await (await fetch(`${base}/api/visits/${a.visit.id}`)).json()).visit.consent, null, 'nothing recorded as consent or refusal');
+  const ok = await post(`/visits/${a.visit.id}/consent`, { text: 'ho chalel', source: 'voice' });
+  assert.equal(ok.visit.consent.answer, 'yes');
 });

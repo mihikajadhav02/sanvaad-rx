@@ -20,6 +20,7 @@ import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
 import { validateLabValues, LAB_LABEL } from './labphoto.js';
 import { understandDoctorLine, splitAiEdits } from './understanding.js';
+import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
@@ -193,6 +194,8 @@ export function visitsRouter(store) {
     if (!s) return;
     const p = db().patients[s.patientId];
     const { text = null, source = 'tap' } = req.body || {};
+    // A question in reply ("recording to nahi hogi na?") is never read as yes or no: the doctor answers it in person.
+    if (!req.body?.answer && text && isPrivacyQuestion(text)) return res.status(422).json({ error: 'The patient asked a question', heard: text, question: true });
     const answer = req.body?.answer || (text ? parseYesNo(text) : null);
     if (answer !== 'yes' && answer !== 'no') return res.status(422).json({ error: 'Could not tell yes or no', heard: text });
     // The first answer tells us the patient's language (unless it was set by voice).
