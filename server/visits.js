@@ -433,6 +433,18 @@ export function visitsRouter(store) {
         const focusGeneric = draftIn.focusMedId ? draftIn.medicines.find((m) => m.id === draftIn.focusMedId)?.generic || null : null;
         s.ops.push({ kind: 'actions', lineId: line.id, actions: portableActions(u.actions, draftIn), focusGeneric, mode: effMode });
         rebuild(s, p);
+        // The doctor's hand edits stay on top: report only what really changed, and say what was kept.
+        const kept = [];
+        changes = changes.map((c) => {
+          if (c.kind !== 'updated' || !Array.isArray(c.fields)) return c;
+          const was = draftIn.medicines.find((m) => m.id === c.medId);
+          const now = was && s.draft.medicines.find((m) => m.generic === was.generic);
+          if (!now) return c;
+          const fields = c.fields.filter((f) => JSON.stringify(now[f] ?? null) !== JSON.stringify(was[f] ?? null));
+          kept.push(...c.fields.filter((f) => !fields.includes(f)).map((f) => `${was.generic} ${f}`));
+          return fields.length ? { ...c, fields } : null;
+        }).filter(Boolean);
+        if (kept.length) extra.keptHandEdits = kept;
       } else if (changes.length) {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
         s.draft = result.draft;
@@ -611,7 +623,14 @@ export function visitsRouter(store) {
     let changes = [];
     if (actions.length) ({ changes } = applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }));
     if (op === 'set') {
-      const list = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean);
+      // Text fields: text only (an object was saved as "[object Object]"), and of a sane size (a 200 kB
+      // diagnosis froze the PDF and grew the store with every undo copy).
+      if (['diagnosis', 'findings', 'tests', 'advice'].includes(field) && value != null && typeof value !== 'string' && !(Array.isArray(value) && value.every((x) => typeof x === 'string'))) {
+        return res.status(422).json({ error: `${field} must be text.` });
+      }
+      const size = Array.isArray(value) ? value.join('\n').length : String(value ?? '').length;
+      if (['diagnosis', 'findings', 'tests', 'advice'].includes(field) && size > 2000) return res.status(422).json({ error: `${field} is too long (max 2000 characters).` });
+      const list = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 50);
       if (field === 'diagnosis') draft.diagnosis = String(value ?? '').trim() || null;
       else if (field === 'findings') draft.findings = list(value);
       else if (field === 'tests') draft.tests = list(value);
@@ -619,6 +638,9 @@ export function visitsRouter(store) {
       else if (field === 'followUp') {
         const d = String(value || '');
         if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(422).json({ error: 'Follow-up must be a date.' });
+        // A real calendar day (not 30 Feb), today or later.
+        if (d && (Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d)) return res.status(422).json({ error: 'Follow-up must be a real date.' });
+        if (d && d < todayISO()) return res.status(422).json({ error: 'Follow-up cannot be in the past.' });
         draft.followUp = d ? { days: Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${todayISO()}T00:00:00Z`)) / 86400000), date: d, spoken: null } : null;
       } else if (field === 'vitals') {
         const v = {};

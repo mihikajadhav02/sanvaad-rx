@@ -155,7 +155,8 @@ const STOPWORDS = new Set(
    paani pani zyada jyada piyo smoking aaram divas diwas mahine mahina hafte saal theek thik summary agla naya
    ratri raat subah sakali dopahar dupari khaane khane jevan jevna baad pehle nantar purvi khaali pet
    vitamin acid orthopaedic orthopedic urine routine profile lipid khokla khansi bukhar taap gala ghasa laal
-   aahe hai mein se ka ki ke ko the tha also please wala wali tarikh kilo wazan vajan`.split(/\s+/),
+   aahe hai mein se ka ki ke ko the tha also please wala wali tarikh kilo wazan vajan
+   chest clear throat congested congestion lungs normal tender swelling soft abdomen`.split(/\s+/),
 );
 
 /**

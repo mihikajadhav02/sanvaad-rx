@@ -91,8 +91,10 @@ const TEST_DICT = [
   { name: 'Malaria test', phrases: ['malaria', 'mp test', 'मलेरिया'], strong: true },
   { name: 'Widal', phrases: ['widal', 'typhoid test', 'विडाल'], strong: true },
   { name: 'Haemoglobin', phrases: ['haemoglobin', 'hemoglobin', 'hb test', 'हिमोग्लोबिन'], strong: true },
+  { name: 'ESR', phrases: ['esr', 'ईएसआर'], strong: true },
+  { name: 'CRP', phrases: ['crp', 'c reactive protein', 'सीआरपी'], strong: true },
 ];
-const TEST_CUES = ['test', 'tests', 'likho', 'likh do', 'likha', 'karao', 'karwao', 'karva', 'karvun ghya', 'jaanch', 'janch', 'tapasni',
+const TEST_CUES = ['test', 'tests', 'likho', 'likh do', 'likha', 'karao', 'karwao', 'karva', 'karwa', 'karwa lo', 'karva lo', 'karvao', 'karvun ghya', 'jaanch', 'janch', 'tapasni',
   'tapasa', 'check', 'order', 'chachni', 'chachani', 'चाचणी', 'तपासणी', 'जांच', 'टेस्ट', 'करवा', 'करवून घ्या', 'लिखो'];
 
 const SPECIALTIES = [
@@ -361,6 +363,8 @@ export function parseDosing(clause, drug = null) {
   if (m) {
     out.doseValue = Number(m[1]);
     out.doseUnit = /cap/i.test(m[0]) ? 'capsule' : 'tablet';
+    // "ek goli subah, ek goli raat": every later count is a dose too, never a strength of "1 mg".
+    for (let more; ([more, s] = takeRe(s, reCountDose)), more;) if (Number(more[1]) !== out.doseValue) out.unevenDose = true;
   }
   if (out.strengthValue === undefined) {
     [m, s] = takeRe(s, reUnitStrength);
@@ -388,7 +392,7 @@ function strengthString(d) {
 }
 
 /** Build a medicine from a drug mention and its clause text (numberized, lowercase). */
-function buildMedicine(mention, segment) {
+function buildMedicine(mention, segment, leadForm = null) {
   const drug = mention.drug;
   const rel = segment.indexOf(mention.text);
   let rest = rel >= 0 ? segment.slice(0, rel) + ' ' + segment.slice(rel + mention.text.length) : segment;
@@ -399,12 +403,23 @@ function buildMedicine(mention, segment) {
     const bm = /^\s*(\d+(?:\.\d+)?)(\s*k)?(?![\d.])/i.exec(after);
     if (bm && !/^\s*\d+\s*(?:baar|bar|vela|din|divas|days?|ml)/i.test(after)) brand = `${brand} ${bm[1]}${bm[2] ? 'K' : ''}`;
   }
+  // "Montair LC", "Telma H 40", "Zerodol SP", "Glycomet GP": a combination sold under the brand. Only one
+  // ingredient is known here, so the medicine is never saved as that one ingredient without asking.
+  let combo = null;
+  if (mention.brand && rel >= 0) {
+    const cm = /^\s*-?\s*(LC|SP|AV|GP|MR|CV|DSR|DS|AM|AT|CT|CL|LS|XL|M|H|D|L|Plus|Forte|Trio|Gold|Kid)(?![\p{L}\p{M}])/iu.exec(segment.slice(rel + mention.text.length));
+    if (cm) {
+      combo = `${mention.brand} ${cm[1].length <= 3 ? cm[1].toUpperCase() : titleCase(cm[1])}`;
+      rest = rest.replace(new RegExp(`(?<![\\p{L}])${cm[1]}(?![\\p{L}\\p{M}])`, 'iu'), ' ');
+      brand = combo;
+    }
+  }
   const onlyNegation = reNegWord.test(rest) && !/\d/.test(rest) && !meaningful(rest.replace(new RegExp(`${LB}${NEG}`, 'giu'), ' '));
   const removeCue = hasPhrase(rest, REMOVE_CUES) || onlyNegation;
   if (removeCue) {
     return { type: 'remove_med', generic: drug.generic, spoken: mention.text, ambiguous: mention.ambiguous };
   }
-  const d = parseDosing(rest, drug);
+  const d = parseDosing(leadForm ? `${leadForm} ${rest}` : rest, drug);
   const form = d.form || drug.form;
   const med = {
     generic: drug.generic,
@@ -424,7 +439,8 @@ function buildMedicine(mention, segment) {
     source: 'voice',
     spoken: mention.text,
     matchScore: mention.score,
-    ambiguous: mention.ambiguous || null,
+    ambiguous: combo ? [combo] : mention.ambiguous || null,
+    ...(combo ? { combination: combo } : {}),
   };
   return { type: 'add_med', med };
 }
@@ -571,7 +587,7 @@ function findTemplate(clause, templates = []) {
   return null;
 }
 
-function findTests(clause) {
+function findTests(clause, { sentenceCue = false } = {}) {
   const found = [];
   let s = clause;
   for (const t of TEST_DICT) {
@@ -583,7 +599,8 @@ function findTests(clause) {
     }
   }
   if (!found.length) return null;
-  const cue = hasPhrase(clause, TEST_CUES);
+  // "CBC, ESR, CRP karwa lo": the cue at the end of the sentence covers every test in the list.
+  const cue = sentenceCue || hasPhrase(clause, TEST_CUES);
   // Without a cue word ("test", "likho", ...) only clearly-test words count (CBC, HbA1c, TSH...).
   const tests = found.filter((t) => cue || t.strong).map((t) => t.name);
   // "fasting sugar" or "pp sugar" also match generic "sugar": keep the specific one.
@@ -596,8 +613,11 @@ const FOLLOW_UP_WORDS = ['follow-up', 'follow up', 'followup', 'फॉलो-अ
   'phir se aana', 'phir dikhana', 'dikhane aana', 'dakhvayla ya', 'दाखवायला या', 'पुन्हा या', 'परत या', 'फिर आना', 'फिर दिखाना', 'come back', 'revisit'];
 const reTarikh = new RegExp(`(\\d{1,2})\\s*(?:tarikh|tareekh|tarik|तारीख|तारखेला|date|th|st|nd|rd)${RB}`, 'iu');
 
+const reSince = /(?:din|dino|divas|diwas|days?|hafte|hafta|aathavda|weeks?|mahine|mahina|mahinya|months?|saal|varsh|years?|दिन|दिनों|दिवस|हफ्ते|हफ़्ते|आठवडा|महीने|महिन्या|साल|वर्ष)\s*(?:se|pasun|paasun|पासून|से)(?![\p{L}\p{M}])|(?<![\p{L}])since(?![\p{L}])/iu;
+// "ek hafte baad dikhao", "paanch din baad milte hain", "8 divsanni bhetu": a follow-up, never a duration.
+const reAfterVisit = /(?:baad|nantar|नंतर|बाद|divsanni|दिवसांनी)\s*(?:(?:phir|fir|parat|punha)\s+)?(?:aana|aao|aaiye|aaye|ya|या|आना|आओ|आइए|dikhana|dikhao|dikhaiye|dikhaana|dikha dena|milte|milenge|milna|milo|bhetu|bheta|भेटू|भेटा|दिखाओ|दिखाइए|दिखाना|मिलते|मिलेंगे)/iu;
 function parseFollowUp(clause) {
-  if (!hasPhrase(clause, FOLLOW_UP_WORDS) && !/(?:baad|nantar|नंतर|बाद)\s*(?:aana|aao|ya|या|आना|dikhana)/iu.test(clause)) return null;
+  if (!hasPhrase(clause, FOLLOW_UP_WORDS) && !reAfterVisit.test(clause)) return null;
   const t = reTarikh.exec(clause);
   if (t) return { dayOfMonth: Number(t[1]) };
   if (/(?:next week|agle hafte|agle week|pudhchya aathavdyat|पुढच्या आठवड्यात|अगले हफ्ते)/iu.test(clause)) return { days: 7 };
@@ -844,16 +864,23 @@ const EDIT_LEAD = new Set(['ek', 'do', 'teen', 'char', 'chaar', 'paanch', 'panch
   'nahi', 'nahin', 'nai', 'no', 'not', 'na', 'haan', 'ha', 'ho', 'yes', 'ok', 'theek', 'thik', 'make', 'change', 'karo', 'kar', 'kara', 'isko', 'usko', 'ise', 'use', 'ye', 'yeh', 'it', 'that', 'this', 'ab', 'aur', 'and', 'also', 'then', 'phir', 'sirf', 'only', 'dose', 'tablet', 'tab', 'goli', 'syrup', 'capsule', 'cap',
   'din', 'divas', 'days', 'day', 'week', 'hafte', 'mahina', 'month', 'for', 'tak', 'paryant', 'half', 'aadhi', 'adhi', 'sos', 'jarurat', 'zarurat', 'when', 'needed', 'the', 'a', 'an', 'to', 'please', 'bas', 'same', 'wahi', 'continue', 'chalu', 'band', 'stop', 'remove', 'hatao', 'cancel', 'delete', 'undo', 'mg', 'ml']);
 // People and everyday words a line can start with: never a medicine name.
-const NOT_A_NAME = new Set(['doctor', 'dr', 'doc', 'sir', 'madam', 'mam', 'maam', 'ji', 'didi', 'bhai', 'bhaiya', 'tai', 'kaka', 'kaku', 'beta', 'beti', 'baba', 'hello', 'hi', 'namaste', 'namaskar', 'mujhe', 'mera', 'meri', 'mere', 'maine', 'mala', 'majha', 'majhi', 'mi', 'my', 'we', 'he', 'she', 'they', 'wo', 'woh', 'patient', 'bachcha', 'bachche', 'mulga', 'mulgi', 'aai', 'mummy', 'papa', 'kal', 'aaj', 'today', 'yesterday', 'pet', 'sir', 'body', 'fever', 'bukhar', 'taap', 'khansi', 'cough', 'dard', 'pain', 'sugar', 'bp', 'weight', 'wazan', 'temp', 'pulse', 'blood', 'urine']);
+const NOT_A_NAME = new Set(['doctor', 'dr', 'doc', 'sir', 'madam', 'mam', 'maam', 'ji', 'didi', 'bhai', 'bhaiya', 'tai', 'kaka', 'kaku', 'beta', 'beti', 'baba', 'hello', 'hi', 'namaste', 'namaskar', 'mujhe', 'mera', 'meri', 'mere', 'maine', 'mala', 'majha', 'majhi', 'mi', 'my', 'we', 'he', 'she', 'they', 'wo', 'woh', 'patient', 'bachcha', 'bachche', 'mulga', 'mulgi', 'aai', 'mummy', 'papa', 'kal', 'kaal', 'kaali', 'kalcha', 'parso', 'parsu', 'parva', 'parwa', 'aaj', 'aata', 'abhi', 'roj', 'today', 'yesterday', 'tonight', 'last', 'since', 'sir', 'subah', 'sham', 'shaam', 'dopahar', 'sakal', 'ratri', 'raat', 'pet', 'sir', 'body', 'fever', 'bukhar', 'taap', 'khansi', 'cough', 'dard', 'pain', 'sugar', 'bp', 'weight', 'wazan', 'temp', 'pulse', 'blood', 'urine']);
 /**
  * "Xyzomab 200 ek baar" / "Rantac 150 do baar": a name we do not know, then a dose. Without this check the
  * line became an edit of the medicine on screen (wrong drug changed). Returns the unknown name or null.
  */
+const FORM_WORD = '(?:tab|tabs|tablet|tablets|cap|caps|capsule|capsules|syp|syrup|susp|suspension|drops?|inj|injection)';
+const DOSE_AHEAD = '(?=[\\s,]+(?:\\d|(?:ek|do|teen|char|chaar|don|tin|one|two|three|four)\\s+(?:baar|bar|vela|times|goli|tablet|tab|capsule)|roz|rozana|daily|once|twice|thrice|subah|sakali|raat|ratri|night|morning|sos|zarurat|jarurat))';
+const reUnknownLead = new RegExp(`^\\s*(?:${FORM_WORD}\\.?\\s+)?([A-Za-z][A-Za-z-]{2,})((?:[\\s-]+(?!${FORM_WORD}(?![A-Za-z]))[A-Za-z][A-Za-z0-9]{0,5}){0,2}?)(?:\\s+(${FORM_WORD}))?${DOSE_AHEAD}`, 'iu');
 function unknownMedicineLead(text) {
-  const m = /^\s*(?:(?:tab|tabs|tablet|cap|caps|capsule|syp|syrup|inj|injection)\.?\s+)?([A-Za-z][A-Za-z-]{2,})(?:[\s-]+(D|DS|DSR|SP|MR|CV|XL|XR|SR|ER|LS|LC|AM|AT|CL|CT|DT|OD|H|M|Forte|Plus|Kid|Junior))?(?=[\s,]+(?:\d|(?:ek|do|teen|char|chaar|don|tin|one|two|three|four)\s+(?:baar|bar|vela|times|goli|tablet|tab|capsule)|roz|rozana|daily|once|twice|thrice|subah|raat|night))/iu.exec(String(text ?? ''));
+  const m = reUnknownLead.exec(String(text ?? ''));
   if (!m || EDIT_LEAD.has(m[1].toLowerCase()) || NOT_A_NAME.has(m[1].toLowerCase())) return null;
+  // Extra words belong to the name ("Cheston Cold", "Glimisave M2"), unless they are dosing / everyday words.
+  const extra = (m[2] || '').trim().split(/[\s-]+/).filter(Boolean);
+  if (extra.some((w) => EDIT_LEAD.has(w.toLowerCase()) || NOT_A_NAME.has(w.toLowerCase()))) return null;
   if (findDrugMentions(numberize(normalize(m[0]))).length) return null;
-  return `${titleCase(m[1])}${m[2] ? ` ${m[2].length <= 3 ? m[2].toUpperCase() : titleCase(m[2])}` : ''}`;
+  const name = [titleCase(m[1]), ...extra.map((w) => (w.length <= 3 || /\d/.test(w) ? w.toUpperCase() : titleCase(w)))].join(' ');
+  return { name, end: m[0].length, form: m[3] || (/^\s*([A-Za-z]+)/.exec(m[0])?.[1]?.match(new RegExp(`^${FORM_WORD}$`, 'i')) ? /^\s*([A-Za-z]+)/.exec(m[0])[1] : null) };
 }
 
 export function parseDoctor(text, ctx = {}) {
@@ -861,9 +888,11 @@ export function parseDoctor(text, ctx = {}) {
   const t = String(text ?? '');
   // An unknown medicine name never edits another medicine: it is added, marked unclear (red, must confirm).
   if (!acts.some((a) => a.type === 'add_med') && acts.some((a) => ['update_med', 'change_value', 'set_value'].includes(a.type))) {
-    const name = unknownMedicineLead(t);
-    if (name) {
-      const probe = parseDoctorLine(t.replace(/^\s*(?:(?:tab|tabs|tablet|cap|caps|capsule|syp|syrup|inj|injection)\.?\s+)?[A-Za-z][A-Za-z-]{2,}(?:[\s-]+(?:D|DS|DSR|SP|MR|CV|XL|XR|SR|ER|LS|LC|AM|AT|CL|CT|DT|OD|H|M|Forte|Plus|Kid|Junior))?/iu, 'Paracetamol'), ctx).find((a) => a.type === 'add_med');
+    const lead = unknownMedicineLead(t);
+    if (lead) {
+      const name = lead.name;
+      // Read the dosing as if it were a known medicine (with any form word kept), then put the name back.
+      const probe = parseDoctorLine(`${lead.form ? `${lead.form} ` : ''}Paracetamol ${t.slice(lead.end)}`, ctx).find((a) => a.type === 'add_med');
       const base = probe?.med || { form: 'tablet', strength: null, strengthValue: null, strengthUnit: null, perMl: null, dose: null, doseValue: null, doseUnit: null, frequency: null, durationDays: null, food: null };
       acts = [...acts.filter((a) => !['update_med', 'change_value', 'set_value'].includes(a.type)),
         { type: 'add_med', med: { ...base, generic: name, brand: null, spoken: name.toLowerCase(), matchScore: 0, ambiguous: [name], notInList: true, notes: '', source: 'voice' } }];
@@ -947,8 +976,8 @@ function parseDoctorLine(text, ctx = {}) {
         lastCert.reason = lastCert.reason || certificateReason(clause) || titleCase(clause.replace(/(?:ke liye|sathi|साठी|के लिए|for)/giu, '').trim());
         continue;
       }
-      const tests = findTests(clause);
-      if (tests && (hasPhrase(clause, TEST_CUES) || !findDrugMentions(tests.rest, { fuzzy: false }).length)) {
+      const tests = findTests(clause, { sentenceCue: hasPhrase(sentence, TEST_CUES) });
+      if (tests && (hasPhrase(clause, TEST_CUES) || (hasPhrase(sentence, TEST_CUES) && !meaningful(tests.rest)) || !findDrugMentions(tests.rest, { fuzzy: false }).length)) {
         actions.push({ type: 'tests', tests: tests.tests });
         continue;
       }
@@ -971,15 +1000,20 @@ function parseDoctorLine(text, ctx = {}) {
         if (prefixVitals) actions.push({ type: 'vitals', vitals: prefixVitals.vitals });
         // "Remove the paracetamol", "stop Ibuprofen", "band karo Paracetamol": the cue comes first.
         const prefixRemove = hasPhrase(prefix, REMOVE_CUES);
+        // A form word just before a name belongs to that medicine ("syrup Cetirizine"), never to the one before.
+        const leads = mentions.map((mention) => {
+          const f = new RegExp(`(?:^|\\s)(${FORM_WORD})\\.?\\s*$`, 'iu').exec(clause.slice(0, mention.start));
+          return f ? { at: f.index + (f[0].length - f[0].trimStart().length), form: f[1] } : { at: mention.start, form: null };
+        });
         mentions.forEach((mention, i) => {
-          const end = i + 1 < mentions.length ? mentions[i + 1].start : clause.length;
+          const end = i + 1 < mentions.length ? leads[i + 1].at : clause.length;
           const segment = clause.slice(mention.start, end);
           if (i === 0 && prefixRemove) {
             actions.push({ type: 'remove_med', generic: mention.drug.generic, spoken: mention.text, ambiguous: mention.ambiguous });
             lastMed = null;
             return;
           }
-          const a = buildMedicine(mention, segment);
+          const a = buildMedicine(mention, segment, leads[i].form);
           actions.push(a);
           lastMed = a.type === 'add_med' ? a : null;
         });
@@ -1025,6 +1059,11 @@ function parseDoctorLine(text, ctx = {}) {
       // A bare number right after a medicine that has no strength yet is its strength ("Paracetamol, 500").
       const d = parseDosing(clause, lastMed && lastMed.med.strengthValue == null ? getDrug(lastMed.med.generic) : null);
       const changes = dosingChanges(d);
+      // "teen din se bukhar hai" (since), "do din se bukhar hai kya?" (a question): history, never a duration.
+      if (reSince.test(clause) || /[?？]\s*$/.test(clause) || hasPhrase(clause, ['kya', 'kay', 'kaay', 'क्या', 'काय'])) {
+        delete changes.durationDays;
+        delete changes.frequency;
+      }
       const onlyTimeWords = !/\d/.test(clause) && !d.food && changes.frequency && hasPhrase(clause, ADVICE_CUES);
       if (lastRepeat && lastRepeat.durationDays == null && changes.durationDays && Object.keys(changes).length === 1) {
         lastRepeat.durationDays = changes.durationDays;

@@ -368,6 +368,8 @@ const fmtN = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100
  * (ambiguous) so the doctor confirms them; invalid values are rejected with a message.
  * Only fields present in `f` are returned (so an update touches just what was edited).
  */
+const FORMS = new Set(['tablet', 'capsule', 'sachet', 'syrup', 'injection', 'drops', 'cream', 'ointment', 'inhaler', 'gel']);
+
 export function medFieldsFromForm(f, existing = null) {
   const out = {};
   const errors = [];
@@ -386,7 +388,10 @@ export function medFieldsFromForm(f, existing = null) {
     }
   }
   if (f.brand !== undefined) out.brand = String(f.brand || '').trim() || null;
-  if (f.form !== undefined && f.form) out.form = String(f.form);
+  if (f.form !== undefined && f.form) {
+    if (!FORMS.has(String(f.form))) errors.push(`Form "${String(f.form).slice(0, 20)}" is not valid.`);
+    else out.form = String(f.form);
+  }
   if (f.strengthValue !== undefined) {
     if (f.strengthValue === null || f.strengthValue === '') Object.assign(out, { strength: null, strengthValue: null, strengthUnit: null, perMl: null });
     else {
@@ -405,7 +410,9 @@ export function medFieldsFromForm(f, existing = null) {
     if (f.doseValue === null || f.doseValue === '') Object.assign(out, { dose: null, doseValue: null, doseUnit: null });
     else {
       const v = Number(f.doseValue);
-      const unit = f.doseUnit === 'ml' ? 'ml' : f.doseUnit === 'capsule' ? 'capsule' : 'tablet';
+      // A count of a capsule or sachet medicine is capsules / sachets, whatever the dropdown sent.
+      const form = out.form || existing?.form;
+      const unit = f.doseUnit === 'ml' ? 'ml' : ['capsule', 'sachet'].includes(f.doseUnit) ? f.doseUnit : ['capsule', 'sachet'].includes(form) ? form : 'tablet';
       if (!(v > 0 && v <= 100)) errors.push('Dose must be a positive number.');
       else Object.assign(out, { doseValue: v, doseUnit: unit, dose: `${fmtN(v)} ${unit}` });
     }

@@ -1445,7 +1445,25 @@ function toast(msg, isError = false) {
 }
 function showError(err) {
   console.error(err);
+  // The server no longer has the visit on screen (it restarted, or someone reset the demo data):
+  // reopen the patient instead of failing on every line.
+  if (err?.status === 404 && /visit not found/i.test(err.message || '') && state.patient && !state.recovering) return recoverVisit();
   toast(err?.message || String(err), true);
+}
+
+async function recoverVisit() {
+  state.recovering = true;
+  const name = state.patient.name.split(' ')[0];
+  try {
+    await openPatient(state.patient.id);
+    toast(`The server had restarted, so ${name}'s visit was opened again. Please say or type the last line again.`, true);
+  } catch {
+    // The patient is gone too (demo data reset): start again from today's list.
+    toast('The demo data was reset on the server. Reloading…', true);
+    setTimeout(() => location.reload(), 1500);
+  } finally {
+    state.recovering = false;
+  }
 }
 
 async function openSettings() {
