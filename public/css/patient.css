@@ -133,3 +133,12 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 html.big-text body { font-size: 24px; }
 html.big-text .med h3 { font-size: 1.6rem; }
 html.big-text .pv-play { font-size: 1.7rem; }
+
+.pv-cost { margin-top: 1.2rem; background: #fff; border: 1px solid #dbe3e2; border-radius: 16px; padding: 1rem; }
+.pv-cost h2 { margin: 0 0 0.3rem; font-size: 1.15rem; }
+.pv-cost-sum { margin: 0 0 0.7rem; font-size: 1.1rem; font-weight: 600; }
+.pv-cost-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.pv-cost-btn { font: inherit; font-weight: 700; border-radius: 12px; padding: 0.6rem 1rem; background: #0e6b63; color: #fff; border: 1px solid #0e6b63; text-decoration: none; cursor: pointer; }
+.pv-cost-btn.alt { background: #fff; color: #0e6b63; }
+.pv-cost-status { margin: 0.6rem 0 0; font-weight: 600; } .pv-cost-status:empty, .pv-cost-note:empty { display: none; }
+.pv-cost-note { margin: 0.4rem 0 0; color: #5e7377; }

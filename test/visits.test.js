@@ -229,7 +229,22 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.equal(share.lang, 'en');
   assert.match(share.message, /^Hello Priya, your prescription from Dr\. Anjali Deshpande \(\d+ [A-Z][a-z]+\):/);
   assert.match(share.message, /💊 Nitrofurantoin, known as Niftran: in the morning and at night one capsule each time, after food, for five days\./);
-  assert.match(share.message, new RegExp(`See your prescription, play the voice note and download the PDF: http://127\\.0\\.0\\.1:\\d+/p/${id}$`));
+  assert.match(share.message, new RegExp(`See your prescription, play the voice note and download the PDF: http://127\\.0\\.0\\.1:\\d+/p/${id}$`, 'm'));
+  assert.match(share.message, new RegExp(`Your medicines cost about ₹\\d+ \\(generic, demo estimate\\)\\. Order online: http://127\\.0\\.0\\.1:\\d+/cart/${id}$`));
+  // Pre-filled cart, order online, and the chemist's view moving the order along.
+  const cart = await (await fetch(`${base}/api/visits/${id}/cart`)).json();
+  assert.equal(cart.items[0].generic, 'Nitrofurantoin');
+  assert.ok(cart.totalGeneric > 0 && cart.totalBrand > cart.totalGeneric && cart.demo);
+  const ord = await (await fetch(`${base}/api/visits/${id}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pharmacyId: 'online', choice: 'brand' }) })).json();
+  assert.equal(ord.order.pharmacy, 'Online pharmacy (demo)');
+  assert.equal(ord.order.choice, 'brand');
+  const inbox = await (await fetch(`${base}/api/pharmacy/online/orders`)).json();
+  assert.equal(inbox.orders[0].status, 'received');
+  assert.equal(inbox.orders[0].patient, 'Priya S.');
+  const st = await fetch(`${base}/api/pharmacy/orders/${ord.order.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ready' }) });
+  assert.equal((await st.json()).order.status, 'ready');
+  assert.equal((await fetch(`${base}/api/pharmacy/orders/${ord.order.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'lost' }) })).status, 400);
+  assert.equal((await (await fetch(`${base}/api/visits/${id}/orders`)).json()).orders[0].status, 'ready');
   assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
   assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key

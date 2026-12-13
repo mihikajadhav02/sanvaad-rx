@@ -24,7 +24,7 @@ import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
-import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent } from './pharmacy.js';
+import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent, cartFor, ORDER_STATUS } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
@@ -1370,16 +1370,55 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
     if (!isPublished(s)) return res.status(409).json({ error: 'The prescription must be approved first.' });
-    const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
-    let idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
-    if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
-    const ph = pharmacies[idx];
+    // "Order online" from the pre-filled cart page, or a nearby pharmacy the patient picked.
+    let ph;
+    if (req.body?.pharmacyId === 'online') ph = { id: 'online', name: 'Online pharmacy (demo)', delivery: true, etaMinutes: null };
+    else {
+      const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
+      const idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
+      if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
+      ph = pharmacies[idx];
+    }
     // Only the medicine list goes to the pharmacy the patient chose (demo: nothing is sent anywhere).
     const order = { id: `ord-${Date.now().toString(36)}`, visitId: s.id, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items: orderLines(published(s)), at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
+    if (ph.id === 'online') order.choice = req.body?.choice === 'brand' ? 'brand' : 'generic';
     (db().orders ||= []).push(order);
     store.logAccess('pharmacy order (demo)', p.id, ph.name);
     store.save();
-    res.json({ order, say: orderSent(ph, lang) });
+    const sayOnline = { mr: 'ऑर्डर दिली (डेमो). उद्या औषधं घरी येतील.', hi: 'ऑर्डर हो गया (डेमो)। कल दवाइयां घर आ जाएंगी।', en: 'Order placed (demo). Your medicines arrive tomorrow.', hg: 'Order ho gaya (demo). Kal dawaiyan ghar aa jayengi.' };
+    res.json({ order, say: ph.id === 'online' ? sayOnline[lang] || sayOnline.en : orderSent(ph, lang) });
+  });
+
+  // ---- pre-filled cart (demo price estimates) and order status ----
+  r.get('/visits/:id/cart', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (!isPublished(s)) return res.status(409).json({ error: 'The prescription must be approved first.' });
+    const p = db().patients[s.patientId];
+    res.json({ patient: { name: p.name, language: p.language || 'en' }, doctor: db().doctor.name, ...cartFor(published(s)) });
+  });
+  r.get('/visits/:id/orders', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    res.json({ orders: (db().orders || []).filter((o) => o.visitId === s.id) });
+  });
+  // The chemist's own view: orders the patients chose to send to this pharmacy. A private link, no login.
+  r.get('/pharmacy/:pharmacyId/orders', (req, res) => {
+    const ph = req.params.pharmacyId === 'online' ? { id: 'online', name: 'Online pharmacy (demo)' } : (db().pharmacies || []).find((x) => x.id === req.params.pharmacyId);
+    if (!ph) return res.status(404).json({ error: 'Pharmacy not found.' });
+    const orders = (db().orders || []).filter((o) => o.pharmacyId === ph.id).slice().reverse().map((o) => {
+      const pt = db().patients[o.patientId];
+      const name = pt ? `${pt.name.split(' ')[0]} ${(pt.name.split(' ')[1] || '').slice(0, 1)}.`.trim() : 'Patient';
+      return { ...o, patient: name, status: ORDER_STATUS.includes(o.status) ? o.status : 'received' };
+    });
+    res.json({ pharmacy: { id: ph.id, name: ph.name }, orders });
+  });
+  r.post('/pharmacy/orders/:orderId/status', (req, res) => {
+    const o = (db().orders || []).find((x) => x.id === req.params.orderId);
+    if (!o) return res.status(404).json({ error: 'Order not found.' });
+    if (!ORDER_STATUS.includes(req.body?.status)) return res.status(400).json({ error: `status must be one of ${ORDER_STATUS.join(', ')}` });
+    store.write('pharmacy order status', o.patientId, () => { o.status = req.body.status; o.statusAt = new Date().toISOString(); }, req.body.status);
+    res.json({ order: o });
   });
 
   // ---- end-of-day summary ----
@@ -1401,7 +1440,8 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = patientLink(req, s.id); // same link as the QR code
-    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)) });
+    const cart = cartFor(published(s));
+    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), cart: { total: cart.totalGeneric, url: link.replace(/\/p\/([\w-]+)$/, '/cart/$1') } });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
     if (providerStatus().providers.tts === 'openai' && published(s).medicines.length) {

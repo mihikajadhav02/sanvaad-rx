@@ -230,6 +230,9 @@ export function createApp({ store = createStore() } = {}) {
   });
   // Patient view deep link: /p/<visitId>.
   app.get(/^\/p\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'patient.html')));
+  // Pre-filled cart (demo online pharmacy) and the chemist's own view (a private link, no login).
+  app.get(/^\/cart\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'cart.html')));
+  app.get(/^\/pharmacy\/[\w-]+$/, (_req, res) => res.sendFile(path.join(ROOT, 'public', 'pharmacy.html')));
   app.use((_req, res) => sendMessagePage(res, 404, 'Page not found', 'There is nothing at this address. <a href="/">Go to the workspace</a>.', { html: true }));
 
   // Never leak internals (or anything from env) in error responses.

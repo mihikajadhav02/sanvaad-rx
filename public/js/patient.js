@@ -457,6 +457,32 @@ function setupEngine() {
 }
 
 // ---------------------------------------------------------------- init
+const COST_UI = {
+  mr: { title: 'औषधांचा खर्च', sum: (g, b) => `जेनेरिक: सुमारे ₹${g} · ब्रँड: सुमारे ₹${b}`, online: 'ऑनलाइन मागवा', near: 'जवळच्या दुकानात पाठवा', note: 'डेमो अंदाज. कोणतं दुकान, हे तुम्ही ठरवा.', st: { received: 'दुकानाला चिठ्ठी मिळाली', ready: 'औषधं तयार आहेत, जाऊन घ्या', collected: 'औषधं घेतली' } },
+  hi: { title: 'दवाइयों का खर्च', sum: (g, b) => `जेनेरिक: लगभग ₹${g} · ब्रांड: लगभग ₹${b}`, online: 'ऑनलाइन मंगवाएं', near: 'पास की दुकान पर भेजें', note: 'डेमो अनुमान। कौन सी दुकान, यह आप चुनें।', st: { received: 'दुकान को पर्ची मिल गई', ready: 'दवाइयां तैयार हैं, जाकर ले लें', collected: 'दवाइयां ले लीं' } },
+  en: { title: 'What your medicines cost', sum: (g, b) => `Generic: about ₹${g} · Brand: about ₹${b}`, online: 'Order online', near: 'Send to a nearby pharmacy', note: 'Demo estimates. You choose the pharmacy.', st: { received: 'The pharmacy has your prescription', ready: 'Your medicines are ready to pick up', collected: 'Collected' } },
+};
+async function loadCost() {
+  const ui = COST_UI[state.ex.lang] || COST_UI.en;
+  try {
+    const cart = await getJSON(`/api/visits/${visitId}/cart`);
+    if (!cart.totalGeneric) return;
+    $('#pv-cost').hidden = false;
+    $('#pv-cost-title').textContent = ui.title;
+    $('#pv-cost-sum').textContent = ui.sum(cart.totalGeneric, cart.totalBrand || cart.totalGeneric);
+    $('#pv-cost-online').textContent = ui.online;
+    $('#pv-cost-online').href = `/cart/${visitId}`;
+    $('#pv-cost-near').textContent = ui.near;
+    $('#pv-cost-note').textContent = ui.note;
+    const { orders } = await getJSON(`/api/visits/${visitId}/orders`);
+    const last = orders[orders.length - 1];
+    const st = last && (ui.st[last.status] || (last.status === 'sent (demo)' ? ui.st.received : null));
+    $('#pv-cost-status').textContent = st ? `${last.status === 'ready' ? '✅' : '🕒'} ${last.pharmacy}: ${st}` : '';
+  } catch {
+    $('#pv-cost').hidden = true; // not approved yet, or offline: just don't show it
+  }
+}
+
 async function load(lang) {
   state.ex = await getJSON(`/api/visits/${visitId}/explain${lang ? `?lang=${lang}` : ''}`);
   state.lang = state.ex.lang;
@@ -465,6 +491,7 @@ async function load(lang) {
   loadShare();
   loadCare();
   loadQuestions();
+  loadCost();
 }
 
 /** Nothing to show: say why, in all three languages, without the player or language switch. */
@@ -561,6 +588,8 @@ async function init() {
       $('#pv-pharm-status').textContent = e.message;
     }
   });
+  $('#pv-cost-near').addEventListener('click', () => startPharmacy({ ttsLang: state.ex.lang, pincodeOnRecord: null, answer: '' }));
+  setInterval(() => { if (!document.hidden && state.ex) loadCost(); }, 15000);
   $('#pv-pharm-list').addEventListener('click', (e) => {
     const b = e.target.closest('[data-ph]');
     if (b) choosePharmacy({ pharmacyId: b.dataset.ph });

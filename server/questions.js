@@ -203,13 +203,19 @@ const LINK = {
  * Short WhatsApp message in the patient's language: doctor, date, each medicine with when to take
  * it, tests, follow-up, and a link to the patient's own prescription page (/p/<visitId>).
  */
-export function shareMessage(draft, patient, doctor, lang, { link = null, date = null } = {}) {
+const CART = {
+  mr: (t, u) => `औषधांचा अंदाजे खर्च ₹${t} (जेनेरिक, डेमो). ऑनलाइन मागवा: ${u}`,
+  hi: (t, u) => `दवाइयों का अनुमानित खर्च ₹${t} (जेनेरिक, डेमो)। ऑनलाइन मंगवाएं: ${u}`,
+  en: (t, u) => `Your medicines cost about ₹${t} (generic, demo estimate). Order online: ${u}`,
+};
+export function shareMessage(draft, patient, doctor, lang, { link = null, date = null, cart = null } = {}) {
   const ex = buildExplanation(draft, patient, lang);
   const first = patient.name.split(' ')[0];
   const lines = [HEAD[lang](first, doctor.name, date ? dateWords(date, lang) || date : ''), ''];
   for (const it of ex.items) lines.push(`💊 ${it.text}`);
   if (ex.tail.length) lines.push('', ...ex.tail);
   if (link) lines.push('', LINK[lang](link));
+  if (cart?.total && cart.url) lines.push('', (CART[lang] || CART.en)(cart.total, cart.url));
   return lines.join('\n').trim();
 }
 

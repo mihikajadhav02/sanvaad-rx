@@ -82,3 +82,35 @@ export function orderSent(p, lang) {
     hg: `Order bhej diya (demo). ${p.name} ${p.delivery ? `${p.etaMinutes} minute mein dawai ghar pahuncha dega.` : 'se dawai le lijiye.'}`,
   }[lang];
 }
+
+// ---- prices (DEMO ESTIMATES, not live prices): rupees per tablet / capsule, generic and branded ----
+// Production: live prices and a pre-filled cart from partner e-pharmacies' APIs.
+const PRICE = {
+  Paracetamol: [1.0, 2.0], Azithromycin: [8, 24], Cetirizine: [0.5, 2], 'Amoxicillin + Clavulanic Acid': [9, 22], Amoxicillin: [3, 7],
+  Pantoprazole: [1, 8], 'Pantoprazole + Domperidone': [2, 11], Domperidone: [0.6, 3], Metformin: [0.6, 2], Amlodipine: [0.5, 3],
+  Levothyroxine: [1, 2.5], 'Vitamin D3': [10, 30], Ibuprofen: [0.8, 2], Diclofenac: [0.7, 2.5], Aceclofenac: [1.5, 6], Nitrofurantoin: [4, 12],
+  Montelukast: [3, 12], Levocetirizine: [1, 4], Telmisartan: [1.5, 7], Atorvastatin: [2, 9], Clopidogrel: [1.5, 7], Aspirin: [0.3, 1],
+  Ondansetron: [1.5, 5], Ofloxacin: [3, 9], Ciprofloxacin: [2, 6], Cefixime: [6, 15], Methylcobalamin: [2, 8], 'Calcium + Vitamin D3': [2, 6],
+};
+const SYRUP_PRICE = [35, 85];
+
+/** A pre-filled cart: quantities from the prescription, demo price estimates, generic and branded totals. */
+export function cartFor(draft) {
+  const items = orderLines(draft).map((l) => {
+    const m = /^(\d+)/.exec(l.quantity || '');
+    const qty = l.form === 'syrup' ? 1 : m ? Number(m[1]) : null;
+    const per = l.form === 'syrup' ? SYRUP_PRICE : PRICE[l.generic] || null;
+    const priceGeneric = per && qty ? Math.round(per[0] * qty) : null;
+    const priceBrand = per && qty ? Math.round(per[1] * qty) : null;
+    return { ...l, qty, priceGeneric, priceBrand };
+  });
+  const sum = (k) => items.reduce((a, i) => a + (i[k] || 0), 0) || null;
+  return { items, totalGeneric: sum('priceGeneric'), totalBrand: sum('priceBrand'), complete: items.every((i) => i.priceGeneric != null), demo: true };
+}
+
+export const ORDER_STATUS = ['received', 'ready', 'collected'];
+export const STATUS_TEXT = {
+  received: { mr: 'दुकानाला मिळाली', hi: 'दुकान को मिल गई', en: 'Received by the pharmacy' },
+  ready: { mr: 'औषधं तयार आहेत', hi: 'दवाइयां तैयार हैं', en: 'Ready for pickup' },
+  collected: { mr: 'घेतली', hi: 'ले ली गईं', en: 'Collected' },
+};

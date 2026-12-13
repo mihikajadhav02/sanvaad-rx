@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prescriptions sent to your pharmacy (demo)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
+<style>
+  :root { --teal:#0e6b63; --ink:#132a2e; --muted:#5e7377; --line:#dbe3e2; --desk:#eef3f2; }
+  * { box-sizing:border-box; } body { margin:0; font-family:'Mukta',system-ui,sans-serif; background:var(--desk); color:var(--ink); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:0.8rem 1.1rem; }
+  header h1 { font-size:1.15rem; margin:0; } header p { margin:0; color:var(--muted); font-size:0.86rem; }
+  main { max-width:760px; margin:0 auto; padding:1rem; }
+  .order { background:#fff; border-radius:14px; padding:0.9rem 1rem; margin-bottom:0.7rem; box-shadow:0 1px 2px rgb(19 42 46/6%); }
+  .top { display:flex; justify-content:space-between; gap:0.8rem; align-items:baseline; flex-wrap:wrap; }
+  .who { font-weight:700; font-size:1.05rem; } .when { color:var(--muted); font-size:0.85rem; }
+  ul { margin:0.5rem 0; padding-left:1.1rem; } li { margin:0.15rem 0; }
+  .steps { display:flex; gap:0.4rem; flex-wrap:wrap; }
+  .steps button { font:inherit; font-weight:600; border:1px solid var(--line); background:#fff; border-radius:999px; padding:0.35rem 0.9rem; cursor:pointer; color:var(--muted); }
+  .steps button[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:var(--teal); }
+  .empty { color:var(--muted); text-align:center; padding:2rem; }
+  .note { color:var(--muted); font-size:0.82rem; }
+</style>
+</head>
+<body>
+<header><h1 id="ph">Your pharmacy</h1><p>Prescriptions patients chose to send here · updates every few seconds · demo</p></header>
+<main>
+  <div id="orders"><div class="empty">Loading…</div></div>
+  <p class="note">Only the medicine list and the patient's first name reach the pharmacy. The patient chooses the pharmacy; the doctor does not. No login: this private link is the pharmacy's view (demo).</p>
+</main>
+<script type="module">
+const id = location.pathname.split('/').pop();
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const LABEL = { received: 'New', ready: 'Ready for pickup', collected: 'Collected' };
+const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+async function load() {
+  const r = await fetch(`/api/pharmacy/${encodeURIComponent(id)}/orders`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { document.getElementById('orders').innerHTML = `<div class="empty">${esc(j.error || 'Not found')}</div>`; return; }
+  document.getElementById('ph').textContent = j.pharmacy.name;
+  document.getElementById('orders').innerHTML = j.orders.length ? j.orders.map((o) => `<div class="order" data-id="${esc(o.id)}">
+    <div class="top"><span class="who">${esc(o.patient)}</span><span class="when">${esc(time(o.at))}${o.choice ? ` · ${o.choice === 'brand' ? 'brands as prescribed' : 'generics'}` : ''}</span></div>
+    <ul>${o.items.map((i) => `<li><b>${esc(i.generic)}</b> ${esc(i.strength || '')} · ${esc(i.quantity)}${i.brand ? ` <span class="note">(${esc(i.brand)})</span>` : ''}</li>`).join('')}</ul>
+    <div class="steps">${Object.entries(LABEL).map(([k, l]) => `<button type="button" data-status="${k}" aria-pressed="${o.status === k}">${l}</button>`).join('')}</div>
+  </div>`).join('') : '<div class="empty">No prescriptions yet today.</div>';
+}
+document.getElementById('orders').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-status]'); if (!b) return;
+  await fetch(`/api/pharmacy/orders/${encodeURIComponent(b.closest('.order').dataset.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.status }) });
+  load();
+});
+load(); setInterval(load, 5000);
+</script>
+</body>
+</html>
