@@ -647,7 +647,12 @@ async function handleConsentAnswer(text, source) {
     renderAll();
     await say(r.say.text, { lang: r.say.speechLang });
     // Automatic speakers: after consent the whole consultation is listened to (not in a sample or the tour).
-    if (state.auto && r.visit.consent?.answer && eng() && !state.playingId && !document.body.dataset.tour) state.wantListening = true;
+    if (state.auto && r.visit.consent?.answer === 'yes' && eng() && !state.playingId && !document.body.dataset.tour) state.wantListening = true;
+    // "No": the mic goes off and stays off. The doctor can type, or tap the mic to dictate on their own.
+    if (r.visit.consent?.answer === 'no') {
+      state.wantListening = false;
+      if (eng()?.active) stopListening();
+    }
   } catch (err) {
     if (err.status === 422) $('#consent-status').textContent = err.data?.question ? `Patient asked something (“${text}”): answer them, then tap Yes or No.` : `Heard “${text}”. Tap Yes or No.`;
     else showError(err);
@@ -660,6 +665,9 @@ async function handleConsentAnswer(text, source) {
 async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
+  // A new patient has not said yes yet: never carry the mic over from the last one.
+  state.wantListening = false;
+  if (eng()?.active) stopListening();
   const r = await api.openVisit(id, { fresh });
   state.alertPop = [];
   state.patient = r.patient;
@@ -863,7 +871,7 @@ function renderStage() {
   $('#consult').dataset.stage = stage || '';
   const at = order.indexOf(stage);
   document.querySelectorAll('#visit-steps [data-step]').forEach((li, i) => {
-    li.className = i < at ? 'done' : i === at ? 'current' : '';
+    li.className = i === 0 && v?.consent?.answer === 'no' ? 'declined' : i < at ? 'done' : i === at ? 'current' : '';
     if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
   });
 }
@@ -974,7 +982,7 @@ function renderConsent() {
     banner.className = `consent-banner ${c.answer === 'no' ? 'no' : ''}`;
     banner.textContent = c.answer === 'yes'
       ? `Consent recorded${who} at ${fmtTime(c.timestamp)}${c.transcript ? ` (“${c.transcript}”)` : ''}. Patient audio is transcribed, never stored.`
-      : `No consent${who}: doctor-only dictation. Patient audio is not recorded.`;
+      : `Patient said no${who}. The mic is off: type, or tap the mic to dictate on your own.`;
   }
   const step = $('#visit-steps [data-step="consent"]');
   if (step) step.title = v.consent ? banner.textContent : '';

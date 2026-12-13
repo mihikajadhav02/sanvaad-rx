@@ -426,3 +426,5 @@ button, input, select, textarea { font-family: inherit; }
    (Engine labels, change logs, timers and demo links live in Settings › How it works.) */
 #last-change, .disclaimer, #timer, #latency, #rules-badge, #btn-play-sample { display: none !important; }
 .consent-label:has(#consent-giver:empty), .consent-status:empty { display: none; }
+.visit-steps li.declined { color: #b45309; border-top-color: #f59e0b; }
+.visit-steps li.declined::before { content: "✗ "; }
