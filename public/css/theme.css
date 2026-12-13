@@ -796,3 +796,11 @@ body.history-shown .history-peek .hp-action, body.history-shown .history-peek:ho
 .hp-action { padding: 0.32rem 0.85rem; border-radius: 999px; background: var(--hist); color: #fff; }
 .history-peek:hover .hp-action { background: var(--hist-deep); }
 body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: var(--hist-soft); color: var(--hist); border: 0; }
+
+/* Phone print preview: title and buttons on one row, the paper tabs on their own row below. */
+@media (max-width: 600px) {
+  #print-dialog .dialog-head { flex-wrap: wrap; row-gap: 0.5rem; }
+  #print-dialog .print-tabs { order: 3; flex-basis: 100%; overflow-x: auto; white-space: nowrap; }
+  #print-dialog .print-tabs .seg { white-space: nowrap; }
+  #print-dialog h2 { white-space: nowrap; }
+}

@@ -186,6 +186,12 @@ export function visitsRouter(store) {
       if (store.dropUnfinished(s, 'new visit')) delete db().sessions[s.id];
       s = null;
     }
+    // A patient seen today (Done in the queue) opens today's confirmed prescription, so the clinic can
+    // reprint, resend or amend it. A second visit the same day is asked for with { newVisit: true }.
+    if (!s && !fresh && !req.body?.newVisit) {
+      s = Object.values(db().sessions).filter((x) => x.patientId === p.id && x.status === 'approved' && todayISO(new Date(x.approvedAt || x.startedAt)) === todayISO())
+        .sort((a, b) => String(b.approvedAt).localeCompare(String(a.approvedAt)))[0] || null;
+    }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
       if (!s) {
         s = { id: randomUUID(), patientId: p.id, status: 'active', startedAt: new Date().toISOString(), consent: null, transcript: [], draft: emptyDraft(p), history: [] };
@@ -1519,6 +1525,11 @@ export function visitsRouter(store) {
   r.put('/settings/signature', (req, res) => {
     const s = String(req.body?.signature || '');
     if (!SIGNATURE_RE.test(s)) return res.status(422).json({ error: 'Upload a PNG or JPG image of your signature.' });
+    // The bytes must really be a PNG or JPEG (a renamed text file printed as a broken image).
+    const head = Buffer.from(s.split(',')[1].slice(0, 16), 'base64');
+    const isPng = head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const isJpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    if (!isPng && !isJpg) return res.status(422).json({ error: 'That file is not a PNG or JPG image. Upload a photo or scan of your signature.' });
     if (s.length > 400_000) return res.status(413).json({ error: 'That image is too large. Use one under 300 KB (a phone photo cropped to the signature is fine).' });
     store.write('signature saved', null, (d) => { d.doctor.signature = s; });
     res.json({ ok: true });
