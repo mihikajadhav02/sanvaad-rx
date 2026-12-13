@@ -15,3 +15,11 @@ test('the patient talking about themselves is still the patient', () => {
     assert.ok(!isAboutPatient(t), t);
   }
 });
+
+test('the AI speaker pass cannot move a clear doctor order to the patient (the order would be lost)', async () => {
+  const { isDoctorOrder } = await import('../server/conversation.js');
+  for (const t of ['दो दिन का मेडिकल सर्टिफिकेट दे दो।', 'And दो दिन का मेडिकल सर्टिफिकेट दे दो।', 'Do din ka medical certificate de do.', 'CBC karwa lo.', 'Paanch din baad follow up.', 'Diagnosis acute bronchitis.', 'Amoxicillin ki jagah Azithromycin 500 roz ek baar teen din.']) {
+    assert.ok(isDoctorOrder(t), t);
+  }
+  for (const t of ['मला तीन दिवसांपासून ताप आणि खोकला आहे.', 'Haan doctor sahab.', 'Dolo li thi kal raat ko.']) assert.ok(!isDoctorOrder(t), t);
+});

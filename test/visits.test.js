@@ -587,3 +587,27 @@ test('doctor dictates the complaint in the third person: it lands in Complaints 
   assert.equal(r.languageChanged, undefined); // the doctor's Hinglish does not switch a Marathi patient to Hindi
   assert.equal(r.line.speaker, 'doctor');
 });
+
+test('a certificate can be added after the prescription is approved, by voice or the form, without amending it', async () => {
+  const a = await post('/visits/open/p-priya', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/utterance`, { text: 'UTI template lagao. Paanch din baad follow-up.' });
+  const c = await post(`/visits/${id}/confirm`, { answer: 'yes' });
+  assert.equal(c.visit.status, 'approved');
+  const meds = JSON.stringify(c.visit.draft.medicines);
+  const r = await post(`/visits/${id}/utterance`, { text: 'दो दिन का मेडिकल सर्टिफिकेट दे दो।' });
+  assert.equal(r.visit.status, 'approved');
+  assert.deepEqual(r.visit.draft.documents.map((d) => [d.kind, d.days]), [['medical_certificate', 2]]);
+  assert.equal(JSON.stringify(r.visit.draft.medicines), meds, 'the approved prescription itself is unchanged');
+  // Edit its days from the form after approval.
+  const docs = r.visit.draft.documents.map((d) => ({ ...d, days: 3 }));
+  const e = await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: docs });
+  assert.equal(e.visit.draft.documents[0].days, 3);
+  // The certificate prints.
+  const pr = await fetch(`${base}/print/visit/${id}/doc/0`);
+  assert.equal(pr.status, 200);
+  assert.match(await pr.text(), /3 \(three\) days/);
+  // Still no medicine edits after approval.
+  const bad = await fetch(`${base}/api/visits/${id}/utterance`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Cetirizine 10 raat ko paanch din' }) });
+  assert.equal(bad.status, 409);
+});

@@ -1250,7 +1250,7 @@ function renderDraftView() {
   $('#btn-approve').disabled = locked || !v.canApprove || emptyRx;
   $('#template-select').disabled = locked;
   $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
-  $('#btn-documents').disabled = locked;
+  $('#btn-documents').disabled = false; // certificates and referrals are separate papers: allowed after approval too
   $('#btn-approve').title = v.canApprove ? (v.auto ? 'Approve: short readback, then the confirm card (or say “prescription theek hai”)' : 'Approve (or say “theek hai”)') : 'Resolve the red / yellow items first';
   $('#approve-row').hidden = locked && !v.amending;
   const nRed = v.flags.filter((f) => f.blocking && f.severity === 'red').length;
@@ -1904,6 +1904,7 @@ function wire() {
     const text = kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
     state.chain = state.chain.then(async () => {
       await handleText(text, 'doctor', null, 'button');
+      renderAll(); // also after approval, where the new paper joins the hand-over list
       // A start date other than today: set it on the document just added (same as Edit).
       if (v.from && v.from !== today) {
         const docs = structuredClone(state.visit.draft.documents);

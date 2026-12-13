@@ -305,5 +305,10 @@ export function patientOp(line) {
 }
 
 export { parseDoctor };
+const ORDER = new Set(['tests', 'add_med', 'set_med', 'remove_med', 'document', 'follow_up', 'diagnosis', 'template']);
+/** A clear clinical order in the doctor's voice (a medicine, certificate, test, diagnosis, follow-up or template). */
+export function isDoctorOrder(text, ctx = {}) {
+  try { return parseDoctor(String(text || ''), ctx).some((a) => ORDER.has(a.type)); } catch { return false; }
+}
 /** The doctor dictating about the patient in the third person ("Patient ko teen din se bukhar hai"). */
 export const isAboutPatient = (text) => THIRD_PERSON.test(normalize(String(text || '')));
