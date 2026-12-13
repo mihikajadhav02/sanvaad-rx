@@ -5,7 +5,7 @@ import { SIGNATURE_RE, approvedAtText } from './print.js';
 import PDFDocument from 'pdfkit';
 import { printName } from './drugs.js';
 import { transliterate, DEVANAGARI } from './text.js';
-import { fmtDate } from './print.js';
+import { fmtDate, whenText as whenHtml, FOOD, doseText, durText } from './print.js';
 import { drawQrPdf, QR_CAPTION } from './qr.js';
 import { printLine, SLOT_LABEL } from './lang.js';
 import { drawDoseIconsPdf } from './doseicons.js';
@@ -25,16 +25,27 @@ export function pdfText(v) {
   return [...s].filter((c) => c.charCodeAt(0) <= 0xff || SAFE.has(c)).join('');
 }
 
-const SLOT = ['morning', 'afternoon', 'night'];
-function whenText(freq) {
-  if (!freq) return '-';
-  if (freq === 'SOS') return 'When needed (SOS)';
-  if (freq === 'Weekly') return 'Once a week';
-  const p = freq.split('-');
-  if (p.length === 3) return `${freq} (${p.map((x, i) => (x !== '0' ? SLOT[i] : null)).filter(Boolean).join(', ')})`;
-  return freq;
+// The same words as the HTML print (one source), without its markup.
+const whenText = (freq) => whenHtml(freq).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&');
+
+/**
+ * Text that may mix scripts, drawn in runs: Latin letters in Helvetica, Devanagari (with the digits and
+ * punctuation around it) in Noto Sans Devanagari, which has no Latin letters. So a Hindi name, advice
+ * or "दस ml" prints as written, never transliterated or with a blank gap.
+ */
+const DEVA_CH = /[\u0900-\u097F\u200c\u200d]/;
+export function scriptRuns(s) {
+  const out = [];
+  for (const ch of String(s ?? '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')) {
+    // Only plain ASCII digits, spaces and punctuation (which Noto Devanagari has) go with either script;
+    // any other symbol ("·", "•", "°") is Latin-1 for Helvetica.
+    const kind = DEVA_CH.test(ch) || ch === '।' ? 'deva' : /^[\s0-9.,:;()\/+\-'"!?%]$/.test(ch) ? null : 'latin';
+    const last = out.at(-1);
+    if (last && (kind === null || kind === last.kind)) last.text += ch;
+    else out.push({ kind: kind || 'latin', text: ch });
+  }
+  return out.map((r) => ({ ...r, text: r.kind === 'latin' ? pdfText(r.text) : r.text })).filter((r) => r.text);
 }
-const FOOD = { After: 'After food', Before: 'Before food', Any: 'Any time' };
 
 export function pdfFilename(patient, date) {
   return `${String(patient.name).trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'patient'}-${date}.pdf`;
@@ -55,6 +66,52 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null, l
   const W = doc.page.width - 88;
   const L = 44;
   const t = (s) => pdfText(s);
+  /** Mixed-script text at (x, y) or at the cursor; same options as doc.text. */
+  const mixed = (s, x, y, opts = {}, { bold = false, size = null } = {}) => {
+    // A block of lines flowing down the page: line by line, each moved whole to a new page if it does
+    // not fit (a page break inside a mixed-script line would lose its place and its font).
+    if (String(s ?? '').includes('\n') && y === doc.y) {
+      for (const one of String(s).split('\n')) mixed(one, x, doc.y, opts, { bold, size });
+      return;
+    }
+    if (y === doc.y) {
+      if (size) doc.fontSize(size);
+      const h = doc.heightOfString(pdfText(s) || 'x', { width: opts.width }) * 1.5; // Devanagari lines are taller
+      if (doc.y + h > doc.page.height - doc.page.margins.bottom) {
+        doc.addPage();
+        y = doc.y;
+      }
+    }
+    const rs = scriptRuns(s);
+    if (!rs.length) rs.push({ kind: 'latin', text: '' });
+    rs.forEach((r, i) => {
+      doc.font(r.kind === 'deva' ? (bold ? 'Deva-Bold' : 'Deva') : bold ? 'Helvetica-Bold' : 'Helvetica');
+      if (size) doc.fontSize(size);
+      const o = { ...opts, continued: i < rs.length - 1 };
+      if (i === 0 && x != null) doc.text(r.text, x, y, o);
+      else doc.text(r.text, o);
+    });
+  };
+  // Every page after the first starts with who and when (a loose page 2 is still this patient's).
+  let page = 1;
+  doc.on('pageAdded', () => {
+    page += 1;
+    // Drawn run by run without line wrapping, and the font put back: a line that was being written
+    // when the page broke carries on in its own font.
+    const keepFont = doc._font;
+    const keepSize = doc._fontSize;
+    const y = doc.page.margins.top;
+    let x = L;
+    for (const r of scriptRuns(`${patient.name} · ${fmtDate(date)} · page ${page}`)) {
+      doc.font(r.kind === 'deva' ? 'Deva' : 'Helvetica').fontSize(8);
+      doc.text(r.text, x, y - 14, { lineBreak: false });
+      x += doc.widthOfString(r.text);
+    }
+    doc._font = keepFont;
+    doc.fontSize(keepSize);
+    doc.x = L;
+    doc.y = y + 4;
+  });
 
   // Letterhead
   const c = doctor.clinic;
@@ -72,8 +129,16 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null, l
   // Patient line
   const sex = patient.sex === 'M' ? 'Male' : patient.sex === 'F' ? 'Female' : '';
   const y0 = doc.y;
-  doc.font('Helvetica').fontSize(10).text(t(`Patient: ${patient.name}${patient.age != null ? `, ${patient.age} y` : ''}${sex ? `, ${sex}` : ''}${patient.weightKg ? `, ${patient.weightKg} kg` : ''}`), L, y0, { width: W * 0.7 });
-  doc.text(t(`Date: ${fmtDate(date)}`), L + W * 0.7, y0, { width: W * 0.3, align: 'right' });
+  mixed(`Patient: ${patient.name}${patient.age != null ? `, ${patient.age} y` : ''}${sex ? `, ${sex}` : ''}${patient.weightKg ? `, ${patient.weightKg} kg` : ''}`, L, y0, { width: W * 0.7 }, { size: 10 });
+  const yAfterName = doc.y;
+  doc.font('Helvetica').fontSize(10).text(t(`Date: ${fmtDate(date)}`), L + W * 0.7, y0, { width: W * 0.3, align: 'right' });
+  // An amended prescription says so, as on the A4 print.
+  const nv = session.versions?.length || 0;
+  if (nv > 1) {
+    const last = session.versions.at(-1);
+    mixed(`Version ${nv} · updated ${fmtDate(last.at)}${last.reason ? ` · ${last.reason}` : ''}`, L + W * 0.4, doc.y, { width: W * 0.6, align: 'right' }, { size: 8.5 });
+  }
+  doc.y = Math.max(doc.y, yAfterName);
   doc.moveDown(0.5);
 
   // Allergies box
@@ -96,20 +161,20 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null, l
   const v = d.vitals || {};
   const vitals = [v.bp && `BP ${v.bp} mmHg`, v.tempF && `Temp ${v.tempF} °F`, v.pulse && `Pulse ${v.pulse}/min`, v.spo2 && `SpO2 ${v.spo2}%`, v.fastingSugar && `Fasting sugar ${v.fastingSugar}`, v.randomSugar && `Sugar ${v.randomSugar}`, v.weightKg && `Weight ${v.weightKg} kg`].filter(Boolean);
   section('Complaints');
-  doc.text(t(complaints.length ? complaints.map((x) => `• ${x}`).join('\n') : '-'), { width: W });
+  mixed(complaints.length ? complaints.map((x) => `• ${x}`).join('\n') : '-', L, doc.y, { width: W }, { size: 10 });
   section('Vitals');
   doc.text(t(vitals.join(' · ') || '-'), { width: W });
   if (d.findings.length) {
     section('Findings');
-    doc.text(t(d.findings.join(', ')), { width: W });
+    mixed(d.findings.join(', '), L, doc.y, { width: W }, { size: 10 });
   }
   section('Diagnosis');
-  doc.text(t(d.diagnosis || '-'), { width: W });
+  mixed(d.diagnosis || '-', L, doc.y, { width: W }, { size: 10 });
 
   // Rx table
   doc.moveDown(0.6);
   doc.font('Helvetica-Bold').fontSize(18).text('Rx', L);
-  const cols = [{ k: '#', w: 18 }, { k: 'Medicine', w: W * 0.36 }, { k: 'Dose', w: W * 0.11 }, { k: 'When', w: W * 0.24 }, { k: 'Duration', w: W * 0.11 }];
+  const cols = [{ k: '#', w: 24 }, { k: 'Medicine', w: W * 0.36 }, { k: 'Dose', w: W * 0.11 }, { k: 'When', w: W * 0.24 }, { k: 'Duration', w: W * 0.11 }];
   cols.push({ k: 'Food', w: W - cols.reduce((s, x) => s + x.w, 0) });
   const row = (cells, { bold = false, header = false, line = null } = {}) => {
     if (line && doc.y > doc.page.height - 120) doc.addPage();
@@ -135,28 +200,27 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null, l
       doc.font(local()).fontSize(5.5).fillColor('#555');
       labels.forEach((lb, k) => doc.text(lb, x0 + k * 18 - 3, iy + 13.5, { width: 19, align: 'center', lineBreak: false }));
       doc.fillColor('#000').font(local()).fontSize(L10n === 'en' ? 9.5 : 10.5);
-      const lineText = L10n === 'en' ? t(printLine(line, 'en')) : printLine(line, L10n);
-      doc.text(lineText, x0 + iw + 10, iy + 1, { width: W - (x0 - L) - iw - 12 });
+      mixed(printLine(line, L10n), x0 + iw + 10, iy + 1, { width: W - (x0 - L) - iw - 12 }, { size: L10n === 'en' ? 9.5 : 10.5 });
       doc.y = Math.max(doc.y, iy + 22) + 4;
     }
     doc.moveTo(L, doc.y - 2).lineTo(L + W, doc.y - 2).lineWidth(header ? 1.2 : 0.5).strokeColor(header ? '#000' : '#888').stroke().strokeColor('#000');
   };
   row(cols.map((x) => x.k.toUpperCase()), { header: true });
   d.medicines.forEach((m, i) => {
-    const dose = m.dose || (m.form === 'syrup' ? '-' : m.form === 'capsule' ? '1 capsule' : '1 tablet');
-    const dur = m.durationDays != null ? `${m.durationDays} day${m.durationDays === 1 ? '' : 's'}` : m.frequency === 'SOS' ? 'As needed' : '-';
-    row([`${i + 1}.`, printName(m), dose, whenText(m.frequency), dur, FOOD[m.food] || '-'], { bold: true, line: m });
+    // Dose, when, duration and food in the A4 print's own words (one source: print.js).
+    const dash = (x) => (x === '—' ? '-' : x);
+    row([`${i + 1}.`, printName(m), dash(doseText(m)), dash(whenText(m.frequency)), dash(durText(m)), FOOD[m.food] || '-'], { bold: true, line: m });
   });
   if (!d.medicines.length) doc.font('Helvetica').fontSize(10).text('No medicines.', L);
 
   if (d.tests.length) {
     section('Tests');
-    doc.text(t(d.tests.map((x) => `• ${x}`).join('\n')), { width: W });
+    mixed(d.tests.map((x) => `• ${x}`).join('\n'), L, doc.y, { width: W }, { size: 10 });
   }
   const advice = d.advice.map((a) => a.text || a.original).filter(Boolean);
   if (advice.length) {
     section('Advice');
-    doc.text(t(advice.map((x) => `• ${x}`).join('\n')), { width: W });
+    mixed(advice.map((x) => `• ${x}`).join('\n'), L, doc.y, { width: W }, { size: 10 });
   }
   if (d.followUp?.date) {
     section('Follow-up');
