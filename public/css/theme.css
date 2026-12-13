@@ -474,3 +474,102 @@ button, input, select, textarea { font-family: inherit; }
 #approve-row .btn-undo-inline { margin-left: auto; flex: none; font: inherit; font-size: 0.86rem; font-weight: 600; color: var(--teal-deep); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.85rem; cursor: pointer; }
 #approve-row .btn-undo-inline:hover { background: var(--teal-soft); }
 #approve-row .btn-undo-inline:disabled { display: none; }
+
+/* ---------- home: the start screen between patients ----------
+   One hero (who is next, and what to know before they sit down), then the day at a glance.
+   Calm and scannable: the one primary action is "Start visit". */
+:root { --i-home: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2010.5%2012%203l9%207.5%22/%3E%3Cpath%20d%3D%22M5%209.5V20a1%201%200%200%200%201%201h4v-6h4v6h4a1%201%200%200%200%201-1V9.5%22/%3E%3C/svg%3E"); }
+.ico-home { --i: var(--i-home); }
+.rail-btn.active { color: var(--teal); background: var(--teal-soft); }
+
+.home { max-width: 1120px; margin: 0 auto; padding: 0.4rem 0.4rem 1.5rem; }
+.home-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1.4rem; }
+.home-greeting { font-family: var(--font-ui); font-size: 1.75rem; font-weight: 700; letter-spacing: -0.015em; margin: 0; }
+.home-sub { margin: 0.1rem 0 0; color: var(--muted); }
+.home-progress { min-width: 220px; flex: 0 1 280px; }
+.home-progress-label { font-size: 0.9rem; color: var(--muted); margin-bottom: 0.35rem; text-align: right; }
+.home-progress-label strong { color: var(--ink); font-size: 1.05rem; }
+.home-progress-bar { height: 6px; border-radius: 999px; background: var(--teal-soft); overflow: hidden; }
+.home-progress-bar span { display: block; height: 100%; width: 0; background: var(--teal); border-radius: inherit; transition: width 0.4s ease; }
+
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 1.4rem; align-items: start; }
+.home-main, .home-side { display: grid; gap: 1.4rem; min-width: 0; }
+
+/* up next */
+.home-next { background: linear-gradient(160deg, #f1f8f6 0%, var(--teal-soft) 100%); border: 1px solid #cfe5e0; border-radius: 18px; padding: 1.3rem 1.4rem 1.2rem; }
+.hn-kicker { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--teal); margin-bottom: 0.6rem; }
+.hn-row { display: flex; align-items: center; gap: 0.9rem; }
+.hn-token { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 14px; background: var(--teal); color: #fff; font-weight: 700; font-size: 1.3rem; }
+.hn-name { font-size: 1.6rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.hn-facts { color: var(--muted); margin-top: 0.1rem; }
+.hn-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.9rem; }
+.hchip { display: inline-flex; align-items: center; padding: 0.15rem 0.65rem; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 0.88rem; font-weight: 500; }
+.hchip-red { background: var(--red-soft); border-color: #f4c7c3; color: var(--red); font-weight: 700; }
+.hchip-ok { color: var(--green); border-color: #c8e6d1; }
+.hn-notes { margin: 0.9rem 0 0; display: grid; gap: 0.35rem; }
+.hn-notes div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: 0.6rem; }
+.hn-notes dt { color: var(--muted); font-size: 0.88rem; padding-top: 0.08rem; }
+.hn-notes dd { margin: 0; }
+.home-next-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 1.15rem; }
+.home-next-actions .btn-lg { border-radius: 12px; }
+.home-then { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem; margin: 1.1rem 0 0; padding: 0.9rem 0 0; border-top: 1px solid #cfe5e0; }
+.ht-label, .ht-more { color: var(--muted); font-size: 0.88rem; }
+.ht-label { margin-right: 0.2rem; }
+.ht-item { display: inline-flex; align-items: center; gap: 0.4rem; font: inherit; font-size: 0.92rem; background: rgb(255 255 255 / 75%); border: 1px solid #d6e8e4; border-radius: 999px; padding: 0.2rem 0.75rem 0.2rem 0.25rem; cursor: pointer; color: var(--ink); }
+.ht-item:hover { background: #fff; border-color: var(--teal); }
+.ht-token { display: grid; place-items: center; min-width: 1.6rem; height: 1.6rem; border-radius: 999px; background: #fff; font-size: 0.8rem; font-weight: 700; color: var(--teal); }
+.ht-new { font-size: 0.75rem; color: var(--teal); font-weight: 600; }
+
+/* sections */
+.home-section-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; margin-bottom: 0.6rem; }
+.home-section h3 { font-size: 1rem; font-weight: 700; margin: 0; }
+.home-count { min-width: 1.5rem; padding: 0 0.45rem; border-radius: 999px; background: var(--ink); color: #fff; font-size: 0.8rem; font-weight: 700; text-align: center; line-height: 1.5rem; }
+.home-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.6rem; }
+.hstat { background: var(--field); border-radius: 14px; padding: 0.8rem 0.9rem; }
+.hstat-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hstat-value small { font-size: 0.9rem; font-weight: 600; color: var(--muted); }
+.hstat-label { font-weight: 600; font-size: 0.9rem; margin-top: 0.2rem; }
+.hstat-hint { color: var(--muted); font-size: 0.78rem; }
+
+.home-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.home-list > li + li { border-top: 1px solid #eef2f1; }
+.hl-item { width: 100%; display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.4rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; border-radius: 10px; }
+button.hl-item { cursor: pointer; }
+button.hl-item:hover { background: var(--field); }
+.hl-main { flex: 1; min-width: 0; display: grid; }
+.hl-title { font-weight: 600; }
+.hl-sub { color: var(--muted); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-time { flex: none; width: 4.2rem; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.hl-meta { flex: none; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+.hl-flag { font-size: 0.75rem; font-weight: 700; color: var(--red); background: var(--red-soft); border-radius: 999px; padding: 0.05rem 0.45rem; margin-left: 0.3rem; }
+.hl-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.dot-red { background: var(--red); } .dot-amber { background: #d97706; } .dot-blue { background: #2563eb; }
+.hl-tag { flex: none; font-size: 0.76rem; font-weight: 700; border-radius: 999px; padding: 0.1rem 0.5rem; }
+.tag-red { color: var(--red); background: var(--red-soft); } .tag-amber { color: var(--amber); background: var(--amber-soft); }
+.hl-empty { color: var(--muted); padding: 0.7rem 0.4rem; font-size: 0.92rem; }
+
+.home-needs { border: 1px solid var(--line); border-radius: 16px; padding: 1rem 0.9rem 0.6rem; }
+.home-learn { border-radius: 16px; padding: 1rem; background: var(--field); }
+.home-learn p { margin: 0.2rem 0 0.8rem; }
+.home #btn-tour { margin-left: 0; }
+
+@media (max-width: 1100px) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 960px) {
+  /* One column: what needs the doctor comes right after "Up next", before the day's numbers. */
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-main, .home-side { display: contents; }
+  .home-next { order: 1; } .home-needs { order: 2; } .home-main > .home-section { order: 3; } .home-learn { order: 4; }
+}
+@media (max-width: 760px) {
+  /* Phone: no patient open, the "Queue" tab is the home, with the full queue under it. */
+  body:not(.has-patient)[data-tab="queue"] .consult-panel { display: block; }
+  body:not(.has-patient)[data-tab="queue"] .workspace { display: flex; flex-direction: column; gap: 0.6rem; }
+  body:not(.has-patient)[data-tab="queue"] .consult-panel { order: -1; }
+  .home-greeting { font-size: 1.4rem; }
+  .home-progress { flex-basis: 100%; }
+  .home-progress-label { text-align: left; }
+  .home-next { padding: 1rem; }
+  .hn-name { font-size: 1.3rem; }
+  .home-next-actions .btn { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .home-progress-bar span { transition: none; } }

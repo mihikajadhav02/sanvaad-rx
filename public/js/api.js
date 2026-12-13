@@ -33,6 +33,7 @@ export const api = {
   confirm: (visitId, body) => request('POST', `/api/visits/${visitId}/confirm`, body),
   share: (visitId, lang) => request('GET', `/api/visits/${visitId}/share${lang ? `?lang=${lang}` : ''}`),
   daySummary: () => request('GET', '/api/day-summary'),
+  home: () => request('GET', '/api/home'),
   inbox: () => request('GET', '/api/questions/inbox'),
   amend: (visitId, reason) => request('POST', `/api/visits/${visitId}/amend`, { reason }),
   undo: (visitId) => request('POST', `/api/visits/${visitId}/undo`, { source: 'button' }),

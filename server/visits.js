@@ -25,7 +25,7 @@ import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLa
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
 import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent, cartFor, ORDER_STATUS, chemistMessage } from './pharmacy.js';
-import { computeDaySummary, daySummarySpeech } from './day.js';
+import { computeDaySummary, daySummarySpeech, computeHome } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
 import fs from 'node:fs';
@@ -1447,6 +1447,13 @@ export function visitsRouter(store) {
     const summary = computeDaySummary(db(), todayISO());
     return { summary, speech: daySummarySpeech(summary) };
   }
+  // The doctor's home screen. It shows the up-next patient's allergies and conditions, so it is a record read.
+  r.get('/home', (_req, res) => {
+    const home = computeHome(db(), todayISO());
+    store.logAccess('home screen', home.hero?.id || null);
+    store.save();
+    res.json(home);
+  });
   r.get('/day-summary', (_req, res) => {
     store.logAccess('day summary');
     store.save();

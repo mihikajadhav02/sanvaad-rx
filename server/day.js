@@ -125,3 +125,64 @@ export function daySummarySpeech(s) {
   if (soon.length) parts.push(`Is hafte due: ${soon.map((x) => `${x.patient.split(' ')[0]} ka ${x.text.split(/ (ordered|due)/)[0]}`).join(', ')}.`);
   return parts.join(' ');
 }
+
+/**
+ * The doctor's home screen: who is next (with what matters before they walk in), what needs the
+ * doctor, what was done today, and the day's numbers. One call, so the screen renders at once.
+ * Reads the up-next patient's record (allergies, conditions, last visit): the caller logs that read.
+ */
+export function computeHome(db, today) {
+  const summary = computeDaySummary(db, today);
+  const items = db.queue.order.map((id) => ({ id, token: db.queue.tokens[id], status: db.queue.status[id] || 'waiting', p: db.patients[id] })).filter((q) => q.p);
+  const counts = {
+    total: items.length,
+    waiting: items.filter((q) => q.status === 'waiting').length,
+    done: items.filter((q) => q.status === 'done').length,
+  };
+  const resume = items.find((q) => q.status === 'in_consultation') || null;
+  const waiting = items.filter((q) => q.status === 'waiting');
+  const hero = resume || waiting[0] || null;
+
+  const brief = (q) => {
+    const p = q.p;
+    const last = [...(p.visits || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0] || null;
+    return {
+      id: q.id, token: q.token, name: p.name, age: p.age ?? null, sex: p.sex ?? null, language: p.language || 'en',
+      isNew: Boolean(p.isNew), hasDemo: Boolean(p.demo), status: q.status,
+      allergies: (p.allergies || []).map((a) => a.name),
+      conditions: (p.chronic || []).map((c) => c.name),
+      lastVisit: last ? { date: last.date, complaint: last.complaint || null } : null,
+      complaint: (p.voiceReplies || []).at(-1)?.translation || null, // what they told us before coming in
+      pending: (p.pending || []).filter((x) => x.type !== 'question').map((x) => x.text).slice(0, 2),
+    };
+  };
+
+  const recent = db.visits
+    .filter((v) => v.date === today)
+    .sort((a, b) => String(b.approvedAt).localeCompare(String(a.approvedAt)))
+    .slice(0, 5)
+    .map((v) => ({
+      visitId: v.id, patientId: v.patientId, patient: db.patients[v.patientId]?.name || v.patientId, token: db.queue.tokens[v.patientId] ?? null,
+      approvedAt: v.approvedAt, ms: v.durationMs ?? null, diagnosis: v.draft?.diagnosis || null,
+      medicines: (v.draft?.medicines || []).map((m) => m.generic).filter(Boolean),
+      flagged: (v.flagsRaised || v.flags || []).some((f) => f.severity === 'red'),
+    }));
+
+  return {
+    date: today,
+    doctor: { name: db.doctor?.name || '', clinic: db.doctor?.clinic?.name || '' },
+    counts,
+    hero: hero ? { ...brief(hero), resume: hero === resume } : null,
+    then: waiting.filter((q) => q !== hero).slice(0, 3).map((q) => ({ id: q.id, token: q.token, name: q.p.name, age: q.p.age ?? null, sex: q.p.sex ?? null, isNew: Boolean(q.p.isNew) })),
+    laterCount: Math.max(0, waiting.filter((q) => q !== hero).length - 3),
+    questions: summary.questions.unanswered,
+    due: summary.due,
+    recent,
+    stats: {
+      seen: summary.seen,
+      avgRxMs: summary.avgRxMs,
+      savedMinutes: summary.timeSaved?.savedMinutes ?? null,
+      safetyCatches: summary.allergiesCaught + summary.safetyWarnings,
+    },
+  };
+}

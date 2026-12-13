@@ -21,6 +21,7 @@ const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
+  home: null, // the home screen's data (GET /api/home), when no patient is open
   trace: [], // the last lines, step by step (Settings › Under the hood)
   audio: { recorded: 0, transcribed: 0, dropped: 0, failed: 0 },
   rulesOnly: (() => { try { return localStorage.getItem('sanvaad.rulesOnly') === 'on'; } catch { return false; } })(),
@@ -694,6 +695,161 @@ function closePatient() {
   renderQueue();
 }
 
+// ---------------------------------------------------------------- home (no patient open)
+// The doctor's start screen between patients: who is next and what to know before they walk in,
+// what needs the doctor, what was done today, and the day's numbers.
+const SEX_LABEL = { M: 'M', F: 'F' };
+const fmtClock = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+const fmtDur = (ms) => {
+  if (ms == null) return null;
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+async function loadHome() {
+  if (state.patient) return;
+  if (loadHome.inflight) return loadHome.inflight;
+  loadHome.inflight = loadHomeNow().finally(() => { loadHome.inflight = null; });
+  return loadHome.inflight;
+}
+async function loadHomeNow() {
+  const seq = (loadHome.seq = (loadHome.seq || 0) + 1);
+  let h;
+  try {
+    h = await api.home();
+  } catch (err) {
+    console.error('[home]', err);
+    return;
+  }
+  if (seq !== loadHome.seq || state.patient) return; // a patient opened while this was loading
+  state.home = h;
+  renderHome();
+}
+
+function markHomeNav(on) {
+  const b = $('#btn-nav-home');
+  b.classList.toggle('active', on);
+  if (on) b.setAttribute('aria-current', 'page');
+  else b.removeAttribute('aria-current');
+}
+
+function renderHome() {
+  const h = state.home;
+  if (!h) return;
+  markHomeNav(true);
+  const surname = h.doctor.name.split(/\s+/).filter(Boolean).at(-1);
+  $('#home-greeting').textContent = surname ? `${greeting()}, Dr. ${surname}` : greeting();
+  const day = new Date(`${h.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
+  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, h.doctor.clinic].filter(Boolean).join(' · ');
+
+  const { total, done, waiting } = h.counts;
+  $('#home-progress').hidden = !total;
+  $('#home-progress-text').innerHTML = `<strong>${done}</strong> of ${total} seen · ${waiting} waiting`;
+  $('#home-progress-fill').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+
+  // Up next (or the patient still open from before)
+  const n = h.hero;
+  const play = $('#home-play');
+  if (n) {
+    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : n.lastVisit ? `Last seen ${fmtDate(n.lastVisit.date, { short: true })}${n.lastVisit.complaint ? `: ${n.lastVisit.complaint}` : ''}` : ''].filter(Boolean);
+    const chips = [
+      ...n.allergies.map((a) => `<span class="hchip hchip-red" title="Allergy">Allergy: ${esc(a)}</span>`),
+      ...n.conditions.map((c) => `<span class="hchip">${esc(c)}</span>`),
+    ];
+    if (!n.allergies.length && !n.isNew) chips.unshift('<span class="hchip hchip-ok">No known allergies</span>');
+    $('#home-next-card').innerHTML = `
+      <div class="hn-kicker">${n.resume ? 'With you now' : 'Up next'}</div>
+      <div class="hn-row">
+        <span class="hn-token" aria-label="Token ${esc(n.token)}">${esc(n.token)}</span>
+        <div class="hn-who">
+          <div class="hn-name">${esc(n.name)}</div>
+          <div class="hn-facts">${facts.map(esc).join(' · ')}</div>
+        </div>
+      </div>
+      ${chips.length ? `<div class="hn-chips">${chips.join('')}</div>` : ''}
+      ${n.complaint || n.pending.length ? `<dl class="hn-notes">
+        ${n.complaint ? `<div><dt>Told us</dt><dd>${esc(n.complaint)}</dd></div>` : ''}
+        ${n.pending.length ? `<div><dt>Pending</dt><dd>${n.pending.map(esc).join('; ')}</dd></div>` : ''}
+      </dl>` : ''}`;
+    $('#btn-next').textContent = n.resume ? `Continue with ${n.name.split(' ')[0]}` : `Start visit · ${n.name.split(' ')[0]}`;
+    $('#btn-next').dataset.id = n.id;
+    play.hidden = !n.hasDemo;
+    play.dataset.play = n.hasDemo ? n.id : '';
+  } else {
+    $('#home-next-card').innerHTML = total
+      ? `<div class="hn-kicker">Queue finished</div><div class="hn-name">All ${total} patients seen</div><div class="hn-facts">Add a walk-in, or look back over the day.</div>`
+      : `<div class="hn-kicker">Queue empty</div><div class="hn-name">No patients yet today</div><div class="hn-facts">Add the first patient to start.</div>`;
+    $('#btn-next').textContent = '+ New patient';
+    delete $('#btn-next').dataset.id;
+    play.hidden = true;
+    play.dataset.play = '';
+  }
+  $('#home-then').innerHTML = h.then.length
+    ? `<li class="ht-label">After that</li>${h.then.map((q) => `<li><button type="button" class="ht-item" data-open="${esc(q.id)}"><span class="ht-token">${esc(q.token)}</span>${esc(q.name)}${q.isNew ? ' <span class="ht-new">new</span>' : ''}</button></li>`).join('')}${h.laterCount ? `<li class="ht-more">+${h.laterCount} more</li>` : ''}`
+    : '';
+
+  // Today so far
+  const st = h.stats;
+  const tile = (value, label, hint) => `<div class="hstat"><div class="hstat-value">${value ?? '<span class="muted">—</span>'}</div><div class="hstat-label">${label}</div>${hint ? `<div class="hstat-hint">${hint}</div>` : ''}</div>`;
+  $('#home-stats').innerHTML = [
+    tile(esc(st.seen), 'Patients seen'),
+    tile(st.avgRxMs != null ? esc(fmtDur(st.avgRxMs)) : null, 'Avg. Rx time', st.avgRxMs == null ? 'after the first approval' : ''),
+    tile(st.savedMinutes ? `~${esc(st.savedMinutes)}<small> min</small>` : null, 'Time saved', 'est. vs handwriting'),
+    tile(esc(st.safetyCatches), 'Safety catches', 'allergies and warnings'),
+  ].join('');
+
+  // Done today
+  $('#home-recent').innerHTML = h.recent.length
+    ? h.recent.map((v) => `<li><button type="button" class="hl-item" data-open="${esc(v.patientId)}">
+        <span class="hl-time">${esc(fmtClock(v.approvedAt))}</span>
+        <span class="hl-main"><span class="hl-title">${esc(v.patient)}${v.flagged ? ' <span class="hl-flag" title="A red safety flag was raised in this visit">flag caught</span>' : ''}</span>
+          <span class="hl-sub">${esc(v.diagnosis || v.medicines.join(', ') || 'Prescription confirmed')}</span></span>
+        ${v.ms != null ? `<span class="hl-meta" title="Time on this prescription">${esc(fmtDur(v.ms))}</span>` : ''}
+      </button></li>`).join('')
+    : '<li class="hl-empty">Approved prescriptions appear here, so you can reopen one in a tap.</li>';
+
+  // Needs you: patient questions first, then overdue, then due this week
+  const inQueue = new Set(state.queue.map((q) => q.id));
+  const needs = [
+    ...h.questions.map((q) => `<li><button type="button" class="hl-item" data-inbox>
+        <span class="hl-dot dot-blue" aria-hidden="true"></span>
+        <span class="hl-main"><span class="hl-title">${esc(q.patient)} asked</span><span class="hl-sub">“${esc(q.en || q.text)}”</span></span>
+        <span class="hl-meta">Answer</span></button></li>`),
+    ...h.due.map((d) => {
+      const tag = d.status === 'overdue' ? '<span class="hl-tag tag-red">Overdue</span>' : '<span class="hl-tag tag-amber">This week</span>';
+      const body = `<span class="hl-dot ${d.status === 'overdue' ? 'dot-red' : 'dot-amber'}" aria-hidden="true"></span>
+        <span class="hl-main"><span class="hl-title">${esc(d.patient)}</span><span class="hl-sub">${esc(d.text)}</span></span>${tag}`;
+      return inQueue.has(d.patientId) ? `<li><button type="button" class="hl-item" data-open="${esc(d.patientId)}">${body}</button></li>` : `<li><div class="hl-item">${body}</div></li>`;
+    }),
+  ];
+  $('#home-needs').innerHTML = needs.length ? needs.join('') : '<li class="hl-empty">All clear. Nothing is waiting on you.</li>';
+  $('#home-needs-count').hidden = !needs.length;
+  $('#home-needs-count').textContent = needs.length;
+}
+
+function wireHome() {
+  $('#btn-nav-home').addEventListener('click', () => goHome());
+  $('#home-summary').addEventListener('click', () => showDaySummary({ speak: false }).catch(showError));
+  $('#consult-empty').addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open]');
+    if (open) return openPatient(open.dataset.open).catch(showError);
+    if (e.target.closest('[data-inbox]')) $('#btn-inbox').click();
+  });
+}
+
+function goHome() {
+  if (state.patient) closePatient();
+  else loadHome();
+  $('#consult-empty').scrollIntoView?.({ block: 'start' });
+}
+
 async function openNext() {
   const n = state.queue.find((q) => q.status === 'waiting');
   if (n) return openPatient(n.id);
@@ -930,9 +1086,11 @@ function renderAll() {
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
   document.body.classList.toggle('has-patient', Boolean(p));
+  markHomeNav(!p);
   if ((p?.id || null) !== renderAll.lastPatient) {
     renderAll.lastPatient = p?.id || null;
     setTab(p ? 'visit' : 'queue');
+    if (!p) loadHome();
   }
   if (!p) {
     $('#timer-value').textContent = '--:--';
@@ -1333,7 +1491,17 @@ function wire() {
     const btn = e.target.closest('.queue-item');
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
-  $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  $('#btn-next').addEventListener('click', () => {
+    const id = $('#btn-next').dataset.id;
+    if (id) return openPatient(id).catch(showError);
+    if (state.home && !state.home.hero) return $('#btn-new-patient').click();
+    return openNext().catch(showError);
+  });
+  $('#btn-home').addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let a new-tab click through
+    e.preventDefault();
+    goHome();
+  });
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-lab-photo').addEventListener('click', () => {
     if (state.health?.keys.OPENAI_API_KEY !== 'set') return toast('OpenAI key not set: reading report photos needs the key. Type the values in Vitals instead.', true);
@@ -2716,7 +2884,7 @@ async function init() {
   installDebugHook();
   wire();
   // Each feature wires itself; one failing must never stop the whole workspace from starting.
-  for (const [name, fn] of [['questions', wireQuestions], ['clinic', wireClinic], ['voices', wireVoices]]) {
+  for (const [name, fn] of [['home', wireHome], ['questions', wireQuestions], ['clinic', wireClinic], ['voices', wireVoices]]) {
     try {
       fn();
     } catch (err) {
@@ -2747,6 +2915,7 @@ async function init() {
   }).catch(() => {});
   await refreshState();
   refreshInbox();
+  loadHome();
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.queue.some((q) => q.id === openId)) await openPatient(openId);
 }
