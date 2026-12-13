@@ -38,7 +38,7 @@ import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
-import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp, patientComplaint, isAboutPatient } from './conversation.js';
+import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp, patientComplaint, isAboutPatient, isDoctorOrder } from './conversation.js';
 import { labelSpeakers } from './providers/openai-llm.js';
 
 const MAX_HISTORY = 30;
@@ -289,6 +289,16 @@ export function visitsRouter(store) {
       const acts = parseDoctor(text, ctxFor(p));
       // Automatic speakers: the conversation goes on after confirmation; anything that is not a command is ignored.
       if (speaker === 'auto' && (!acts.length || acts.some((a) => a.type !== 'command') || isBareAck(text))) return res.json({ visit: view(s), line: null, changes: [], commands: [], readback: null, ignored: true, timings: { parseMs: 0 } });
+      // A certificate or referral is its own paper: it can be added after the prescription is approved,
+      // without amending the prescription itself.
+      const docActs = acts.filter((a) => a.type === 'document');
+      if (docActs.length && acts.every((a) => a.type === 'document' || a.type === 'command')) {
+        const docs = applyActions(s.draft, docActs, { ...ctxFor(p), mode: 'dictation' }).draft.documents || [];
+        setDocsAfterApproval(s, docs, text, source);
+        store.logAccess('document after approval', p.id, docActs.map((a) => a.kind).join(','));
+        store.save();
+        return res.json({ visit: view(s), line: s.transcript.at(-1), changes: docActs.map((a) => ({ kind: 'document', document: { kind: a.kind, days: a.days ?? null } })), commands: acts.filter((a) => a.type === 'command'), readback: null, timings: { parseMs: 0 } });
+      }
       if (!acts.length || acts.some((a) => a.type !== 'command')) return res.status(409).json({ error: 'This prescription is already confirmed. Say "agla patient" for the next patient.' });
       const extra = runOutputCommands(s, acts);
       store.logAccess('doctor command', p.id, acts.map((a) => a.name).join(','));
@@ -639,7 +649,8 @@ export function visitsRouter(store) {
   r.post('/visits/:id/edit', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
-    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed.' });
+    const approvedDocs = s.status === 'approved' && req.body?.op === 'set' && req.body?.field === 'documents';
+    if (s.status === 'approved' && !approvedDocs) return res.status(409).json({ error: 'This prescription is already confirmed.' });
     const p = db().patients[s.patientId];
     const { op, medId = null, fields = {}, field, value } = req.body || {};
     let actions = [];
@@ -730,6 +741,12 @@ export function visitsRouter(store) {
           out.push(doc);
         }
         draft.documents = out;
+        if (approvedDocs) {
+          setDocsAfterApproval(s, out, '✎ edited documents', 'manual');
+          store.logAccess('document after approval', p.id, 'edit');
+          store.save();
+          return res.json({ visit: view(s), changes: [{ kind: 'manual', field: 'documents' }], readback: null, focusMedId: null });
+        }
       } else return res.status(400).json({ error: 'unknown field' });
       label = `edited ${{ followUp: 'follow-up' }[field] || field}`;
       changes = [{ kind: field === 'followUp' ? 'follow_up' : 'manual', field, date: draft.followUp?.date ?? null }];
@@ -1200,6 +1217,14 @@ export function visitsRouter(store) {
   }
   // ---- automatic speakers: flip a label, the background pass, drugs the patient mentioned ----
   /** Give a line a new speaker and re-derive its effect (understood against the draft as it was then). */
+  /** Certificates and referrals after approval: the prescription stays as approved; the papers list changes. */
+  function setDocsAfterApproval(s, docs, text, source) {
+    s.draft.documents = structuredClone(docs);
+    if (s.versions?.length) s.versions.at(-1).draft.documents = structuredClone(docs);
+    const id = randomUUID();
+    s.transcript.push({ id, speaker: 'doctor', text, source: source === 'typed' || source === 'manual' || source === 'button' ? source : 'voice', at: new Date().toISOString(), effects: true });
+    if (s.auto) ensureOps(s).push({ kind: 'manual', lineId: id, edit: { op: 'set', field: 'documents', value: structuredClone(docs) } });
+  }
   async function relabel(s, p, line, to) {
     line.speaker = to;
     const ops = ensureOps(s);
@@ -1277,6 +1302,9 @@ export function visitsRouter(store) {
       const l = lines.find((x) => x.n === n)?.line;
       if (!l || !l.speakerAuto || l.speakerFlipped) continue; // the doctor's own flip always wins
       if (speaker === 'patient' && s.consent?.answer !== 'yes') continue;
+      // A clear order in the doctor's voice ("do din ka medical certificate de do", "CBC karwa lo") stays the doctor's:
+      // the AI pass may not move it to the patient and throw the order away.
+      if (speaker === 'patient' && l.speaker === 'doctor' && isDoctorOrder(l.text, ctxFor(p))) continue;
       if (speaker !== l.speaker && !isBareAck(l.text)) {
         await relabel(s, p, l, speaker);
         relabelled++;
