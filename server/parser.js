@@ -1220,6 +1220,18 @@ const YES = ['हो', 'होय', 'हां', 'हाँ', 'हा', 'ho', 'h
   'ठीक आहे', 'ठीक है', 'yes', 'yeah', 'yep', 'ok', 'okay', 'chalega', 'chalel', 'चालेल', 'चलेगा', 'sure', 'kar lo', 'kara', 'zaroor', 'jarur', 'जरूर', 'हरकत नाही', 'harkat nahi'];
 const NO = ['नाही', 'नहीं', 'नही', 'नको', 'nahi', 'nahin', 'nai', 'nako', 'no', 'nope', 'mat karo', 'mat kijiye', 'नका', 'नको करू', 'मत करो', 'nahi chahiye', "don't"];
 
+/**
+ * The consent answer. As parseYesNo, plus how speech-to-text writes a short Marathi / Hindi "हो"
+ * ("Oh.", "O", "Hoe", "Hoo", "Who"): only when that is the whole reply, never inside a sentence.
+ */
+export function parseConsentReply(text) {
+  const yn = parseYesNo(text);
+  if (yn) return yn;
+  const bare = String(text || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/);
+  if (bare.length <= 3 && bare.every((w) => ['oh', 'o', 'hoe', 'hoo', 'who', 'hoh', 'ohh'].includes(w))) return 'yes';
+  return null;
+}
+
 export function parseYesNo(text) {
   const s = normalize(text);
   // "harkat nahi" (no objection) means yes.

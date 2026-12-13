@@ -335,7 +335,9 @@ function setInterim(t) {
 // consent question, however it arrived. Before, it only did when the question had been read aloud first,
 // so with no speaking voice (or a tap on the mic) the answer became a doctor line and consent stayed open.
 const CONSENT_WORD = /(^|[\s.,!])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!])/iu;
-const looksLikeConsentReply = (text) => text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim());
+// Speech-to-text often writes a short Marathi "हो" as "Oh." / "O" / "Hoe": as the whole reply, that is a yes.
+const MISHEARD_HO = /^(?:oh|o|hoe|hoo|who|hoh|ohh)(?:[\s.,!]+(?:oh|o|hoe|hoo|who|hoh|ohh))*[\s.,!]*$/i;
+const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim()));
 
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
@@ -648,7 +650,7 @@ async function askConsent() {
     e.stop();
     $('#consent-status').textContent = '';
     if (state.wantListening) startListening();
-  }, 9000);
+  }, 15000); // room for a slow answer plus transcription; a late yes / no still answers consent (handleText)
 }
 
 async function handleConsentAnswer(text, source) {
@@ -1695,11 +1697,9 @@ function wire() {
     if (e.target.closest('[data-continue-meds]') && state.visit?.status !== 'approved') $('#btn-continue').click();
   });
   $('#btn-new-patient').disabled = false;
-  $('#btn-new-patient').title = 'Or say: “Naya patient, <name>, <age> saal”';
   $('#btn-new-patient').addEventListener('click', async () => {
     const v = await askForm({
       title: 'New patient',
-      intro: 'Or say: “Naya patient, <name>, <age> saal”. Allergies matter: they drive the safety checks.',
       submit: 'Add and open',
       fields: [
         { name: 'name', label: 'Name', required: true, full: true, maxlength: 80, autocomplete: 'off' },

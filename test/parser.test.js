@@ -229,3 +229,10 @@ test('switching template replaces the previous one; the doctor\'s own medicines 
   assert.ok(!draft.advice.some((a) => (acidity.advice || []).includes(a.text)), 'acidity advice removed');
   assert.equal(draft.diagnosis, 'Urinary tract infection');
 });
+
+test('consent: speech-to-text writing "हो" as "Oh." is a yes, only as the whole reply', async () => {
+  const { parseConsentReply } = await import('../server/parser.js');
+  for (const t of ['Oh.', 'O', 'Hoe.', 'Oh oh.', 'Ho. Yes.', 'हो', 'chalel']) assert.equal(parseConsentReply(t), 'yes', t);
+  for (const t of ['Nahi.', 'nako']) assert.equal(parseConsentReply(t), 'no', t);
+  for (const t of ['Oh, I have fever', 'Who is the doctor', 'Paracetamol 500']) assert.equal(parseConsentReply(t), null, t);
+});

@@ -14,7 +14,7 @@ import { pdfFilename } from './pdf.js';
 import { SIGNATURE_RE, fmtDate } from './print.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, PHRASES } from './lang.js';
-import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy, parseAllergy } from './parser.js';
+import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy, parseAllergy, parseConsentReply } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
@@ -233,7 +233,7 @@ export function visitsRouter(store) {
     const { text = null, source = 'tap' } = req.body || {};
     // A question in reply ("recording to nahi hogi na?") is never read as yes or no: the doctor answers it in person.
     if (!req.body?.answer && text && isPrivacyQuestion(text)) return res.status(422).json({ error: 'The patient asked a question', heard: text, question: true });
-    const answer = req.body?.answer || (text ? parseYesNo(text) : null);
+    const answer = req.body?.answer || (text ? parseConsentReply(text) : null);
     if (answer !== 'yes' && answer !== 'no') return res.status(422).json({ error: 'Could not tell yes or no', heard: text });
     // The first answer tells us the patient's language (unless it was set by voice).
     let languageChanged = null;
