@@ -657,7 +657,9 @@ async function handleConsentAnswer(text, source) {
     if (err.status === 422) $('#consent-status').textContent = err.data?.question ? `Patient asked something (“${text}”): answer them, then tap Yes or No.` : `Heard “${text}”. Tap Yes or No.`;
     else showError(err);
   }
-  if (state.wantListening && !eng()?.active) startListening();
+  // Still in "listen for the yes / no" mode (a tap answered first): switch to listening to the visit,
+  // otherwise the first sentence would end the listening.
+  if (state.wantListening && (!eng()?.active || eng()?.mode === 'once')) startListening();
   renderMicState();
 }
 
@@ -1073,7 +1075,7 @@ function renderDraftView() {
   }
   const amb = $('#amend-banner');
   amb.hidden = !v.amending;
-  if (v.amending) amb.innerHTML = `✎ Amending to version ${esc(v.amending.version)}: ${esc(v.amending.reason)}. Change it by voice or tap, then say “Theek hai” to confirm v${esc(v.amending.version)}. The patient sees the last confirmed version until then.`;
+  if (v.amending) amb.innerHTML = `✎ Editing version ${esc(v.amending.version)}. Approve again when done.`;
   renderSafetyPop();
 }
 

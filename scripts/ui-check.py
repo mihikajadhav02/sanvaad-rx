@@ -38,7 +38,7 @@ def run(width):
         if pg.is_visible('#welcome-dialog'): pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
         listening = lambda: pg.evaluate('window.__listening()')
         def openp(name):
-            if width < 800 and not pg.is_visible('.queue-item'): pg.click('[data-tab-action=queue]'); pg.wait_for_timeout(400)
+            if width < 800 and not pg.is_visible('.queue-item'): pg.click('[data-tab=queue]'); pg.wait_for_timeout(400)
             pg.click(f'.queue-item:has-text("{name}")'); pg.wait_for_timeout(1000)
         def typed(t):
             pg.fill('#transcript-input', t); pg.press('#transcript-input', 'Enter'); pg.wait_for_timeout(900)
@@ -121,8 +121,10 @@ def run(width):
         check(f'{tag}: no page errors', not errors, '; '.join(errors[:3]))
         b.close()
 
-run(1440)
-run(390)
+# Each size needs fresh demo data (consent answers are remembered): pass 'desktop' or 'phone' to run one.
+which = sys.argv[2] if len(sys.argv) > 2 else 'both'
+if which in ('desktop', 'both'): run(1440)
+if which in ('phone', 'both'): run(390)
 failed = [r for r in results if not r[1]]
 print(f'\n{len(results) - len(failed)}/{len(results)} checks passed')
 sys.exit(1 if failed else 0)

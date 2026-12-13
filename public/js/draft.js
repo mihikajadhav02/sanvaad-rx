@@ -32,7 +32,7 @@ function flagHtml(f) {
 function flagsFolded(list) {
   const amber = list.filter((f) => f.severity === 'amber' && !f.overridden);
   const rest = list.filter((f) => !amber.includes(f));
-  return `${rest.map(flagHtml).join('')}${amber.length ? `<details class="flag-fold"><summary>⚠ ${amber.length} check${amber.length > 1 ? 's' : ''} (not blocking)</summary>${amber.map(flagHtml).join('')}</details>` : ''}`;
+  return `${rest.map(flagHtml).join('')}${amber.length ? `<details class="flag-fold"><summary>⚠ ${amber.length} check${amber.length > 1 ? 's' : ''}</summary>${amber.map(flagHtml).join('')}</details>` : ''}`;
 }
 
 // ---------------------------------------------------------------- manual editing (tap)
