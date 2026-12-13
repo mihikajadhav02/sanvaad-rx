@@ -57,30 +57,39 @@ export function activeMeds(draft, p, today) {
 }
 
 const SLOT_NAMES = {
-  mr: { morning: 'सकाळी', afternoon: 'दुपारी', night: 'रात्री', weekly: 'आठवड्यातून एकदा', sos: 'गरज लागेल तेव्हा' },
-  hi: { morning: 'सुबह', afternoon: 'दोपहर', night: 'रात', weekly: 'हफ़्ते में एक बार', sos: 'ज़रूरत पड़ने पर' },
-  en: { morning: 'Morning', afternoon: 'Afternoon', night: 'Night', weekly: 'Once a week', sos: 'Only when needed' },
+  mr: { morning: 'सकाळी', afternoon: 'दुपारी', evening: 'संध्याकाळी', night: 'रात्री', weekly: 'आठवड्यातून एकदा', sos: 'गरज लागेल तेव्हा' },
+  hi: { morning: 'सुबह', afternoon: 'दोपहर', evening: 'शाम', night: 'रात', weekly: 'हफ़्ते में एक बार', sos: 'ज़रूरत पड़ने पर' },
+  en: { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night', weekly: 'Once a week', sos: 'Only when needed' },
 };
 const FOOD_SHORT = { mr: { After: 'जेवणानंतर', Before: 'जेवणापूर्वी', Any: '' }, hi: { After: 'खाने के बाद', Before: 'खाने से पहले', Any: '' }, en: { After: 'after food', Before: 'before food', Any: '' } };
-const UNIT = { mr: { tablet: 'गोळी', capsule: 'कॅप्सूल', ml: 'मिली' }, hi: { tablet: 'गोली', capsule: 'कैप्सूल', ml: 'ml' }, en: { tablet: 'tablet', capsule: 'capsule', ml: 'ml' } };
+const UNIT = { mr: { tablet: 'गोळी', capsule: 'कॅप्सूल', sachet: 'पुडी', ml: 'मिली' }, hi: { tablet: 'गोली', capsule: 'कैप्सूल', sachet: 'पाउच', ml: 'ml' }, en: { tablet: 'tablet', capsule: 'capsule', sachet: 'sachet', ml: 'ml' } };
+
+/** "two tablets", "half a tablet", "अर्धी गोळी", "दोन गोळ्या". */
+function countUnit(n, unit, lang) {
+  if (lang === 'en') return n === 0.5 ? `half a ${UNIT.en[unit]}` : `${numWord(n, 'en')} ${UNIT.en[unit]}${n > 1 ? 's' : ''}`;
+  const fem = unit === 'tablet'; // गोळी / गोली
+  const w = n === 0.5 && fem ? (lang === 'mr' ? 'अर्धी' : 'आधी') : numWord(n, lang);
+  const u = n > 1 && fem ? (lang === 'mr' ? 'गोळ्या' : 'गोलियां') : UNIT[lang][unit];
+  return `${w} ${u}`;
+}
 
 /** Reminder schedule by time of day (per medicine), in the patient's language. */
 export function reminderSchedule(meds, lang) {
-  const slots = { morning: [], afternoon: [], night: [], weekly: [], sos: [] };
+  const slots = { morning: [], afternoon: [], evening: [], night: [], weekly: [], sos: [] };
   for (const m of meds) {
     const f = m.frequency || '';
-    const amount = m.doseUnit === 'ml' ? `${numWord(m.doseValue, lang)} ${UNIT[lang].ml}` : `${numWord(m.doseValue && m.doseUnit !== 'ml' ? m.doseValue : 1, lang)} ${UNIT[lang][m.form === 'capsule' ? 'capsule' : 'tablet']}`;
-    const item = { generic: m.generic, name: medName(m.generic, lang), amount, food: m.food ? FOOD_SHORT[lang][m.food] : '', fromVisit: m.fromVisit };
-    if (f === 'SOS') slots.sos.push(item);
-    else if (f === 'Weekly') slots.weekly.push(item);
-    else if (dosesPerDay(f)) {
-      const [mo, af, ni] = f.split('-');
-      if (f === '1-1-1-1') slots.morning.push(item), slots.afternoon.push(item), slots.night.push(item);
-      else {
-        if (mo !== '0') slots.morning.push(item);
-        if (af !== '0') slots.afternoon.push(item);
-        if (ni !== '0') slots.night.push(item);
-      }
+    const unitKey = ['tablet', 'capsule', 'sachet'].includes(m.doseUnit) ? m.doseUnit : ['capsule', 'sachet'].includes(m.form) ? m.form : 'tablet';
+    // The amount in each slot: the slot's count times the dose ("2-0-1" -> two tablets in the morning, one at night).
+    const amountFor = (times = 1) => (m.doseUnit === 'ml' || m.form === 'syrup'
+      ? `${numWord((m.doseValue ?? 0) * times, lang)} ${UNIT[lang].ml}`
+      : countUnit((m.doseValue && m.doseUnit !== 'ml' ? m.doseValue : 1) * times, unitKey, lang));
+    const item = (times) => ({ generic: m.generic, name: medName(m.generic, lang), amount: amountFor(times), food: m.food ? FOOD_SHORT[lang][m.food] : '', fromVisit: m.fromVisit });
+    if (f === 'SOS') slots.sos.push(item(1));
+    else if (f === 'Weekly') slots.weekly.push(item(1));
+    else if (dosesPerDay(f) && /^[\d½.]+(-[\d½.]+){2,3}$/.test(f)) {
+      const counts = f.split('-').map((x) => (x === '½' ? 0.5 : Number(x)));
+      const names = counts.length === 4 ? ['morning', 'afternoon', 'evening', 'night'] : ['morning', 'afternoon', 'night'];
+      counts.forEach((c, i) => c && slots[names[i]].push(item(c)));
     }
   }
   return Object.entries(slots).filter(([, items]) => items.length).map(([slot, items]) => ({ slot, label: SLOT_NAMES[lang][slot], items }));

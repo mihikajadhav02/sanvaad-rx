@@ -981,6 +981,7 @@ export function visitsRouter(store) {
   // ---- the patient's own question, answered only from this prescription ----
   // ---- patient questions: patient -> (prescription or doctor) -> patient, in the patient's language ----
   const newQid = () => `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const FROM_RX = { mr: 'औषधपत्रातून', hi: 'पर्चे से', hg: 'Parche se', en: 'From your prescription' };
   const ANSWER_HEAD = { mr: 'डॉक्टरांचं उत्तर', hi: 'डॉक्टर का जवाब', hg: 'Doctor ka jawab', en: 'The doctor’s answer' };
 
   /** Doctor-facing only, with a key: a short English translation, filled in after the reply. */
@@ -1001,8 +1002,11 @@ export function visitsRouter(store) {
   /** Record a patient's question. Answered from the approved prescription if possible, else it goes to the doctor. */
   function recordQuestion(s, p, text, { source = 'typed', prefer = null, urgent = false } = {}) {
     const L = answerLang(text, prefer || p.language);
+    // Danger signs: the 108 message in the language of the page the patient is reading, if known.
+    // (Hinglish typed on a Hindi page stays Hinglish; Roman Marathi on a Marathi page gets Marathi.)
+    const E = urgent && ['mr', 'hi', 'en'].includes(prefer) && (L === 'hg' ? 'hi' : L) !== prefer ? prefer : L;
     const out = urgent
-      ? { answered: false, intent: 'danger-sign', lang: L, answer: EMERGENCY_TEXT[L] || EMERGENCY_TEXT.en, medIds: [] }
+      ? { answered: false, intent: 'danger-sign', lang: E, answer: EMERGENCY_TEXT[E] || EMERGENCY_TEXT.en, medIds: [] }
       : isPublished(s) ? answerQuestion(published(s), text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
     if (!out.answered) {
@@ -1286,9 +1290,18 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const phone = shareTargets(p)[0]?.phone || null;
     const items = (s.questions || []).map((q) => {
-      const answer = q.reply?.text || (q.answered ? q.answer : null);
+      // An answer from the prescription is read again from the prescription now in force: after an
+      // amendment it must say the new dose or days, never the old ones.
+      let auto = q.answered && !q.reply ? q.answer : null;
+      if (auto && isPublished(s) && q.intent !== 'danger-sign') {
+        const now = answerQuestion(published(s), q.text, { lang: q.lang });
+        auto = now.answered ? now.answer : ESCALATE[q.lang] || ESCALATE.en;
+      }
+      const answer = q.reply?.text || auto;
       const lang = q.reply?.lang || q.lang;
-      const msg = answer ? `❓ ${q.text}\n${ANSWER_HEAD[lang] || ANSWER_HEAD.en}: ${answer}` : null;
+      // Labelled by who answered; "The doctor says: …" already names the doctor.
+      const head = q.reply ? (q.reply.kind === 'doctor-words' ? null : ANSWER_HEAD[lang] || ANSWER_HEAD.en) : FROM_RX[lang] || FROM_RX.en;
+      const msg = answer ? `❓ ${q.text}\n${head ? `${head}: ` : ''}${answer}` : null;
       return { id: q.id, at: q.at, text: q.text, status: q.status, answer, lang, by: q.reply ? 'doctor' : q.answered ? 'prescription' : null, waUrl: msg && phone ? `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(msg)}` : msg ? `https://wa.me/?text=${encodeURIComponent(msg)}` : null };
     });
     res.json({ questions: items });
@@ -1315,7 +1328,8 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     const refills = refillStatus(p, todayISO()).map((x) => ({ ...x, say: REFILL_TEXT[lang](x) }));
-    const schedule = reminderSchedule(activeMeds(published(s), p, todayISO()), lang);
+    // Before confirmation the draft's medicines are not the patient's yet: only their regular ones.
+    const schedule = reminderSchedule(activeMeds(isPublished(s) ? published(s) : null, p, todayISO()), lang);
     res.json({ lang, refills, schedule, reminder: reminderText(schedule, p.name, lang) });
   });
 

@@ -155,6 +155,8 @@ export function answerQuestion(draft, text, { lang: forced = null, prefer = null
   // Which medicine? A name (generic, brand or Devanagari) in the question, else "this tablet".
   const mentioned = findDrugMentions(s).map((x) => x.drug.generic);
   let meds = draft.medicines.filter((m) => mentioned.includes(m.generic));
+  // A medicine named in the question but not prescribed: never answered with the other medicines.
+  if (mentioned.length && !meds.length) return escalate('not-prescribed');
   if (!meds.length) meds = draft.medicines.length === 1 ? draft.medicines : draft.medicines.filter((m) => m.source !== 'repeat');
   if (!meds.length) meds = draft.medicines;
 
@@ -188,6 +190,16 @@ export function answerQuestion(draft, text, { lang: forced = null, prefer = null
 }
 
 // ---------------------------------------------------------------- WhatsApp
+const isChild = (p) => p.age != null && p.age < 12;
+/** For a child, the parent who gets the messages (greeted by name, "for Aarav"). */
+function guardian(patient) {
+  return isChild(patient) ? (patient.family || []).find((f) => f.getsMessages && f.phone) || null : null;
+}
+const HEAD_CHILD = {
+  mr: (g, c, dr, d) => `नमस्कार ${g}, ${c} साठी ${dr} यांचं औषधपत्र (${d}):`,
+  hi: (g, c, dr, d) => `नमस्ते ${g}, ${c} के लिए ${dr} का पर्चा (${d}):`,
+  en: (g, c, dr, d) => `Hello ${g}, ${c}'s prescription from ${dr} (${d}):`,
+};
 const HEAD = {
   mr: (n, dr, d) => `नमस्कार ${n}, ${dr} यांचं औषधपत्र (${d}):`,
   hi: (n, dr, d) => `नमस्ते ${n}, ${dr} का पर्चा (${d}):`,
@@ -212,7 +224,9 @@ export const READY_AT = {
 export function shareMessage(draft, patient, doctor, lang, { link = null, date = null, pharmacy = null, online = [] } = {}) {
   const ex = buildExplanation(draft, patient, lang);
   const first = patient.name.split(' ')[0];
-  const lines = [HEAD[lang](first, doctor.name, date ? dateWords(date, lang) || date : ''), ''];
+  const when = date ? dateWords(date, lang) || date : '';
+  const g = guardian(patient);
+  const lines = [g ? HEAD_CHILD[lang](g.name.split(' ')[0], first, doctor.name, when) : HEAD[lang](first, doctor.name, when), ''];
   for (const it of ex.items) lines.push(`💊 ${it.text}`);
   if (ex.tail.length) lines.push('', ...ex.tail);
   if (pharmacy) lines.push('', `🏪 ${(READY_AT[lang] || READY_AT.en)(pharmacy)}`);
@@ -224,15 +238,19 @@ export function shareMessage(draft, patient, doctor, lang, { link = null, date =
 
 /** "+91 90000 00011" -> "919000000011" (wa.me wants digits with country code). */
 export function waPhone(phone) {
-  const d = String(phone || '').replace(/\D/g, '');
+  let d = String(phone || '').replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2); // 0091 98...
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1); // 098765 43210 (trunk 0)
   if (!d) return null;
   return d.length === 10 ? `91${d}` : d;
 }
 
 export function shareTargets(patient) {
   const out = [];
-  if (patient.phone) out.push({ name: patient.name, relation: 'patient', phone: patient.phone });
-  for (const f of patient.family || []) if (f.getsMessages && f.phone) out.push({ name: f.name, relation: f.relation, phone: f.phone });
+  // A child's messages go to the parent first: the parent's entry wins when they share one number.
+  const family = (patient.family || []).filter((f) => f.getsMessages && f.phone).map((f) => ({ name: f.name, relation: f.relation, phone: f.phone }));
+  const self = patient.phone ? [{ name: patient.name, relation: 'patient', phone: patient.phone }] : [];
+  out.push(...(isChild(patient) ? [...family, ...self] : [...self, ...family]));
   // Same number twice (a parent's phone used for a child): one link.
   return out.filter((t, i) => out.findIndex((x) => waPhone(x.phone) === waPhone(t.phone)) === i);
 }

@@ -159,6 +159,35 @@ export function durationPhrase(days, lang) {
   return { mr: `${numWord(days, 'mr')} ${days === 1 ? 'दिवस' : 'दिवस'}`, hi: `${numWord(days, 'hi')} दिन`, en: `for ${numWord(days, 'en')} day${days === 1 ? '' : 's'}` }[lang];
 }
 
+/** The unit the doctor confirmed (a "1 tablet" dose of a sachet medicine is a tablet), else the form. */
+const unitOf = (m) => (['tablet', 'capsule', 'sachet'].includes(m.doseUnit) ? m.doseUnit : m.form);
+
+const SLOT_WORD = {
+  mr: ['सकाळी', 'दुपारी', 'संध्याकाळी', 'रात्री'], hi: ['सुबह', 'दोपहर', 'शाम', 'रात'], en: ['in the morning', 'in the afternoon', 'in the evening', 'at night'],
+};
+/**
+ * Uneven or split doses spelled out slot by slot: "2-0-1" -> "सकाळी दोन गोळ्या, रात्री एक गोळी",
+ * "½-0-½" -> "in the morning half a tablet, at night half a tablet". Null for an even pattern.
+ */
+function slotAmounts(m, lang) {
+  const f = m.frequency || '';
+  if (!/^[\d½.]+(-[\d½.]+){2,3}$/.test(f) || m.form === 'syrup' || m.doseUnit === 'ml') return null;
+  const counts = f.split('-').map((x) => (x === '½' ? 0.5 : Number(x)));
+  const given = counts.filter((c) => c);
+  if (given.every((c) => c === 1) && FREQ[f]) return null; // the usual wording already says it
+  const per = m.doseValue && m.doseUnit !== 'ml' ? m.doseValue : 1;
+  const u = UNIT[unitOf(m)] || UNIT.tablet;
+  const words = counts.length === 4 ? SLOT_WORD[lang] : [SLOT_WORD[lang][0], SLOT_WORD[lang][1], SLOT_WORD[lang][3]];
+  const one = (n) => {
+    // गोळी / गोली are feminine: "अर्धी गोळी", "आधी गोली".
+    const w = n === 0.5 && lang === 'mr' && u.mr === 'गोळी' ? 'अर्धी' : n === 0.5 && lang === 'hi' && u.hi === 'गोली' ? 'आधी' : numWord(n, lang);
+    if (lang === 'en') return n === 0.5 ? `half a ${u.en[0]}` : `${w} ${n <= 1 ? u.en[0] : u.en[1]}`;
+    const plural = n > 1 && lang === 'mr' && u.mr === 'गोळी' ? 'गोळ्या' : n > 1 && lang === 'hi' && u.hi === 'गोली' ? 'गोलियां' : u[lang];
+    return `${w} ${plural}`;
+  };
+  return counts.map((c, i) => (c ? `${words[i]} ${one(c * per)}` : null)).filter(Boolean).join(', ');
+}
+
 /** "एक-एक गोळी" / "6.5 ml" etc.: the amount per dose. */
 function amountPhrase(m, lang, multi) {
   if (m.form === 'syrup' || m.doseUnit === 'ml') {
@@ -168,9 +197,9 @@ function amountPhrase(m, lang, multi) {
     return { mr: `${multi ? `${w}-${w}` : w} मिली`, hi: `${multi ? `${w}-${w}` : w} ml`, en: `${w} ml${multi ? ' each time' : ''}` }[lang];
   }
   const count = m.doseValue && m.doseUnit !== 'ml' ? m.doseValue : 1;
-  const u = UNIT[m.form] || UNIT.tablet;
-  if (lang === 'en') return `${numWord(count, 'en')} ${count === 1 ? u.en[0] : u.en[1]}${multi ? ' each time' : ''}`;
-  const w = numWord(count, lang);
+  const u = UNIT[unitOf(m)] || UNIT.tablet;
+  if (lang === 'en') return `${count === 0.5 ? `half a ${u.en[0]}` : `${numWord(count, 'en')} ${count <= 1 ? u.en[0] : u.en[1]}`}${multi ? ' each time' : ''}`;
+  const w = count === 0.5 && u === UNIT.tablet ? (lang === 'mr' ? 'अर्धी' : 'आधी') : numWord(count, lang);
   return `${multi ? `${w}-${w}` : w} ${u[lang]}`;
 }
 
@@ -201,7 +230,7 @@ export function explainMedicine(m, lang) {
   const per = dosesPerDay(m.frequency);
   const multi = per != null && per > 1;
   const when = FREQ[m.frequency]?.[lang] || m.frequency || '';
-  const parts = [`${when} ${amountPhrase(m, lang, multi)}`.trim()];
+  const parts = [slotAmounts(m, lang) || `${when} ${amountPhrase(m, lang, multi)}`.trim()];
   if (m.food && FOOD[m.food]) parts.push(FOOD[m.food][lang]);
   const dur = durationPhrase(m.durationDays, lang);
   if (dur) parts.push(dur);

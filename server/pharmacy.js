@@ -14,9 +14,14 @@ const nameWords = (name) => String(name || '').toLowerCase().replace(/\(.*?\)/g,
 export function findPharmacy(list, name) {
   const s = numberize(normalize(name));
   if (!s.trim()) return null;
+  // Whole words only, and every distinctive word the patient said must be in the shop's name:
+  // "Shree" or "Shree Medical" is Shree Medical; "Shree Krishna Medical", "Janata Medical" or
+  // "Karvenagar Chemist" are other shops (their number must not get this prescription).
+  const said = nameWords(s);
+  if (!said.length) return null;
   return (list || []).find((ph) => {
     const words = nameWords(ph.name);
-    return words.length && words.some((w) => new RegExp(`(?<![a-z])${w}`, 'i').test(s));
+    return words.length && said.every((w) => words.includes(w));
   }) || null;
 }
 
