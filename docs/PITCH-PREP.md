@@ -31,7 +31,7 @@ The rule is "complete the core task live, then show your strongest feature". Don
 | 2:20 | Show the QR → patient page on your phone. | "He takes it home; his daughter gets it on WhatsApp." |
 | 2:40 | Stop. Q&A. | |
 
-If time allows (or in Q&A), open **How it works** and turn on **Rules only**: "this is what happens when the AI is down, and it still works."
+If time allows (or in Q&A), open **Settings › Under the hood** and turn on **Rules only**: "this is what happens when the AI is down, and it still works."
 
 ## Round 2: 6 minutes on stage, including Q&A
 
