@@ -52,11 +52,13 @@ test('home: an approved visit moves to "done today"; an open patient is "with yo
   assert.equal(h.stats.seen, 1);
 });
 
-test('home screen: Home in the app bar, the Sanvaad mark goes home, Start visit is the one primary action', () => {
+test('home screen: Home in the app bar, the Sanvaad mark goes home, Start visit is the one primary action, nothing else', () => {
   const page = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(page, /id="btn-nav-home"[^>]*>Home</);
   assert.match(page, /<a class="app-brand" id="btn-home" href="\/"/);
   const home = page.slice(page.indexOf('id="consult-empty"'), page.indexOf('id="demo-bar"'));
   assert.equal((home.match(/btn-primary/g) || []).length, 1);
-  for (const id of ['home-next-card', 'home-stats', 'home-recent', 'home-needs', 'btn-next', 'btn-tour']) assert.ok(home.includes(`id="${id}"`), id);
+  for (const id of ['home-next-card', 'btn-next', 'btn-tour']) assert.ok(home.includes(`id="${id}"`), id);
+  // Kept simple on purpose: the day's numbers live in Today's summary, patient questions in Questions.
+  for (const id of ['home-stats', 'home-recent', 'home-needs']) assert.ok(!home.includes(`id="${id}"`), id);
 });

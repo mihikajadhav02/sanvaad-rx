@@ -639,3 +639,11 @@ button.hl-item:hover { background: var(--field); }
   /* The labelled Home button goes home; on a wide screen the ℞ is just the logo and the voice-status dot. */
   .rail .app-brand { pointer-events: none; cursor: default; }
 }
+
+/* Home, simplified: a greeting and who is next. Nothing else between patients. */
+.home { max-width: 760px; padding-top: 1.2rem; }
+.home-head { display: block; margin-bottom: 1.2rem; }
+.home-foot { margin: 1rem 0 0; text-align: center; }
+.home-foot .btn-link { color: var(--muted); font-size: 0.9rem; }
+.home-foot .btn-link:hover { color: var(--teal); }
+@media (min-width: 761px) { .home { padding-top: 8vh; } }
