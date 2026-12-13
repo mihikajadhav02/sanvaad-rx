@@ -65,6 +65,11 @@ test('online pharmacies: one text each for 1mg, PharmEasy and Apollo 24/7, a sea
   assert.match(onlineMessages(RX, 'hi')[0].text, /^Tata 1mg पर अपनी दवाइयां खोजें/);
   assert.match(onlineMessages(RX, 'mr')[2].text, /^Apollo 24\/7 वर तुमची औषधं शोधा/);
   for (const o of en) assert.doesNotMatch(o.text, /₹|price|cart/i);
+  // All three go inside the patient's one WhatsApp message, before the link to their page.
+  const msg = shareMessage(RX, priya, doctor, 'en', { link: 'http://x/p/v1', online: en });
+  for (const o of en) assert.ok(msg.includes(`\n\n${o.text}\n`), o.name);
+  assert.ok(msg.endsWith('download the PDF: http://x/p/v1'));
+  assert.doesNotMatch(shareMessage(RX, priya, doctor, 'en', {}), /1mg|PharmEasy|Apollo/);
 });
 
 test('the patient\'s WhatsApp message: one line about the shop, in their language, and nothing about cost or ordering', () => {

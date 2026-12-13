@@ -1287,7 +1287,6 @@ function renderDraftView() {
     // Nothing to explain without medicines: then "Next patient" is the next step.
     $('#handoff-explain').hidden = !v.draft.medicines.length;
     renderShop(v);
-    renderOnline(v);
     $('#handoff-next').className = `btn ${v.draft.medicines.length ? 'btn-secondary' : 'btn-primary'} btn-lg`;
   }
   const ab = $('#approved-banner');
@@ -2436,27 +2435,6 @@ function renderShop(v) {
     $('#shop-send').textContent = `Send prescription to ${shop.name}${shop.phone ? '' : ' (pick the chat)'}`;
     $('#shop-send').title = msg.text;
   }
-}
-/** "Buy online": one WhatsApp text per online pharmacy (1mg, PharmEasy, Apollo 24/7), each with a search link per medicine. */
-function renderOnline(v) {
-  const box = $('#handoff-online');
-  box.hidden = !v?.draft.medicines.length || !v.confirmedAt;
-  if (box.hidden) return;
-  const key = `${v.id}|${v.confirmedAt}`;
-  if (state.online?.key !== key) {
-    $('#online-links').innerHTML = '<span class="small muted">…</span>';
-    if (state.onlineLoading === key) return;
-    state.onlineLoading = key;
-    api.share(v.id).then((sh) => {
-      state.online = { key, items: sh.online || [], to: sh.links[0] || null };
-      if (state.visit?.id === v.id) renderOnline(state.visit);
-    }).catch(() => {}).finally(() => { if (state.onlineLoading === key) state.onlineLoading = null; });
-    return;
-  }
-  const { items, to } = state.online;
-  $('#online-links').innerHTML = items.length
-    ? items.map((o) => `<a class="btn btn-secondary online-wa" href="${esc(o.url)}" target="_blank" rel="noopener" title="${esc(o.text)}">${esc(o.name)}${to ? '' : ' (pick the chat)'}</a>`).join('')
-    : '<span class="small muted">No medicines to look up.</span>';
 }
 async function saveShop() {
   const v = state.visit;

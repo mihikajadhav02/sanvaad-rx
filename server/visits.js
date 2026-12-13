@@ -1412,7 +1412,9 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = patientLink(req, s.id); // same link as the QR code
-    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), pharmacy: s.pharmacy?.name || null });
+    // Search links on 1mg, PharmEasy and Apollo 24/7 go in the same message: one tap sends everything.
+    const online = published(s).medicines.length ? onlineMessages(published(s), lang) : [];
+    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), pharmacy: s.pharmacy?.name || null, online });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
     if (providerStatus().providers.tts === 'openai' && published(s).medicines.length) {
@@ -1425,10 +1427,7 @@ export function visitsRouter(store) {
     }
     store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
     store.save();
-    // Search links on three online pharmacies, one WhatsApp text each, to the patient's own number.
-    const to = links[0] ? waPhone(links[0].phone) : '';
-    const online = published(s).medicines.length ? onlineMessages(published(s), lang).map((o) => ({ ...o, url: `https://wa.me/${to}?text=${encodeURIComponent(o.text)}` })) : [];
-    res.json({ lang, message, links, voiceNote, online, pharmacy: shopFor(s, req), approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
+    res.json({ lang, message, links, voiceNote, pharmacy: shopFor(s, req), approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----

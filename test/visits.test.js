@@ -252,10 +252,10 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   // The visit carries it (the clinic screen shows "Send to <shop>"); the patient's message gets one line.
   assert.equal((await (await fetch(`${base}/api/visits/${id}`)).json()).visit.pharmacy.name, 'Karve Road Chemists');
   const share2 = await (await fetch(`${base}/api/visits/${id}/share`)).json();
-  // "Buy online": one text each for 1mg, PharmEasy and Apollo 24/7, to the patient's own number.
-  assert.deepEqual(share2.online.map((o) => o.name), ['Tata 1mg', 'PharmEasy', 'Apollo 24/7']);
-  for (const o of share2.online) assert.match(o.url, /^https:\/\/wa\.me\/919000000061\?text=/);
-  assert.match(share2.online[0].text, /💊 Niftran 100 mg: https:\/\/www\.1mg\.com\/search\/all\?name=Niftran%20100%20mg/);
+  // Search links on 1mg, PharmEasy and Apollo 24/7 ride in the same message: one tap sends everything.
+  for (const site of ['www.1mg.com/search/all?name=', 'pharmeasy.in/search/all?name=', 'www.apollopharmacy.in/search-medicines/']) assert.ok(share2.message.includes(`💊 Niftran 100 mg: https://${site}Niftran%20100%20mg`), site);
+  assert.ok(share2.message.indexOf('Tata 1mg') < share2.message.indexOf('PharmEasy') && share2.message.indexOf('PharmEasy') < share2.message.indexOf('Apollo 24/7'));
+  assert.equal('online' in share2, false);
   assert.equal(share2.pharmacy.name, 'Karve Road Chemists');
   assert.equal(share2.message.split('\n').filter((l) => /Karve/.test(l)).join(), '🏪 Medicines being kept ready at Karve Road Chemists.');
   const shareMr = await (await fetch(`${base}/api/visits/${id}/share?lang=mr`)).json();
