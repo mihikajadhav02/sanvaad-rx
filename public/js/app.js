@@ -2182,11 +2182,17 @@ function installDebugHook() {
 function renderEmergency() {
   const box = $('#emergency-banner');
   const list = state.visit?.emergency || [];
-  box.hidden = !list.length;
-  if (!list.length) return;
+  const watch = state.visit?.watch || [];
+  box.hidden = !list.length && !watch.length;
+  box.classList.toggle('em-amber-only', !list.length && !!watch.length);
+  if (!list.length) {
+    box.innerHTML = watch.length ? `<div class="em-watch">⚠ Check: ${esc(watch.map((e) => e.en).join(', '))} <span class="small">“${esc(watch[0].text)}”. Not an emergency sign; nothing shown to the patient.</span></div>` : '';
+    return;
+  }
   box.innerHTML = `<div class="em-title">⚠ DANGER SIGN${list.length > 1 ? 'S' : ''}: ${esc(list.map((e) => e.en).join(', ').toUpperCase())}</div>
     ${list.map((e) => `<div class="em-quote">“${esc(e.text)}” <span class="small">(${e.source === 'question' ? 'patient question' : 'patient'}, ${esc(fmtTime(e.at))})</span></div>`).join('')}
-    <div class="em-note">Flagged from a fixed list of danger words, not a diagnosis. The patient's page tells them to call 108 or go to the nearest hospital.</div>`;
+    <div class="em-note">Flagged from a fixed list of danger words, not a diagnosis. The patient's page tells them to call 108 or go to the nearest hospital.</div>
+    ${watch.length ? `<div class="em-watch">⚠ Check: ${esc(watch.map((e) => e.en).join(', '))}</div>` : ''}`;
 }
 const spokenEmergency = new Set();
 /** Say each new danger sign once per visit. */
@@ -2276,12 +2282,16 @@ function renderSafetyPop() {
   box.hidden = !items.length || state.visit?.status === 'approved';
   if (box.hidden) return;
   const med = (id) => state.visit.draft.medicines.find((m) => m.id === id);
-  box.innerHTML = `<div class="sp-head"><span>⚠ Safety alert${items.length > 1 ? 's' : ''} · only you see ${items.length > 1 ? 'these' : 'this'}</span><button type="button" class="btn-link" data-pop-close aria-label="Close the pop-up (the alert stays by the medicine)">×</button></div>
-    ${items.map((a) => `<div class="sp-item">
+  // One red alert at a time (alert fatigue); the rest wait their turn, amber checks are only counted.
+  const a = items[0];
+  const amberCount = flags.filter((f) => f.severity === 'amber' && !f.overridden).length;
+  box.innerHTML = `<div class="sp-head"><span>⛔ Must fix · only you see this${items.length > 1 ? ` · 1 of ${items.length}` : ''}</span><button type="button" class="btn-link" data-pop-close aria-label="Close the pop-up (the alert stays by the medicine)">×</button></div>
+    ${[a].map((a) => `<div class="sp-item">
       <div class="sp-msg"><strong>${esc(med(a.medId)?.generic || 'Prescription')}:</strong> ${esc(a.message)}</div>
-      ${a.source ? `<div class="sp-src">Source: ${esc(a.source)}</div>` : ''}
+      ${a.rule || a.source ? `<div class="sp-src">Why: ${esc(a.rule || '')}${a.rule && a.source ? ' · ' : ''}${esc(a.source || '')}</div>` : ''}
       <div class="sp-actions">${a.medId ? `<button type="button" class="btn btn-secondary btn-sm" data-change-med="${esc(a.medId)}">Change</button>` : ''}${a.code !== 'ambiguous' ? `<button type="button" class="btn btn-secondary btn-sm" data-override="${esc(a.id)}">Override with reason…</button>` : ''}</div>
-    </div>`).join('')}`;
+    </div>`).join('')}
+    ${amberCount ? `<div class="sp-amber">+ ${amberCount} non-blocking check${amberCount > 1 ? 's' : ''} folded by the medicines</div>` : ''}`;
 }
 
 // ---------------------------------------------------------------- patient questions (doctor side)

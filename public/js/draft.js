@@ -20,10 +20,17 @@ function flagHtml(f) {
   return `<div class="flag flag-${esc(f.severity)} ${f.overridden ? 'flag-overridden' : ''}">
     <span class="flag-dot" aria-hidden="true"></span>
     <span class="flag-sev">${f.overridden ? 'Overridden' : SEVERITY_WORD[f.severity] || 'Note'}:</span>
-    <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}${f.source ? ` <span class="flag-src">(${esc(f.source)})</span>` : ''}</span>
+    <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}${f.rule || f.source ? ` <span class="flag-src">Why: ${esc(f.rule || '')}${f.rule && f.source ? ' · ' : ''}${esc(f.source || '')}</span>` : ''}</span>
     ${(f.alert || f.code === 'weight_needed') && !f.overridden && f.medId && !flagHtml.locked ? `<button type="button" class="btn-link" data-change-med="${esc(f.medId)}">Change</button>` : ''}
     ${(f.alert || f.severity === 'red') && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override with reason…</button>` : ''}
   </div>`;
+}
+
+/** Must-fix and fill-in flags in full; amber "checks" folded into one line (alert fatigue). */
+function flagsFolded(list) {
+  const amber = list.filter((f) => f.severity === 'amber' && !f.overridden);
+  const rest = list.filter((f) => !amber.includes(f));
+  return `${rest.map(flagHtml).join('')}${amber.length ? `<details class="flag-fold"><summary>⚠ ${amber.length} check${amber.length > 1 ? 's' : ''} (not blocking)</summary>${amber.map(flagHtml).join('')}</details>` : ''}`;
 }
 
 // ---------------------------------------------------------------- manual editing (tap)
@@ -128,7 +135,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
         <td>${locked ? '' : `<button type="button" class="row-remove" data-remove-id="${esc(m.id)}" aria-label="Remove ${esc(m.generic)}" title="Remove">✕</button>`}</td>
       </tr>
       ${editing ? medEditor(m, drugOf(m.generic), { other }) : ''}
-      ${mf.length ? `<tr class="flag-row"><td></td><td colspan="6">${mf.map(flagHtml).join('')}</td></tr>` : ''}`;
+      ${mf.length ? `<tr class="flag-row"><td></td><td colspan="6">${flagsFolded(mf)}</td></tr>` : ''}`;
     })
     .join('');
   const addRow = locked ? '' : editingMed === 'new'
@@ -153,7 +160,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
         : ''}
       ${!draft.medicines.length ? '<div class="muted small">No medicines yet. Say “Paracetamol 650 teen baar paanch din”, or tap “+ Add medicine”.</div>' : ''}
-      ${general.map(flagHtml).join('')}
+      ${flagsFolded(general)}
     </div></div>
     ${box('tests', 'Tests', list(draft.tests, (t) => `<li>${esc(t)}</li>`, '–'), { extra: draft.tests.length ? ' <button type="button" class="btn-link" data-print-doc="lab" title="Lab order">🖨</button>' : '' })}
     ${box('advice', 'Advice', list(draft.advice, (a) => `<li>${a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`}</li>`, '–'))}

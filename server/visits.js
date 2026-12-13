@@ -70,6 +70,7 @@ export function visitsRouter(store) {
       transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
+      watch: s.watch || [],
       canUndo: s.status !== 'approved' && (s.auto ? (s.ops || []).some((o) => !o.undone && o.kind !== 'base') : s.history.length > 0),
       auto: Boolean(s.auto),
       changed: s.lastChanged || [],
@@ -83,7 +84,13 @@ export function visitsRouter(store) {
 
   /** Danger signs (fixed word list, checked before any AI): a red alert for the doctor, 108 for the patient. */
   function recordEmergency(s, p, text, source) {
-    const signs = findDangerSigns(text);
+    const all = findDangerSigns(text, { includeAmber: true });
+    // On-effort symptoms: a quiet amber note for the doctor, no 108 message, no chime.
+    for (const a of all.filter((x) => x.level === 'amber')) {
+      s.watch ||= [];
+      if (!s.watch.some((w) => w.code === a.code)) s.watch.push({ ...a, text: String(text).slice(0, 300), source, at: new Date().toISOString() });
+    }
+    const signs = all.filter((x) => x.level === 'red');
     if (!signs.length) return null;
     s.emergency ||= [];
     const fresh = [];
@@ -118,12 +125,13 @@ export function visitsRouter(store) {
    * once per visit as a quiet on-screen alert for the doctor (the client plays a soft chime; it reads
    * the alert aloud only if the doctor turned on "Read safety alerts aloud" in Settings).
    */
-  const alertOf = (f) => ({ id: f.id, medId: f.medId ?? null, code: f.code, severity: f.severity, message: f.message, source: f.source || null, spoken: f.spoken || null });
+  const alertOf = (f) => ({ id: f.id, medId: f.medId ?? null, code: f.code, severity: f.severity, message: f.message, source: f.source || null, rule: f.rule || null, spoken: f.spoken || null });
   function freshAlerts(s, p, flags = checkSafety(s.draft, p)) {
     const seen = new Set(s.alertedFlags || s.spokenFlags || []);
     const out = [];
     for (const f of flags) {
-      if (f.overridden || !(f.severity === 'red' || f.blocking) || seen.has(f.id)) continue;
+      // Only RED pops up. Fill-in (yellow) and checks (amber) stay quietly by the medicine.
+      if (f.overridden || f.severity !== 'red' || seen.has(f.id)) continue;
       seen.add(f.id);
       out.push(alertOf(f));
     }

@@ -48,7 +48,8 @@ test('child dose: paracetamol mg/kg with suggested range; weight from the record
   assert.equal(f.severity, 'red');
   assert.ok(f.alert && f.blocking);
   assert.match(f.message, /22 kg → 220–330 mg per dose/);
-  assert.equal(f.source, 'weight 22 kg (from record, 29 Nov); age 7 (patient record)');
+  assert.equal(f.source, '22 kg (from record, 29 Nov) → max 15 mg/kg per dose; age 7 (patient record)');
+  assert.equal(f.rule, 'Child dose (mg/kg)');
   const ok = checkSafety(draftFor(child, 'Paracetamol syrup 250 per 5 ml, 6.5 ml, teen baar, teen din'), child, opt);
   assert.equal(ok.some((x) => x.code === 'child_dose'), false);
   const ibu = checkSafety(draftFor(child, 'Ibuprofen 400 teen baar teen din'), child, opt).find((x) => x.code === 'child_dose');
@@ -63,7 +64,7 @@ test('child dose: paracetamol mg/kg with suggested range; weight from the record
   // A weight said this visit overrides the record.
   const said = checkSafety(draftFor(child, 'wazan 30 kilo. Paracetamol 650 teen baar teen din'), child, opt).find((x) => x.code === 'child_dose');
   assert.match(said.message, /30 kg → 300–450 mg/);
-  assert.match(said.source, /weight 30 kg \(said this visit\)/);
+  assert.match(said.source, /^30 kg \(said this visit\)/);
 });
 
 test('elderly + NSAID is amber', () => {

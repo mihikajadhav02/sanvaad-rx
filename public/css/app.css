@@ -462,3 +462,10 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
   .header-right { max-width: 100%; flex-wrap: wrap; gap: 0.4rem; flex-shrink: 1; }
   .header-right .btn { padding: 0.4rem 0.7rem; white-space: nowrap; }
 }
+.emergency-banner .em-watch { font-weight: 500; font-size: 0.9rem; margin-top: 0.4rem; background: #fef0c7; color: #7a4a00; border-radius: 8px; padding: 0.35rem 0.6rem; }
+.emergency-banner.em-amber-only { background: transparent; box-shadow: none; padding: 0; }
+.flag-fold { margin-top: 0.15rem; font-size: 0.88rem; }
+.flag-fold > summary { cursor: pointer; color: #8a5a00; list-style: none; padding: 0.1rem 0; }
+.flag-fold > summary::-webkit-details-marker { display: none; }
+.flag-fold[open] > summary { margin-bottom: 0.2rem; }
+.sp-amber { font-size: 0.82rem; color: #8a5a00; margin-top: 0.35rem; }

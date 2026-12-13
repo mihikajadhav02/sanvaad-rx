@@ -72,7 +72,7 @@ test('Ramesh: greeting and questions stay out; silent penicillin alert; correcti
 test('Aarav: his mother speaks; silent child-dose alert from the recorded 22 kg; syrup accepted', async () => {
   const r = await talk(P['p-aarav']);
   const a = r.alerts.find((x) => x.code === 'child_dose');
-  assert.match(a.source, /^weight 22 kg \(from record, \d{1,2} [A-Z][a-z]{2}\); age 7/);
+  assert.match(a.source, /^22 kg \(from record, \d{1,2} [A-Z][a-z]{2}\) → max 15 mg\/kg per dose; age 7/);
   assert.deepEqual(meds(r.visit), ['Paracetamol 250 mg/5 ml']);
   assert.ok(!complaints(r).some((c) => /vomit|diarrh/i.test(c)), '"Ulti kiva julab?" / "Nahi" add nothing');
 });
@@ -85,9 +85,9 @@ test('Irfan: new patient by voice; smoking answer is not a complaint; acidity te
   assert.match(r.patientAfter.visits.at(-1).treatment, /2-day certificate/);
 });
 
-test('Kamala: silent elderly + painkiller alert; Paracetamol instead; referral', async () => {
+test('Kamala: elderly + painkiller is a quiet amber check (no pop-up); Paracetamol instead; referral', async () => {
   const r = await talk(P['p-kamala']);
-  assert.ok(r.alerts.some((a) => a.code === 'elderly_nsaid' && /age 67/.test(a.source)));
+  assert.ok(!r.alerts.some((a) => a.code === 'elderly_nsaid'), 'amber checks never pop up');
   assert.deepEqual(meds(r.visit), ['Paracetamol 650 mg']);
   assert.deepEqual(r.visit.draft.documents.map((d) => d.kind), ['referral']);
   assert.ok(complaints(r).includes('Pain, worse in the cold for 2 months'));

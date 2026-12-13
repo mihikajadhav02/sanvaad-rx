@@ -148,12 +148,10 @@ test('override with reason unblocks approval', async () => {
   const red = d.visit.flags.find((f) => f.code === 'bleeding_risk');
   assert.equal((await post(`/visits/${a.visit.id}/override`, { flagId: red.id })).status, 400);
   const o = await post(`/visits/${a.visit.id}/override`, { flagId: red.id, reason: 'Short course, cardiologist agreed' });
-  // Kamala is 67: elderly + painkiller is an alert too, and blocks until fixed or overridden.
-  assert.equal(o.visit.canApprove, false);
+  // Kamala is 67: elderly + painkiller is an amber check (folded, never blocks), with its why.
   const old = o.visit.flags.find((f) => f.code === 'elderly_nsaid');
-  assert.ok(old.blocking && old.alert && /age 67/.test(old.source));
-  const o2 = await post(`/visits/${a.visit.id}/override`, { flagId: old.id, reason: 'Short course with food' });
-  assert.equal(o2.visit.canApprove, true);
+  assert.ok(old.severity === 'amber' && !old.blocking && !old.alert && /age 67/.test(old.source) && old.rule === 'Age 65+ and NSAIDs');
+  assert.equal(o.visit.canApprove, true);
 });
 
 test('patient summary, new patient, STT without key, latency metrics', async () => {
@@ -368,12 +366,12 @@ test('Group C: after-care endpoint, refill reorder by "haan", plays and follow-u
   const ac = await (await fetch(`${base}/api/visits/${id}/aftercare`)).json();
   assert.equal(ac.lang, 'mr');
   assert.ok(ac.refills.every((x) => x.estimated));
-  assert.match(ac.refills[0].say, /दिवसांत संपेल\. पुन्हा मागवायची का\?/);
+  assert.match(ac.refills[0].say, /(दिवसांत संपेल|संपली आहे)\. पुन्हा मागवायची का\?/); // depends on today vs the demo dates
   assert.equal(ac.schedule[0].label, 'सकाळी');
   assert.match(ac.reminder, /^Ramesh, आजची औषधं\./);
   // Health card shows the run-out tag on regular medicines.
   const card = (await (await fetch(`${base}/api/patients/p-ramesh`)).json()).card;
-  assert.ok(card.currentMeds.find((m) => m.generic === 'Metformin').refill.daysLeft >= 0);
+  assert.equal(typeof card.currentMeds.find((m) => m.generic === 'Metformin').refill.daysLeft, 'number'); // run-out tag present (value depends on today)
   // Refill order through the pharmacy demo (Sunita's last visit was in August: her medicines have run out).
   const o = await post('/patients/p-sunita/refill-order', { text: 'pehla', pincode: '411038', lang: 'mr' });
   assert.equal(o.order.kind, 'refill');

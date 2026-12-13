@@ -11,7 +11,7 @@ export const DANGER_SIGNS = [
   },
   {
     code: 'breathless', en: 'Breathlessness',
-    words: ['breathless', 'short of breath', 'shortness of breath', "can't breathe", 'cannot breathe', 'difficulty breathing', 'saans nahi', 'saans nahin', 'saans lene mein', 'saans lene me', 'saans phool', 'saas phool',
+    words: ['breathless', 'short of breath', 'shortness of breath', "can't breathe", 'cannot breathe', 'difficulty breathing', 'saans nahi', 'saans nahin', 'saans lene mein', 'saans lene me', 'saans phool', 'saas phool', 'saans phoolti', 'saans phulti', 'saans phool jaati', 'can not breathe', 'unable to breathe', 'breathing difficulty',
       'saans ki takleef', 'dum ghut', 'shwas ghyayla tras', 'shwas ghenyas tras', 'dhaap lagte', 'dhap lagte', 'dam lagto', 'dham lagto', 'सांस नहीं', 'साँस नहीं', 'सांस लेने में', 'साँस लेने में', 'सांस फूल', 'साँस फूल',
       'दम घुट', 'श्वास घ्यायला त्रास', 'श्वास घेण्यास त्रास', 'धाप लागते', 'दम लागतो'],
   },
@@ -51,14 +51,28 @@ function negated(s, phrase) {
   return after.some((w) => NEG.includes(w)) || before.some((w) => NEG_BEFORE.includes(w));
 }
 
-/** Danger signs in one line: [{ code, en, matched }]. */
-export function findDangerSigns(text) {
+// Acute only (the GP's feedback): breathlessness or chest pain that comes ON EFFORT (stairs, walking)
+// and not at rest is worth checking, but it is not a call-108 emergency. It becomes an amber note.
+const EXERTION = ['stairs', 'staircase', 'climbing', 'climb', 'walking', 'walk', 'running', 'exercise', 'exertion', 'on effort', 'seedhi', 'seedhiyan', 'sidhi', 'sidhiyan',
+  'chadhte', 'chadhne', 'chadte', 'chalne', 'chalte', 'chalte waqt', 'daudne', 'kaam karte', 'jine', 'jina', 'jinyavar', 'chadhtana', 'chaltana', 'सीढ़ी', 'सीढ़ियाँ', 'सीढ़ियां', 'चढ़ते', 'चढ़ने', 'चलते', 'चलने', 'जिना', 'जिने', 'चढताना', 'चालताना'];
+const AT_REST = ['at rest', 'resting', 'while sitting', 'lying down', 'even sitting', 'aaram', 'aram mein', 'baithe baithe', 'baithe hue', 'letne par', 'let ke', 'raat ko', 'sote hue', 'neend mein', 'basun', 'zoplyavar',
+  'आराम', 'बैठे बैठे', 'बैठे-बैठे', 'लेटने', 'रात को', 'बसून', 'झोपल्यावर'];
+const EFFORT_CODES = new Set(['breathless', 'chest_pain']);
+
+/** Danger signs in one line: [{ code, en, matched, level }]. level 'red' = acute (108); 'amber' = on effort only. */
+export function findDangerSigns(text, { includeAmber = false } = {}) {
   const s = normalize(text);
   if (!s) return [];
   const out = [];
+  const effort = hasPhrase(s, EXERTION.map(normalize)) && !hasPhrase(s, AT_REST.map(normalize));
   for (const sign of DANGER_SIGNS) {
     const hit = sign.words.find((w) => hasPhrase(s, [w]) && !negated(s, normalize(w)));
-    if (hit) out.push({ code: sign.code, en: sign.en, matched: hit });
+    if (!hit) continue;
+    if (EFFORT_CODES.has(sign.code) && effort) {
+      if (includeAmber) out.push({ code: `${sign.code}_effort`, en: `${sign.en} on effort (not at rest)`, matched: hit, level: 'amber' });
+      continue;
+    }
+    out.push({ code: sign.code, en: sign.en, matched: hit, level: 'red' });
   }
   return out;
 }

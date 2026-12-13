@@ -25,6 +25,15 @@ const ALLERGY_GROUPS = [
 /** Safety warnings shown as an alert (with Change / Override with reason) that block approval. */
 export const ALERT_CODES = new Set(['ambiguous', 'allergy', 'child_dose', 'child_frequency', 'max_single', 'max_daily', 'max_frequency', 'pregnancy', 'elderly_nsaid', 'bleeding_risk', 'interaction', 'duplicate']);
 
+/** The rule behind each flag, shown as the alert's "why" (rule + data used). */
+export const RULE_NAME = {
+  ambiguous: 'Look-alike / unclear name', allergy: 'Allergy check', allergy_cross: 'Allergy cross-reaction', missing: 'Complete prescription',
+  weight_needed: 'Child dose needs weight', child_dose: 'Child dose (mg/kg)', child_dose_low: 'Child dose (mg/kg)', child_frequency: 'Child doses per day',
+  max_single: 'Maximum single dose', max_daily: 'Maximum daily dose', unusual_strength: 'Usual strengths', max_frequency: 'Usual frequency',
+  pregnancy: 'Pregnancy safety', elderly_nsaid: 'Age 65+ and NSAIDs', bleeding_risk: 'Bleeding risk interaction', interaction: 'Drug interaction',
+  duplicate: 'Same salt twice', class_duplicate: 'Same drug class twice', already_taking: 'Already a regular medicine',
+};
+
 /** "30 Nov" from 2026-11-30. */
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDate = (iso) => {
@@ -97,7 +106,9 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
   const w = weightForDose(draft, patient, today);
   const weight = w.kg;
   const name = firstName(patient);
-  const add = (f) => flags.push({ spoken: null, source: null, ...f, alert: ALERT_CODES.has(f.code), blocking: f.blocking ?? (f.severity === 'red' || ALERT_CODES.has(f.code)), id: `${f.code}:${f.medId ?? 'all'}${f.key ? `:${f.key}` : ''}` });
+  // Three tiers (alert fatigue): RED pops up for the doctor and blocks approval; YELLOW (fill in) blocks
+  // quietly by the row; AMBER is one folded line by the medicine and never blocks or pops up.
+  const add = (f) => flags.push({ spoken: null, source: null, ...f, rule: RULE_NAME[f.code] || f.code, alert: f.severity === 'red', blocking: f.blocking ?? f.severity === 'red', id: `${f.code}:${f.medId ?? 'all'}${f.key ? `:${f.key}` : ''}` });
   const RECORD = 'patient record';
 
   // Regular medicines the patient keeps taking (draft copies of the same generic replace them).
@@ -130,7 +141,7 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
       }
       // Low cross-reactivity: penicillin allergy + cephalosporin.
       if (group?.label === 'penicillin' && classesOf(med).includes('cephalosporin')) {
-        add({ medId: med.id, severity: 'amber', code: 'allergy_cross', key: al.name, message: `Penicillin allergy: small risk of cross-reaction with ${med.generic}.` });
+        add({ medId: med.id, severity: 'amber', code: 'allergy_cross', key: al.name, message: `Penicillin allergy: small risk of cross-reaction with ${med.generic}.`, source: `${RECORD}: allergies` });
       }
     }
 
@@ -158,10 +169,10 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
             medId: med.id, severity: 'red', code: 'child_dose',
             message: `${med.generic} ${fmt(perDose)} ${drug.unit} per dose is too high for a ${age}-year-old of ${weight} kg (${fmt(mgkg)} mg/kg; max ${maxMgKg} mg/kg). ${range}.`,
             spoken: `Dhyan dein: ${med.generic} ki dose ${weight} kilo ke bachche ke liye zyada hai.`,
-            source: `weight ${weight} kg (${w.source}); age ${age} (${RECORD})`,
+            source: `${weight} kg (${w.source}) → max ${maxMgKg} mg/kg per dose; age ${age} (${RECORD})`,
           });
         } else if (mgkg < minMgKg * 0.8) {
-          add({ medId: med.id, severity: 'amber', code: 'child_dose_low', message: `${med.generic} dose looks low for ${weight} kg (${fmt(mgkg)} mg/kg). ${range}.` });
+          add({ medId: med.id, severity: 'amber', code: 'child_dose_low', message: `${med.generic} dose looks low for ${weight} kg (${fmt(mgkg)} mg/kg). ${range}.`, source: `weight ${weight} kg (${w.source}); min ${minMgKg} mg/kg per dose` });
         }
         if (perDay && perDay > maxDosesPerDay) {
           add({ medId: med.id, severity: 'red', code: 'child_frequency', message: `${med.generic}: at most ${maxDosesPerDay} doses a day for a child.`, source: `age ${age} (${RECORD}); frequency as written` });
@@ -176,7 +187,7 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
       } else if (perDay && perDose * perDay > drug.maxDaily) {
         add({ medId: med.id, severity: 'red', code: 'max_daily', message: `${med.generic} ${fmt(perDose * perDay)} ${drug.unit} a day is above the daily maximum of ${drug.maxDaily} ${drug.unit}.`, spoken: `Dhyan dein: ${med.generic} din bhar mein zyada ho raha hai.`, source: 'dose and frequency as written; limit from the drug table' });
       } else if (!med.perMl && med.strengthValue != null && drug.strengths?.length && !drug.strengths.includes(med.strengthValue) && !(age !== null && age < 12)) {
-        add({ medId: med.id, severity: 'amber', code: 'unusual_strength', message: `${med.generic} ${med.strength} is not a usual strength (usual: ${drug.strengths.join(', ')} ${drug.unit}).` });
+        add({ medId: med.id, severity: 'amber', code: 'unusual_strength', message: `${med.generic} ${med.strength} is not a usual strength (usual: ${drug.strengths.join(', ')} ${drug.unit}).`, source: 'strength as written; usual strengths from the drug table' });
       }
     }
     if (med.frequency && /x\/day$/.test(med.frequency)) {
@@ -253,13 +264,13 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
     const generics = [...new Set(inClass.map((m) => m.generic))];
     if (generics.length >= 2) {
       const last = inClass.findLast((m) => m.generic === generics.at(-1));
-      add({ medId: last.id, severity: 'amber', code: 'class_duplicate', key: cls, message: `Two medicines of the same class (${cls}): ${generics.join(' and ')}.` });
+      add({ medId: last.id, severity: 'amber', code: 'class_duplicate', key: cls, message: `Two medicines of the same class (${cls}): ${generics.join(' and ')}.`, source: 'this prescription' });
     }
   }
   for (const med of meds) {
     if (med.source === 'repeat') continue;
     const cur = (patient.currentMeds || []).find((c) => (getDrug(c.generic)?.generic || c.generic) === med.generic);
-    if (cur) add({ medId: med.id, severity: 'amber', code: 'already_taking', message: `${patient.name || 'Patient'} already takes ${cur.generic} ${cur.strength || ''} regularly.`.replace(/\s+\./, '.') });
+    if (cur) add({ medId: med.id, severity: 'amber', code: 'already_taking', message: `${patient.name || 'Patient'} already takes ${cur.generic} ${cur.strength || ''} regularly.`.replace(/\s+\./, '.'), source: `${RECORD}: regular medicines` });
   }
 
   // ---- overrides ----
