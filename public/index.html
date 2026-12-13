@@ -307,6 +307,33 @@
     </div>
   </dialog>
 
+  <dialog id="tpl-dialog" class="dialog tpl-dialog" aria-labelledby="tpl-title">
+    <form class="dialog-inner" id="tpl-form" novalidate>
+      <div class="dialog-head">
+        <h2 id="tpl-title">New template</h2>
+        <button type="button" class="btn btn-ghost btn-sm" data-tpl-cancel aria-label="Close">✕</button>
+      </div>
+      <div class="form-grid">
+        <label class="full"><span>Name <span class="req">*</span></span><input name="name" maxlength="60" required placeholder="e.g. Viral fever" autocomplete="off"></label>
+        <label class="full"><span>Also say it as <span class="hint">optional, comma-separated, e.g. ताप, fever</span></span><input name="trigger" maxlength="200" autocomplete="off"></label>
+      </div>
+      <h3 class="tpl-h">Medicines</h3>
+      <div class="tpl-meds-head small muted" aria-hidden="true"><span>Medicine</span><span>Strength</span><span>When</span><span>Days</span><span>Food</span><span></span></div>
+      <div id="tpl-meds"></div>
+      <button type="button" class="btn-link" id="tpl-add-med">+ Add medicine</button>
+      <div class="form-grid">
+        <label class="full"><span>Tests <span class="hint">comma-separated</span></span><input name="tests" list="test-list" maxlength="400" autocomplete="off"></label>
+        <label class="full"><span>Advice <span class="hint">one per line</span></span><textarea name="advice" rows="3" maxlength="1200"></textarea></label>
+      </div>
+      <p class="form-error" id="tpl-error" role="alert" hidden></p>
+      <div class="confirm-buttons">
+        <button type="button" class="btn btn-danger btn-sm tpl-delete" id="tpl-delete" hidden>Delete template</button>
+        <button type="button" class="btn btn-secondary" data-tpl-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="tpl-save">Save template</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="form-dialog" class="dialog dialog-narrow" aria-labelledby="form-title">
     <form method="dialog" class="dialog-inner" id="form-body" novalidate>
       <div class="dialog-head">
@@ -435,6 +462,13 @@
           <label class="small"><input type="checkbox" id="vocab-brand"> brand</label>
           <button type="button" class="btn btn-secondary btn-sm" id="vocab-add">Add</button>
         </div>
+      </section>
+
+      <section>
+        <h3>Templates</h3>
+        <p class="small muted">Say “&lt;name&gt; template” in a visit, or pick one from More. Picking another template replaces the first; anything you added or changed stays.</p>
+        <ul class="tpl-list" id="tpl-list"></ul>
+        <button type="button" class="btn btn-secondary btn-sm" id="tpl-new">+ New template</button>
       </section>
 
       <details class="settings-advanced">

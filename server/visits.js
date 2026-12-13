@@ -1489,6 +1489,66 @@ export function visitsRouter(store) {
     res.json({ ok: true, doctor: clinicView() });
   });
 
+  // ---- templates (Settings): the doctor's own, editable. Reset demo data restores the three demo ones. ----
+  const FOODS = ['Before', 'After', 'With', 'Empty stomach'];
+  const cleanText = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  /** Validate a template from the form. Returns { template } or { error, field }. */
+  function readTemplate(b, id) {
+    const name = cleanText(b?.name, 60);
+    if (!name) return { error: 'Give the template a name, e.g. “Viral fever”.', field: 'name' };
+    if (/[<>]/.test(name)) return { error: 'The name cannot contain < or >.', field: 'name' };
+    const dupe = (db().templates || []).find((t) => t.id !== id && t.name.toLowerCase() === name.toLowerCase());
+    if (dupe) return { error: `There is already a template called “${dupe.name}”.`, field: 'name' };
+    const list = (v, max, n) => (Array.isArray(v) ? v : String(v ?? '').split(/\n|,/)).map((x) => cleanText(x, max)).filter((x) => x && !/[<>]/.test(x)).slice(0, n);
+    const medicines = [];
+    for (const [i, m] of (Array.isArray(b?.medicines) ? b.medicines : []).slice(0, 12).entries()) {
+      const raw = cleanText(m?.generic, 60);
+      if (!raw) continue;
+      const drug = getDrug(raw.replace(/\s*\(.*\)$/, '')); // "Dolo 650 (Paracetamol)" from the drug list
+      if (!drug) return { error: `Medicine ${i + 1}: “${raw}” is not in the medicine list. Pick it from the list, or add it under My medicines first, so the safety checks know it.`, field: `med-${i}` };
+      const days = m?.durationDays === '' || m?.durationDays == null ? null : Number(m.durationDays);
+      if (days != null && !(Number.isInteger(days) && days >= 1 && days <= 365)) return { error: `Medicine ${i + 1}: days must be a whole number from 1 to 365.`, field: `med-${i}` };
+      const food = FOODS.includes(m?.food) ? m.food : null;
+      const brand = cleanText(m?.brand, 40) || (raw.match(/^(.*?)\s*\(/)?.[1] ?? null);
+      medicines.push({ generic: drug.generic, brand: brand && brand.toLowerCase() !== drug.generic.toLowerCase() ? brand : null,
+        strength: cleanText(m?.strength, 20) || null, frequency: cleanText(m?.frequency, 20) || null, durationDays: days, food });
+    }
+    const tests = list(b?.tests, 60, 12);
+    const advice = list(b?.advice, 140, 12);
+    if (!medicines.length && !tests.length && !advice.length) return { error: 'Add at least one medicine, test or advice line.', field: 'med-0' };
+    const said = list(b?.trigger, 60, 6).map((x) => x.toLowerCase());
+    const trigger = [...new Set([`${name.toLowerCase()} template`, ...said.map((x) => (/template|टेम्प/.test(x) ? x : `${x} template`))])];
+    return { template: { id, name, trigger, medicines, ...(tests.length ? { tests } : {}), ...(advice.length ? { advice } : {}) } };
+  }
+  const slug = (name) => {
+    let id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'template';
+    const base = id;
+    for (let n = 2; db().templates.some((t) => t.id === id); n++) id = `${base}-${n}`;
+    return id;
+  };
+  r.get('/settings/templates', (_req, res) => res.json({ templates: db().templates || [] }));
+  r.post('/settings/templates', (req, res) => {
+    const out = readTemplate(req.body, null);
+    if (out.error) return res.status(400).json(out);
+    out.template.id = slug(out.template.name);
+    store.write('template added', null, (d) => { d.templates.push(out.template); }, out.template.name);
+    res.status(201).json({ template: out.template, templates: db().templates });
+  });
+  r.put('/settings/templates/:id', (req, res) => {
+    const i = db().templates.findIndex((t) => t.id === req.params.id);
+    if (i < 0) return res.status(404).json({ error: 'template not found' });
+    const out = readTemplate(req.body, req.params.id);
+    if (out.error) return res.status(400).json(out);
+    store.write('template edited', null, (d) => { d.templates[i] = out.template; }, out.template.name);
+    res.json({ template: out.template, templates: db().templates });
+  });
+  r.delete('/settings/templates/:id', (req, res) => {
+    const t = db().templates.find((x) => x.id === req.params.id);
+    if (!t) return res.status(404).json({ error: 'template not found' });
+    store.write('template deleted', null, (d) => { d.templates = d.templates.filter((x) => x.id !== t.id); }, t.name);
+    res.json({ ok: true, templates: db().templates });
+  });
+
   // ---- patient voice per language (Settings), with a cached preview ----
   r.get('/settings/voices', (_req, res) => {
     res.json({

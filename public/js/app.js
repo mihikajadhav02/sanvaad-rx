@@ -1466,6 +1466,7 @@ async function openSettings() {
   }
   $('#barge-in').checked = state.bargeIn;
   loadVocabulary();
+  window.loadTemplates?.();
   loadVoices();
   loadClinic();
   try {
@@ -3360,4 +3361,117 @@ document.getElementById('more-sheet')?.addEventListener('click', (e) => {
   const sync = () => (wide.matches ? brand?.setAttribute('tabindex', '-1') : brand?.removeAttribute('tabindex'));
   sync();
   wide.addEventListener('change', sync);
+}
+
+// ---------------------------------------------------------------- templates (Settings): add, edit, delete
+{
+  const FREQS = ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', '1-1-1-1', 'SOS'];
+  const FOODS = [['', '–'], ['Before', 'before food'], ['After', 'after food'], ['With', 'with food'], ['Empty stomach', 'empty stomach']];
+  const dlg = document.getElementById('tpl-dialog');
+  const form = document.getElementById('tpl-form');
+  const meds = document.getElementById('tpl-meds');
+  const err = document.getElementById('tpl-error');
+  const del = document.getElementById('tpl-delete');
+  let list = [];
+  let editing = null; // template id, or null for a new one
+
+  window.loadTemplates = async function loadTemplates() {
+    try { list = (await api.templates()).templates; } catch { list = []; }
+    renderList();
+  };
+  function renderList() {
+    const el = document.getElementById('tpl-list');
+    if (!el) return;
+    el.innerHTML = list.length
+      ? list.map((t) => `<li><span class="tpl-name">${esc(t.name)}</span>
+          <span class="tpl-sub">${esc([(t.medicines || []).map((m) => m.generic).join(', '), (t.tests || []).length ? `${t.tests.length} test${t.tests.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'advice only')}</span>
+          <button type="button" class="btn-link" data-tpl-edit="${esc(t.id)}">Edit</button></li>`).join('')
+      : '<li class="muted">No templates yet. Add one for what you prescribe most.</li>';
+  }
+  const opt = (v, l, sel) => `<option value="${esc(v)}"${sel ? ' selected' : ''}>${esc(l)}</option>`;
+  function medRow(m = {}) {
+    const row = document.createElement('div');
+    row.className = 'tpl-med';
+    const brand = m.brand ? `${m.brand} (${m.generic})` : m.generic || '';
+    row.innerHTML = `
+      <input data-k="generic" list="drug-list" placeholder="Medicine" aria-label="Medicine" value="${esc(brand)}" autocomplete="off">
+      <input data-k="strength" placeholder="500 mg" aria-label="Strength" value="${esc(m.strength || '')}" maxlength="20">
+      <select data-k="frequency" aria-label="When">${opt('', '–', !m.frequency)}${FREQS.map((f) => opt(f, f, m.frequency === f)).join('')}${m.frequency && !FREQS.includes(m.frequency) ? opt(m.frequency, m.frequency, true) : ''}</select>
+      <input data-k="durationDays" type="number" min="1" max="365" placeholder="days" aria-label="Days" value="${esc(m.durationDays ?? '')}">
+      <select data-k="food" aria-label="Food">${FOODS.map(([v, l]) => opt(v, l, (m.food || '') === v)).join('')}</select>
+      <button type="button" class="btn btn-ghost btn-sm" data-tpl-rm aria-label="Remove this medicine">✕</button>`;
+    meds.append(row);
+    return row;
+  }
+  function open(t = null) {
+    editing = t?.id || null;
+    document.getElementById('tpl-title').textContent = t ? `Edit template: ${t.name}` : 'New template';
+    form.elements.name.value = t?.name || '';
+    const extra = (t?.trigger || []).filter((x) => x !== `${(t?.name || '').toLowerCase()} template`).map((x) => x.replace(/\s*template$/i, ''));
+    form.elements.trigger.value = extra.join(', ');
+    form.elements.tests.value = (t?.tests || []).join(', ');
+    form.elements.advice.value = (t?.advice || []).join('\n');
+    meds.innerHTML = '';
+    (t?.medicines?.length ? t.medicines : [{}]).forEach((m) => medRow(m));
+    err.hidden = true;
+    del.hidden = !t;
+    del.textContent = 'Delete template';
+    delete del.dataset.armed;
+    dlg.showModal();
+    form.elements.name.focus();
+  }
+  function collect() {
+    return {
+      name: form.elements.name.value,
+      trigger: form.elements.trigger.value.split(',').map((x) => x.trim()).filter(Boolean),
+      tests: form.elements.tests.value,
+      advice: form.elements.advice.value.split('\n'),
+      medicines: [...meds.querySelectorAll('.tpl-med')].map((r) => Object.fromEntries([...r.querySelectorAll('[data-k]')].map((i) => [i.dataset.k, i.value.trim()]))),
+    };
+  }
+  async function after(r) {
+    list = r.templates;
+    renderList();
+    dlg.close();
+    await refreshState(); // the visit's Template… picker and voice commands use the new list
+  }
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const r = editing ? await api.saveTemplate(editing, collect()) : await api.addTemplate(collect());
+      await after(r);
+      toast(`Template “${r.template.name}” saved. Say “${r.template.name} template” in a visit.`);
+    } catch (x) {
+      err.textContent = x.message;
+      err.hidden = false;
+      const f = x.data?.field;
+      const target = f?.startsWith('med-') ? meds.querySelectorAll('.tpl-med')[Number(f.slice(4))]?.querySelector('input') : form.elements[f];
+      target?.focus();
+    }
+  });
+  // Two taps to delete, no browser pop-up: the button asks once more.
+  del.addEventListener('click', async () => {
+    if (!del.dataset.armed) {
+      del.dataset.armed = '1';
+      del.textContent = 'Tap again to delete';
+      return;
+    }
+    try {
+      const name = list.find((t) => t.id === editing)?.name;
+      await after(await api.deleteTemplate(editing));
+      toast(`Template “${name}” deleted.`);
+    } catch (x) { showError(x); }
+  });
+  document.getElementById('tpl-add-med')?.addEventListener('click', () => medRow().querySelector('input').focus());
+  meds.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-tpl-rm]')) return;
+    e.target.closest('.tpl-med').remove();
+    if (!meds.children.length) medRow();
+  });
+  dlg.addEventListener('click', (e) => { if (e.target.closest('[data-tpl-cancel]')) dlg.close(); });
+  document.getElementById('tpl-new')?.addEventListener('click', () => open());
+  document.getElementById('tpl-list')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tpl-edit]');
+    if (b) open(list.find((t) => t.id === b.dataset.tplEdit));
+  });
 }
