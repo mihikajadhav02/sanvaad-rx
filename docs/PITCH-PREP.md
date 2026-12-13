@@ -3,7 +3,7 @@
 ## Submit (Google form, 1:30–2:30 PM)
 
 1. GitHub: https://github.com/mihikajadhav02/sanvaad-rx
-2. PPT: `docs/Sanvaad-Rx-pitch-deck.pptx` (11 slides, one section per jury criterion, speaker notes on every slide)
+2. Deck: `docs/Sanvaad-Rx-pitch-deck.pdf` is the 20-slide deck that was submitted. Slide numbers below refer to it.
 3. Live app (optional): https://sanvaad-rx.onrender.com. Open it once first: a free Render instance sleeps and takes ~50 s to wake.
 
 ## Before your slot (10 minutes)
@@ -38,11 +38,11 @@ If time allows (or in Q&A), open **Settings › Under the hood** and turn on **R
 Aim for 3:30 of talk and demo, leaving about 2:30 for questions.
 
 1. **Slide 1, 15 s.** Hook: "In one Maharashtra hospital audit, about one in six handwritten prescriptions was illegible. In a Kolkata study, over a third of patients understood their prescription poorly."
-2. **Slides 2–3, 45 s.** User and pain, then the GP who used it and the 5 changes. This is your real-user evidence: lead with it.
+2. **Slides 2–4, 45 s.** The problem, the user, then the three doctors who used it with real patients and the 5 changes. This is your real-user evidence: lead with it.
 3. **Live demo, 90 s.** Ramesh: speak → allergy caught → voice correction → confirm → Marathi explanation. Cut the PDF if short on time.
-4. **Slides 5–6, 30 s.** "Scribes are built for the doctor; we close the loop with the patient. Families spread it."
-5. **Slide 9, 20 s.** "Every service has a free fallback; you just saw the safety rules run without AI."
-6. **Slide 11, 10 s.** The ask.
+4. **Slide 13, 30 s.** "Scribes are built for the doctor; we close the loop with the patient. Families spread it."
+5. **Slides 14–15, 20 s.** "Every service has a free fallback; you just saw the safety rules run without AI."
+6. **Slide 19, 10 s.** The close.
 
 ## Questions to expect, with straight answers
 
@@ -74,15 +74,10 @@ Spoken consent before any patient audio, logged with time, language and who answ
 About ₹40–50 per clinic-day at 60 patients with every AI feature on, under ₹1 a visit, against ₹2,499 a month. Daily caps are on by default, and Sarvam AI is the rupee-priced fallback.
 
 **"How many users do you have?"**
-Be honest: one practising GP has used it, and their feedback shaped five changes. Add any other doctors or patients you've spoken to. No paying users yet; the 60-day, 50-clinic pilot is the next step.
+Be honest: three doctors used it with real patients at a government hospital OPD in Aurangabad on 12 and 13 December, and their feedback shaped five changes. No paying users yet; the 60-day, 50-clinic pilot is the next step.
 
 **"What don't you know?"**
-Accuracy in a noisy OPD, willingness to pay, whether patients actually open the phone page, native-speaker review of the Marathi, and regulatory classification (slide 10).
-
-## Before you submit: fill in
-
-- **Slide 3 (evidence):** add every real conversation you've had (doctors, chemists, patients, family carers), with a count and one line each. It's the weakest criterion for most teams.
-- **Slides 4 and 6:** the pilot and year-2 figures (50 clinics, 60% retention, 1,000 doctors) are targets, and are labelled as such. Change them if you have your own.
+Accuracy in a noisy OPD, willingness to pay, whether patients actually open the phone page, native-speaker review of the Marathi, and regulatory classification, and whether e-pharmacies will open their APIs (slide 15).
 
 ## Where each number comes from
 
@@ -97,4 +92,4 @@ Accuracy in a noisy OPD, willingness to pay, whether patients actually open the 
 | HealthPlix 14,000+ doctors | healthplix.com | Self-reported; about 1% of India's doctors after years of work |
 | ₹40–50 per clinic-day | OpenAI and Sarvam AI pricing pages, Nov 2026 | Our estimate at 60 patients a day |
 
-**Removed because the source could not be confirmed:** "11.9% illegible in an eastern-India audit", "60% did not understand how often to take their medicine" (the paper reports 36.8% poor understanding), and "~42 patients a day" (the cited paper is a burnout survey; check the full text before using that figure). The old PDF deck and the /about page may still carry these.
+**Removed because the source could not be confirmed:** "11.9% illegible in an eastern-India audit", "60% did not understand how often to take their medicine" (the paper reports 36.8% poor understanding), and "~42 patients a day" (the cited paper is a burnout survey; check the full text before using that figure).

@@ -9,7 +9,7 @@
 Live demo: https://sanvaad-rx.onrender.com  
 Product page: https://sanvaad-rx.onrender.com/about  
 Demo video: https://youtu.be/DDIC7P8Ri2Q  
-Pitch deck: docs/Sanvaad-Rx-pitch-deck.pptx (finale, 13 Dec) · older PDF: docs/Sanvaad-Rx-pitch-deck.pdf  
+Pitch deck, as submitted on 13 December (20 slides): [docs/Sanvaad-Rx-pitch-deck.pdf](docs/Sanvaad-Rx-pitch-deck.pdf) · a shorter version: docs/Sanvaad-Rx-pitch-deck.pptx  
 Demo script and Q&A prep: docs/PITCH-PREP.md  
 How the code fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
@@ -27,7 +27,7 @@ The printout fixes one problem, legibility. It leaves three others:
 
 That is why voice fits here. The doctor and patient are already talking, in Marathi, Hindi or Hinglish. Sanvaad Rx turns that conversation into the prescription, so the doctor types nothing, and it gives the patient the same prescription spoken and written in their own language.
 
-Three doctors at a government hospital OPD in Aurangabad also used the prototype with real patients on 12 and 13 December; what they said and what changed is under [What changed after doctor feedback](#what-changed-after-doctor-feedback-12-december).
+Three doctors at a government hospital OPD in Aurangabad also used the prototype with real patients on 12 and 13 December; what they said and what changed is under [What changed after doctor feedback](#what-changed-after-doctor-feedback-1213-december).
 
 ## The problem in numbers
 
@@ -82,7 +82,8 @@ Competitor prices are from vendor pages in November 2026 and change. "Leaves out
 - Whether doctors will pay ₹2,499 a month.
 - Whether patients open the phone page and take their medicines correctly.
 - Whether the patient-facing Marathi is right; it still needs native-speaker review.
-- How regulators would classify it. Today it is a drafting aid that the doctor signs.
+- How regulators (CDSCO) would classify the safety alerts. Today it is a drafting aid that the doctor signs.
+- Whether e-pharmacies will open their APIs to a clinic tool.
 
 ## Screenshots
 
@@ -112,7 +113,7 @@ No `.env` file or key is needed: without a key the app uses browser speech (Chro
 ### Tests and the accuracy eval
 
 ```sh
-npm test                           # 381 tests in 60 files under test/, no key needed (node:test)
+npm test                           # 381 tests in 60 files under test/, no key needed (node:test); 340 when the deck was submitted
 npm run eval                       # accuracy eval, rules parser, both sets; exits 1 if any wrong drug is saved
 npm run eval -- --set main         # main set only (eval/cases.json)
 npm run eval -- --set heldout      # held-out set only (test/eval/heldout.json)
@@ -146,7 +147,7 @@ A visit goes **Consent → Talk → Review → Hand over**.
 
 **Under the hood** (folded at the bottom of Settings) shows which steps are ours and which use an API, how each line of the visit was understood, and a **Rules only** switch that keeps the AI out of understanding.
 
-## What changed after doctor feedback (12 December)
+## What changed after doctor feedback (12–13 December)
 
 Three doctors at a government hospital OPD in Aurangabad used the prototype with real patients on 12 and 13 December, and said there were too many warnings, that it should suggest rather than edit, and that a few other things were wrong. These are the changes, each with the code and tests that hold it.
 
