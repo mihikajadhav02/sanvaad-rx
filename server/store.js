@@ -21,7 +21,8 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
   function buildFromSeed() {
     const seed = JSON.parse(fs.readFileSync(seedFile, 'utf8'));
     const patients = {};
-    for (const p of seed.patients) {
+    // pastPatients: on record from earlier visits but not in today's queue (found with Find patient).
+    for (const p of [...seed.patients, ...(seed.pastPatients || [])]) {
       // "today" in the seed (e.g. a child weighed at reception) becomes the clinic's date at seed time.
       const vitals = (p.vitals || []).map((v) => (v.date === 'today' ? { ...v, date: todayISO() } : v));
       patients[p.id] = { consents: [], ...p, ...(p.vitals ? { vitals } : {}) };
