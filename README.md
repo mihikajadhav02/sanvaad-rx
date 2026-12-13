@@ -224,7 +224,6 @@ All plain code in `server/safety.js`, never the LLM. The tier decides whether a 
 ## Honest limitations
 
 - **No login.** Anyone with the URL can open the workspace, the demo records and any `/pharmacy/:id` page. On any address other than localhost the workspace shows a banner saying so, and **Reset demo data** works at most once a minute (`RESET_COOLDOWN_SEC`).
-- **The chemist's order API returns the whole order record.** `GET /api/pharmacy/:id/orders` includes the visit id and patient id, not just what the chemist's page shows; the visit id is enough to open the patient's page `/p/<visitId>`. Fix this before any real pharmacy sees it.
 - **Pharmacy and WhatsApp are demos.** Prices are estimates from a fixed table, nothing is transmitted to a pharmacy, the cart page is in English only, and WhatsApp opens with the message ready for a person to send.
 - **AI suggestions only cover lines sent to the server as doctor lines.** A patient line flipped to doctor (by a tap or the AI re-check) is re-understood and applied directly, without the suggestion chip, and the **Rules only** switch does not apply to that path.
 - **Limited medical content:** 67 medicines in `server/drugs.js` and a short interaction list. Paediatric dosing covers a few drugs, and the limits are prototype flagging values, not prescribing guidance.
