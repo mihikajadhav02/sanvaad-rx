@@ -782,3 +782,13 @@ body.history-shown .hp-action::after { content: ""; }
 body.history-shown .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
 .who-block { flex: 1 1 100%; min-width: 0; }
 body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
+
+/* History gets its own colour (indigo): teal is for actions, red for allergies, amber for checks. */
+:root { --hist: #4338ca; --hist-deep: #3730a3; --hist-soft: #eef2ff; --hist-line: #c7d2fe; }
+.history-peek { background: var(--hist-soft); border-color: var(--hist-line); }
+.history-peek:hover { background: #e0e7ff; border-color: var(--hist); }
+.history-peek:focus-visible { outline-color: #a5b4fc; }
+.hp-icon { background: var(--hist); }
+.hp-action { background: var(--hist); }
+.history-peek:hover .hp-action { background: var(--hist-deep); }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { color: var(--hist); border-color: var(--hist-line); }
