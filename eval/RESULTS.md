@@ -7,7 +7,7 @@ A case passes when the draft afterwards has exactly the expected medicines with 
 <!-- section:latest -->
 ## Latest run
 
-_Run on 2026-11-30._
+_Run on 2026-12-13._
 
 <!-- engine:rules -->
 ### Rules parser (no key)
