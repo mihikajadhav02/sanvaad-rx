@@ -568,7 +568,13 @@ function findTemplate(clause, templates = []) {
     }
     if (hasPhrase(clause, [...keys].filter(Boolean))) return t.id;
   }
-  return null;
+  // Short form: "fever template" for "Viral fever". Only when exactly one template has that word,
+  // so a shared word never picks the wrong one.
+  const STOP = new Set(['template', 'wala', 'wali', 'lagao', 'laga', 'karo', 'the', 'use', 'and', 'tract', 'infection']);
+  const words = (t) => new Set([t.id, t.name, ...(t.trigger || [])].join(' ').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w) && !WORD_TEMPLATE.includes(w)));
+  const said = normalize(clause).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3 && !STOP.has(w));
+  const hits = templates.filter((t) => { const w = words(t); return said.some((x) => w.has(x)); });
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 function findTests(clause) {

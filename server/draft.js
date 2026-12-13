@@ -262,6 +262,22 @@ export function applyActions(draftIn, actions, ctx = {}) {
           changes.push({ kind: 'template_not_found', spoken: a.spoken });
           break;
         }
+        // Switching template (acidity -> UTI): take back what the previous one put in, so they don't pile up.
+        // Kept: anything the doctor added themselves, and a template medicine they changed (dose, days...).
+        const removed = [];
+        const prev = draft.templateId && draft.templateId !== t.id ? (ctx.templates || []).find((x) => x.id === draft.templateId) : null;
+        if (prev) {
+          const untouched = (med) => {
+            const m = (prev.medicines || []).find((x) => (getDrug(x.generic)?.generic || x.generic) === med.generic);
+            if (!m || med.source !== 'template') return false;
+            const r = medFromRecord(m, 'template');
+            return ['strength', 'frequency', 'durationDays', 'food', 'dose'].every((k) => (med[k] ?? null) === (r[k] ?? null));
+          };
+          draft.medicines = draft.medicines.filter((med) => (untouched(med) ? (removed.push(med.generic), false) : true));
+          draft.tests = draft.tests.filter((x) => !(prev.tests || []).includes(x));
+          draft.advice = draft.advice.filter((ad) => !(prev.advice || []).includes(ad.text));
+          if (draft.diagnosis === prev.name) draft.diagnosis = null;
+        }
         const added = [];
         for (const m of t.medicines || []) {
           if (draft.medicines.some((x) => x.generic === (getDrug(m.generic)?.generic || m.generic))) continue;
@@ -273,7 +289,7 @@ export function applyActions(draftIn, actions, ctx = {}) {
         for (const x of t.advice || []) if (!draft.advice.some((ad) => ad.text === x)) draft.advice.push({ text: x, original: null });
         if (!draft.diagnosis) draft.diagnosis = t.name;
         draft.templateId = t.id;
-        changes.push({ kind: 'template', id: t.id, name: t.name, added });
+        changes.push({ kind: 'template', id: t.id, name: t.name, added, ...(removed.length ? { removed, replaced: prev.name } : {}) });
         break;
       }
       case 'repeat_meds': {

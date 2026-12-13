@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { numberize, transliterate, similarity } from '../server/text.js';
 import { findDrugMentions, printName } from '../server/drugs.js';
@@ -193,4 +194,38 @@ test('language detection', () => {
   assert.equal(detectLanguage('I have had a fever for two days'), 'en');
   assert.equal(detectLanguage('मला दोन दिवसांपासून ताप आहे'), 'mr');
   assert.equal(detectLanguage('मुझे दो दिन से बुखार है'), 'hi');
+});
+
+test('template by a short name: "fever template" opens Viral fever, but only when one template has that word', () => {
+  const templates = [
+    { id: 'viral-fever', name: 'Viral fever', trigger: ['viral fever template'] },
+    { id: 'uti', name: 'Urinary tract infection', trigger: ['uti template', 'urine infection template'] },
+    { id: 'dengue-fever', name: 'Dengue fever', trigger: ['dengue template'] },
+  ];
+  const tpl = (t, list = templates) => parseDoctor(t, { templates: list }).find((a) => a.type === 'template')?.id;
+  assert.equal(tpl('urine template'), 'uti');
+  assert.equal(tpl('fever template', templates.slice(0, 2)), 'viral-fever');
+  assert.equal(tpl('fever template'), null, 'two templates have "fever": do not guess');
+  assert.equal(tpl('dengue fever template'), 'dengue-fever');
+});
+
+test('switching template replaces the previous one; the doctor\'s own medicines and edits stay', async () => {
+  const { applyActions, emptyDraft } = await import('../server/draft.js');
+  const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
+  const patient = seed.patients.find((p) => p.id === 'p-priya');
+  const ctx = { patient, templates: seed.templates, today: '2026-12-13', mode: 'dictation' };
+  let draft = emptyDraft(patient);
+  const say = (text) => ({ draft } = applyActions(draft, parseDoctor(text, { templates: seed.templates }), ctx));
+  say('Acidity template lagao');
+  say('Cetirizine 10 mg raat ko ek paanch din');
+  say('Domperidone 7 din');                       // the doctor changed a template medicine: it stays
+  say('UTI template lagao');
+  const meds = draft.medicines.map((m) => m.generic);
+  assert.ok(meds.includes('Nitrofurantoin'));
+  assert.ok(!meds.includes('Pantoprazole'), 'untouched acidity medicine removed');
+  assert.ok(meds.includes('Domperidone'), 'edited template medicine kept');
+  assert.ok(meds.includes('Cetirizine'), 'doctor\'s own medicine kept');
+  const acidity = seed.templates.find((t) => t.id === 'acidity');
+  assert.ok(!draft.advice.some((a) => (acidity.advice || []).includes(a.text)), 'acidity advice removed');
+  assert.equal(draft.diagnosis, 'Urinary tract infection');
 });
