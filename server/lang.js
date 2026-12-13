@@ -240,39 +240,6 @@ export function buildExplanation(draft, patient, lang) {
   return { lang, intro: PHRASES.intro[lang], items, tail, fullText };
 }
 
-// ---------------------------------------------------------------- teach-back
-/** Pick the most important medicine: an antibiotic first, then a new (non-repeat) one, then the first. */
-export function teachBackTarget(draft) {
-  const meds = draft.medicines.filter((m) => dosesPerDay(m.frequency));
-  if (!meds.length) return null;
-  return (
-    meds.find((m) => getDrug(m.generic)?.classes.includes('antibiotic')) ||
-    meds.find((m) => m.source !== 'repeat') ||
-    meds[0]
-  );
-}
-
-export function teachBackQuestion(m, lang) {
-  const name = medName(m.generic, lang);
-  const syrup = m.form === 'syrup';
-  return {
-    // The doctor checks their own explanation, not the patient: no one should feel tested.
-    mr: `मी नीट समजावलं का, हे पाहण्यासाठी: ${name} ${syrup ? 'हे औषध' : 'ही गोळी'} दिवसातून किती वेळा घ्यायची?`, // for native-speaker review
-    hi: `मैंने ठीक से समझाया या नहीं, यह जानने के लिए: ${name} ${syrup ? 'यह दवा' : 'यह गोली'} दिन में कितनी बार लेनी है?`,
-    en: `So I know I explained it well: how many times a day will you take ${name}?`,
-  }[lang];
-}
-
-export const TEACHBACK_RESULT = {
-  pass: { mr: 'बरोबर!', hi: 'बिल्कुल सही!', en: 'That’s right!' },
-  fail: { mr: 'काही हरकत नाही. परत एकदा ऐका.', hi: 'कोई बात नहीं। एक बार फिर सुनिए।', en: 'No problem, let me explain that once more.' },
-  answer: {
-    mr: (n) => `दिवसातून ${numWord(n, 'mr')} वेळा.`,
-    hi: (n) => `दिन में ${numWord(n, 'hi')} बार।`,
-    en: (n) => `${numWord(n, 'en')} times a day.`,
-  },
-};
-
 // ---------- one printed line per medicine, in the patient's language (A4 print and PDF) ----------
 const DEVA_DIGITS = '०१२३४५६७८९';
 /** 5 -> "५" for Marathi / Hindi; unchanged for English. */

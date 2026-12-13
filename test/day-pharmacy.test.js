@@ -1,34 +1,75 @@
-// Pharmacy demo parsing and the end-of-day summary.
+// Pharmacy: the shop the patient names, the WhatsApp message to it, and the end-of-day summary.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parsePincode, parsePharmacyChoice, isOrderRequest, orderLines, optionLine } from '../server/pharmacy.js';
-import { dueDate, dueBy } from '../server/day.js';
+import { findPharmacy, pharmacyMessage, parsePharmacyChoice } from '../server/pharmacy.js';
+import { shareMessage, READY_AT } from '../server/questions.js';
+import { dueDate, dueBy, computeDaySummary } from '../server/day.js';
 
 const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
 const ph = seed.pharmacies;
+const doctor = seed.doctor;
+const priya = seed.patients.find((p) => p.id === 'p-priya');
+const RX = { medicines: [
+  { id: 'm1', generic: 'Nitrofurantoin', brand: 'Niftran', strength: '100 mg', form: 'capsule', dose: '1 capsule', frequency: '1-0-1', durationDays: 5, food: 'After' },
+  { id: 'm2', generic: 'Paracetamol', brand: 'Dolo 650', strength: '650 mg', form: 'tablet', frequency: 'SOS', food: 'After' },
+], tests: [], advice: [], documents: [] };
 
-test('order intent in Hinglish, Marathi, Hindi, English', () => {
-  for (const t of ['Dawai mangwa do', 'औषधं मागवा', 'दवाई मंगवा दो', 'please order my medicines']) assert.ok(isOrderRequest(t), t);
-  assert.ok(!isOrderRequest('khaane se pehle ya baad?'));
+test('every seeded shop has a WhatsApp number', () => {
+  for (const p of ph) assert.match(p.phone, /^\+91 \d{5} \d{5}$/, p.name);
 });
 
-test('spoken pincodes', () => {
-  for (const t of ['411038', '4 1 1 0 3 8', 'चार एक एक शून्य तीन आठ', 'four one one zero three eight', 'mera pincode 411038 hai', '४११०३८']) assert.equal(parsePincode(t), '411038', t);
-  assert.equal(parsePincode('pata nahi'), null);
+test('the shop the patient names: matched to a known shop by its name, else unknown (never guessed)', () => {
+  assert.equal(findPharmacy(ph, 'Karve Road Chemists').id, 'ph-2');
+  assert.equal(findPharmacy(ph, 'shree medical').id, 'ph-1');
+  assert.equal(findPharmacy(ph, 'Jan Aushadhi').id, 'ph-3');
+  assert.equal(findPharmacy(ph, 'Apollo Pharmacy, Paud Road'), null);
+  assert.equal(findPharmacy(ph, 'medical'), null, 'a generic word alone is no shop');
+  assert.equal(findPharmacy(ph, ''), null);
 });
 
-test('pharmacy choice by position or name, never guessed', () => {
+test('the message to the shop: the medicines exactly as prescribed, brand names included; no prices, quantities or substitutes', () => {
+  const m = pharmacyMessage({ shop: ph[1], draft: RX, patient: priya, doctor, date: '13 Dec 2026' });
+  assert.equal(m.phone, '919000000072');
+  assert.equal(m.text, [
+    `Prescription for Priya S. from ${doctor.name} (13 Dec 2026). Please keep these ready:`,
+    '1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food',
+    '2. PARACETAMOL 650 mg (Dolo 650) · 1 tablet · When needed (SOS) · As needed · After food',
+  ].join('\n'));
+  assert.doesNotMatch(m.text, /₹|price|cost|generic|cheaper|substitut|tablets \(|capsules\b|Sharma/i);
+  assert.equal(m.url, `https://wa.me/919000000072?text=${encodeURIComponent(m.text)}`);
+  // A shop with no number on record: WhatsApp opens and the clinic picks the shop's chat.
+  assert.match(pharmacyMessage({ shop: { name: 'Apollo' }, draft: RX, patient: priya, doctor }).url, /^https:\/\/wa\.me\/\?text=/);
+});
+
+test('the patient\'s WhatsApp message: one line about the shop, in their language, and nothing about cost or ordering', () => {
+  const marathi = { ...priya, name: 'Ramesh Patil', language: 'mr' };
+  assert.equal(READY_AT.mr('Karve Road Chemists'), 'औषधं Karve Road Chemists येथे तयार ठेवली जात आहेत.');
+  assert.equal(READY_AT.hi('Karve Road Chemists'), 'दवाइयां Karve Road Chemists पर तैयार रखी जा रही हैं।');
+  for (const [lang, p] of [['en', priya], ['mr', marathi], ['hi', priya]]) {
+    const with_ = shareMessage(RX, p, doctor, lang, { link: 'http://x/p/v1', pharmacy: 'Karve Road Chemists' });
+    const without = shareMessage(RX, p, doctor, lang, { link: 'http://x/p/v1' });
+    const added = with_.split('\n').filter((l) => !without.split('\n').includes(l));
+    assert.deepEqual(added, [`🏪 ${READY_AT[lang]('Karve Road Chemists')}`], lang);
+    assert.doesNotMatch(with_, /₹|\/cart\/|order online|ऑनलाइन/i, lang);
+  }
+  assert.ok(shareMessage(RX, priya, doctor, 'en', { pharmacy: 'Karve Road Chemists' }).includes('🏪 Medicines being kept ready at Karve Road Chemists.'));
+});
+
+test('refill re-ordering (kept for later): pharmacy choice by position or name', () => {
   const cases = { doosra: 1, 'dusra wala': 1, 'pehla': 0, 'तिसरा': 2, '2': 1, 'Jan Aushadhi': 2, 'jan aushadhi wala': 2, 'Shree Medical': 0, 'Karve Road': 1, 'number 3': 2 };
   for (const [t, i] of Object.entries(cases)) assert.equal(parsePharmacyChoice(t, ph), i, t);
   assert.equal(parsePharmacyChoice('koi bhi', ph), null);
 });
 
-test('option lines and the order contents (medicine list only, with quantities)', () => {
-  assert.equal(optionLine(ph[2], 3, 'hg'), '3. Jan Aushadhi Kendra, Kothrud (demo), 1.6 km, dukaan se lena hoga, generic dawaiyan, aksar sasti.');
-  assert.match(optionLine(ph[0], 1, 'mr'), /30 मिनिटांत घरपोच/);
-  const lines = orderLines({ medicines: [{ generic: 'Nitrofurantoin', brand: 'Niftran', strength: '100 mg', form: 'capsule', frequency: '1-0-1', durationDays: 5 }] });
-  assert.deepEqual(lines, [{ generic: 'Nitrofurantoin', brand: 'Niftran', strength: '100 mg', form: 'capsule', quantity: '10 capsules' }]);
+test('day summary: prescriptions sent to a shop are counted per visit; no teach-back', () => {
+  const v = (id, pharmacy) => ({ id, patientId: 'p-priya', date: '2026-12-13', draft: { documents: [], tests: [] }, ...(pharmacy ? { pharmacy } : {}) });
+  const db = { patients: { 'p-priya': priya }, sessions: {}, visits: [v('a', { name: 'Karve Road Chemists' }), v('b'), v('c', { name: 'Apollo' })] };
+  const s = computeDaySummary(db, '2026-12-13');
+  assert.equal(s.toPharmacy, 2);
+  assert.deepEqual(s.visits.map((x) => x.pharmacy), ['Karve Road Chemists', null, 'Apollo']);
+  assert.equal('teachback' in s, false);
+  assert.equal('orders' in s, false);
 });
 
 test('due dates from pending notes', () => {

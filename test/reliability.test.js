@@ -14,7 +14,7 @@
 //  B1  move-last rewrites an APPROVED prescription.
 //      Open a visit, say "Paracetamol 650 teen baar paanch din" then "Cetirizine 10 mg raat ko 5 din",
 //      POST /api/visits/V/approve, then POST /api/visits/V/move-last -> 200 and Cetirizine is gone from
-//      the visit's draft (which the print view, PDF, cart and patient page read), while the health
+//      the visit's draft (which the print view, PDF and patient page read), while the health
 //      record still lists it. Expected 409 like /edit, /undo and /utterance.
 //  B2  override changes an APPROVED prescription.
 //      Approve a visit, then POST /api/visits/V/override {"flagId":"x","reason":"y"} -> 200 and
@@ -24,7 +24,7 @@
 //      in the queue and an empty visit is written to the record. /confirm refuses the same visit
 //      ("Prescription khaali hai", 409). Expected 409 from /approve too.
 //  B4  A malformed percent-encoded ID is a 500.
-//      GET /api/visits/%E0%A4 (also /api/patients/%ZZ, /print/visit/%E0%A4/rx, /api/pharmacy/%E0/orders)
+//      GET /api/visits/%E0%A4 (also /api/patients/%ZZ, /print/visit/%E0%A4/rx)
 //      -> 500 "internal error". Express raises a 400 for it but the error handler in server/index.js
 //      ignores err.status. Expected 400 (or 404).
 //  B5  /api/safety and /api/parse crash on a draft without a medicines list.
@@ -225,9 +225,9 @@ describe('utterances with odd input', () => {
       const pdf = await get(`/print/visit/${v.vid}/rx.pdf`);
       assert.equal(pdf.status, 200, `PDF for ${name}`);
       no5xx(await get(`/api/visits/${v.vid}/share`), 'share');
-      const o = await post(`/api/visits/${v.vid}/pharmacy/order`, { pharmacyId: 'online' });
+      const o = await post(`/api/visits/${v.vid}/pharmacy`, { name: 'Shree Medical' });
       assert.equal(o.status, 200);
-      no5xx(await get('/api/pharmacy/online/orders'), 'pharmacy view');
+      assert.ok(o.json.pharmacy.wa.url.startsWith('https://wa.me/'), 'shop link');
     }
   });
 
@@ -445,11 +445,11 @@ describe('editing after approval', () => {
     const a = await post(`/api/visits/${vid}/amend`, { reason: 'Add antihistamine' });
     assert.equal(a.status, 200);
     assert.equal((await post(`/api/visits/${vid}/amend`, { reason: 'again please' })).status, 409);
-    // While amending, the patient-facing views keep v1.
-    assert.equal((await get(`/api/visits/${vid}/cart`)).status, 200);
+    // While amending, the patient-facing views keep v1 (and the shop is not sent an unconfirmed draft).
     assert.equal((await say(vid, 'Cetirizine 10 mg raat ko 5 din')).status, 200);
-    const cart = await get(`/api/visits/${vid}/cart`);
-    assert.ok(!JSON.stringify(cart.json.items).includes('Cetirizine'), 'cart showed the unconfirmed amendment');
+    const ex = await get(`/api/visits/${vid}/explain`);
+    assert.ok(!JSON.stringify(ex.json.items).includes('Cetirizine'), 'patient page showed the unconfirmed amendment');
+    assert.equal((await post(`/api/visits/${vid}/pharmacy`, { name: 'Shree Medical' })).status, 409);
     const ap = await post(`/api/visits/${vid}/approve`);
     assert.equal(ap.status, 200);
     assert.equal(ap.json.approval.version, 2);
@@ -521,15 +521,6 @@ describe('missing fields', () => {
     assert.equal((await post(`/api/visits/${vid}/consent`, { answer: 'yes' })).status, 200);
   });
 
-  test('pharmacy pincode: nonsense is 422, a spoken pincode works', async () => {
-    for (const body of [{}, { text: 'pata nahi' }, { text: 12 }, { text: '🙂' }]) {
-      assert.equal((await post('/api/pharmacy/pincode', body)).status, 422, JSON.stringify(body));
-    }
-    const r = await post('/api/pharmacy/pincode', { text: 'mera pincode 411038 hai', lang: 'zz' });
-    assert.equal(r.status, 200);
-    assert.ok(r.json.pharmacies.length > 0);
-  });
-
   test('lab values with nothing valid are 400', async () => {
     const { vid } = await freshVisit();
     for (const body of [{}, { values: [] }, { values: [{ field: 'nonsense', value: '1' }] }]) {
@@ -578,18 +569,18 @@ describe('bad IDs are 404, not 500', () => {
   test('every visit, patient, pharmacy and print route with an unknown ID', async () => {
     const { vid } = await freshVisit();
     const routes = [
-      'GET /api/visits/nope', 'GET /api/visits/nope/cart', 'GET /api/visits/nope/orders', 'GET /api/visits/nope/explain',
+      'GET /api/visits/nope', 'GET /api/visits/nope/explain',
       'GET /api/visits/nope/fhir', 'GET /api/visits/nope/share', 'GET /api/visits/nope/qr.svg', 'GET /api/visits/nope/confirm-card',
       'GET /api/visits/nope/aftercare', 'GET /api/visits/nope/questions',
       'POST /api/visits/nope/approve', 'POST /api/visits/nope/utterance', 'POST /api/visits/nope/edit', 'POST /api/visits/nope/confirm',
       'POST /api/visits/nope/amend', 'POST /api/visits/nope/override', 'POST /api/visits/nope/undo', 'POST /api/visits/nope/consent',
-      'POST /api/visits/nope/move-last', 'POST /api/visits/nope/readback', 'POST /api/visits/nope/pharmacy/order',
-      'POST /api/visits/nope/teachback', 'POST /api/visits/nope/refresh', 'POST /api/visits/nope/played', 'POST /api/visits/nope/question',
+      'POST /api/visits/nope/move-last', 'POST /api/visits/nope/readback', 'POST /api/visits/nope/pharmacy',
+      'POST /api/visits/nope/refresh', 'POST /api/visits/nope/played', 'POST /api/visits/nope/question',
       'POST /api/visits/nope/lab-values', 'POST /api/visits/nope/suggestions/x', 'POST /api/visits/nope/lines/x/speaker',
       'POST /api/visits/nope/drug-mentions/x', 'POST /api/visits/nope/questions/x/answer',
       'POST /api/visits/open/nope', 'POST /api/queue/nope/open', 'GET /api/patients/nope', 'GET /api/patients/nope/export',
       'POST /api/patients/nope/pregnancy', 'POST /api/patients/nope/refill-order',
-      'GET /api/pharmacy/nope/orders', 'POST /api/pharmacy/orders/nope/status', 'GET /api/no-such-endpoint', 'GET /api/tts/nope.mp3',
+      'GET /api/no-such-endpoint', 'GET /api/tts/nope.mp3',
       `POST /api/visits/${vid}/suggestions/nope`, `POST /api/visits/${vid}/questions/nope/answer`,
       `POST /api/visits/${vid}/lines/nope/speaker`, `POST /api/visits/${vid}/drug-mentions/nope`,
       'GET /print/visit/nope/rx', 'GET /print/visit/nope/rx.pdf', 'GET /print/visit/nope/lab', 'GET /print/visit/nope/doc/0',
@@ -613,7 +604,7 @@ describe('bad IDs are 404, not 500', () => {
   });
 
   test('B4: a malformed percent-encoded ID is 400 or 404, not 500', async () => {
-    for (const u of ['/api/visits/%E0%A4', '/api/patients/%ZZ', '/api/pharmacy/%E0/orders', '/print/visit/%E0%A4/rx']) {
+    for (const u of ['/api/visits/%E0%A4', '/api/patients/%ZZ', '/print/visit/%E0%A4/rx']) {
       const r = await get(u);
       assert.ok([400, 404].includes(r.status), `${u} -> ${r.status}`);
     }
@@ -634,10 +625,10 @@ describe('garbage bodies', () => {
     'POST /api/visits/:vid/lab-values', 'POST /api/vocabulary', 'DELETE /api/vocabulary/xyz', 'POST /api/visits/:vid/edit',
     'POST /api/visits/:vid/confirm', 'POST /api/visits/:vid/move-last', 'POST /api/visits/:vid/override',
     'POST /api/visits/:vid/suggestions/zz', 'POST /api/visits/:vid/readback', 'POST /api/visits/:vid/amend',
-    'POST /api/visits/:vid/teachback', 'POST /api/visits/:vid/lines/zz/speaker', 'POST /api/visits/:vid/refresh',
+    'POST /api/visits/:vid/lines/zz/speaker', 'POST /api/visits/:vid/refresh',
     'POST /api/visits/:vid/drug-mentions/zz', 'POST /api/visits/:vid/undo', 'POST /api/visits/:vid/question',
     'POST /api/visits/:vid/questions/zz/answer', 'POST /api/visits/:vid/played', 'POST /api/patients/:pid/refill-order',
-    'POST /api/pharmacy/pincode', 'POST /api/visits/:vid/pharmacy/order', 'POST /api/pharmacy/orders/zz/status', 'POST /api/tts',
+    'POST /api/visits/:vid/pharmacy', 'POST /api/tts',
     'PUT /api/settings/signature', 'PUT /api/settings/clinic', 'PUT /api/settings/voices', 'POST /api/tts/preview',
     'POST /api/command', 'POST /api/patients', 'POST /api/metrics/latency', 'POST /api/stt', 'POST /api/visits/:vid/lab-photo',
     // approve last: it ends the visit for the routes above
@@ -691,62 +682,44 @@ describe('garbage bodies', () => {
 // ---------- pharmacy ----------
 
 describe('pharmacy', () => {
-  test('cart, order, FHIR, share, QR and print before approval are refused', async () => {
+  test('the shop, share, FHIR, QR and print before confirmation are refused', async () => {
     const { vid } = await freshVisit();
     await say(vid, 'Paracetamol 650 teen baar paanch din');
-    assert.equal((await get(`/api/visits/${vid}/cart`)).status, 409);
-    assert.equal((await post(`/api/visits/${vid}/pharmacy/order`, { pharmacyId: 'online' })).status, 409);
-    assert.equal((await post(`/api/visits/${vid}/pharmacy/order`, { text: 'pehla', pincode: '411038' })).status, 409);
+    assert.equal((await post(`/api/visits/${vid}/pharmacy`, { name: 'Shree Medical' })).status, 409);
     assert.equal((await get(`/api/visits/${vid}/fhir`)).status, 409);
     assert.equal((await get(`/api/visits/${vid}/share`)).status, 409);
     assert.equal((await get(`/api/visits/${vid}/qr.svg`)).status, 403);
     assert.equal((await get(`/print/visit/${vid}/rx`)).status, 403);
     assert.equal((await get(`/print/visit/${vid}/rx.pdf`)).status, 403);
-    // Approved but not yet confirmed: the cart opens (published), print still waits for confirmation.
+    // Approved but not yet confirmed: still nothing goes to a shop.
     assert.equal((await post(`/api/visits/${vid}/approve`)).status, 200);
-    assert.equal((await get(`/api/visits/${vid}/cart`)).status, 200);
+    assert.equal((await post(`/api/visits/${vid}/pharmacy`, { name: 'Shree Medical' })).status, 409);
+    assert.equal((await get(`/api/visits/${vid}`)).json.visit.pharmacy, null);
   });
 
-  test('order flow: choice not understood is 422; online and nearby orders work', async () => {
+  test('the shop name and number: every bad value is 400, a good one sticks, the last one wins', async () => {
     const { vid } = await approvedVisit();
-    assert.equal((await post(`/api/visits/${vid}/pharmacy/order`, { text: 'koi bhi', pincode: '411038' })).status, 422);
-    assert.equal((await post(`/api/visits/${vid}/pharmacy/order`, { pharmacyId: 'ph-404', pincode: '411038' })).status, 422);
-    assert.equal((await post(`/api/visits/${vid}/pharmacy/order`, {})).status, 422);
-    const online = await post(`/api/visits/${vid}/pharmacy/order`, { pharmacyId: 'online', choice: 'brand' });
-    assert.equal(online.status, 200);
-    assert.equal(online.json.order.choice, 'brand');
-    const near = await post(`/api/visits/${vid}/pharmacy/order`, { text: 'doosra', pincode: '411038', lang: 'hg' });
-    assert.equal(near.status, 200);
-    const list = await get(`/api/visits/${vid}/orders`);
-    assert.equal(list.json.orders.length, 2);
-  });
-
-  test('order status: every bad status is 400, unknown order 404, a good one sticks', async () => {
-    const { vid } = await approvedVisit();
-    const o = (await post(`/api/visits/${vid}/pharmacy/order`, { pharmacyId: 'online' })).json.order;
-    for (const status of ['bogus', '', null, 123, {}, [], 'READY', ' ready', 'x'.repeat(5000)]) {
-      const r = await post(`/api/pharmacy/orders/${o.id}/status`, { status });
-      assert.equal(r.status, 400, `status ${JSON.stringify(status).slice(0, 30)} -> ${r.status}`);
+    for (const body of [{}, { name: '' }, { name: '   ' }, { name: 12 }, { name: {} }, { name: ['Shree'] }, { name: null }]) {
+      assert.equal((await post(`/api/visits/${vid}/pharmacy`, body)).status, 400, JSON.stringify(body));
     }
-    assert.equal((await post(`/api/pharmacy/orders/${o.id}/status`, {})).status, 400);
-    assert.equal((await post(`/api/pharmacy/orders/${o.id}/status`, undefined, { raw: 'ready', type: 'text/plain' })).status, 400);
-    assert.equal((await post('/api/pharmacy/orders/ord-nope/status', { status: 'ready' })).status, 404);
-    const ok = await post(`/api/pharmacy/orders/${o.id}/status`, { status: 'ready' });
-    assert.equal(ok.status, 200);
-    assert.equal(ok.json.order.status, 'ready');
-    const view = await get('/api/pharmacy/online/orders');
-    assert.equal(view.json.orders.find((x) => x.id === o.id).status, 'ready');
-  });
-
-  test('rapid-fire orders get unique IDs and a status update hits only its own order', async () => {
-    const { vid } = await approvedVisit();
-    const rs = await Promise.all(Array.from({ length: 8 }, () => post(`/api/visits/${vid}/pharmacy/order`, { pharmacyId: 'online' })));
-    for (const r of rs) assert.equal(r.status, 200);
-    const ids = rs.map((r) => r.json.order.id);
-    assert.equal(new Set(ids).size, ids.length, `duplicate order ids: ${ids}`);
-    await post(`/api/pharmacy/orders/${ids[0]}/status`, { status: 'ready' });
-    const orders = (await get(`/api/visits/${vid}/orders`)).json.orders;
-    assert.equal(orders.filter((x) => x.status === 'ready').length, 1);
+    for (const phone of ['12', 'abc', '+91 90000', '1'.repeat(20), {}]) {
+      assert.equal((await post(`/api/visits/${vid}/pharmacy`, { name: 'Apollo', phone })).status, 400, JSON.stringify(phone));
+    }
+    assert.equal((await post(`/api/visits/${vid}/pharmacy`, undefined, { raw: 'Shree', type: 'text/plain' })).status, 400);
+    const long = await post(`/api/visits/${vid}/pharmacy`, { name: `<b>${'x'.repeat(500)}</b>` });
+    assert.equal(long.status, 200);
+    assert.equal(long.json.pharmacy.name.length, 80);
+    const a = await post(`/api/visits/${vid}/pharmacy`, { name: 'Apollo Pharmacy', phone: '98220 12345' });
+    assert.equal(a.json.pharmacy.phone, '98220 12345');
+    const b = await post(`/api/visits/${vid}/pharmacy`, { name: 'Karve Road Chemists' });
+    assert.equal(b.json.pharmacy.phone, '+91 90000 00072');
+    assert.equal((await get(`/api/visits/${vid}`)).json.visit.pharmacy.name, 'Karve Road Chemists');
+    // A prescription with no medicines has nothing to send.
+    const c = await freshVisit();
+    await say(c.vid, 'CBC test karwa lo');
+    if ((await post(`/api/visits/${c.vid}/confirm`, { answer: 'yes' })).status === 200) {
+      assert.equal((await post(`/api/visits/${c.vid}/pharmacy`, { name: 'Shree Medical' })).status, 409);
+    }
   });
 
   test('refill order for a patient with nothing running out is 409, unknown patient 404', async () => {

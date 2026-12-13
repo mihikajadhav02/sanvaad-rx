@@ -23,7 +23,6 @@ body { margin: 0; overflow-wrap: break-word; font-family: 'Sanvaad Devanagari', 
 .pv-intro { font-size: 1.15rem; margin: 0.6rem 0; }
 .pv-meds { display: grid; gap: 0.8rem; }
 .med { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem 1rem; }
-.med.tb-target { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
 .med-top { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
 .med h3 { margin: 0; font-size: 1.3rem; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
 .brand { font-weight: 400; color: var(--muted); font-size: 1rem; }
@@ -38,18 +37,8 @@ body { margin: 0; overflow-wrap: break-word; font-family: 'Sanvaad Devanagari', 
 .line { margin: 0.3rem 0 0; font-size: 1.1rem; }
 .food { font-size: 1.3rem; margin-top: 0.2rem; }
 .pv-tail { margin-top: 0.8rem; font-size: 1.05rem; }
-.pv-tb { margin-top: 1.2rem; background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 16px; padding: 1rem; }
-.pv-tb h2 { margin: 0 0 0.3rem; font-size: 1.2rem; color: #3730a3; }
-.pv-tb-q { font-size: 1.25rem; margin: 0.2rem 0 0.7rem; }
-.pv-tb-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
 .pv-mic { flex: none; font-size: 1.8rem; width: 72px; height: 72px; border-radius: 50%; border: 0; background: #3730a3; color: #fff; cursor: pointer; box-shadow: 0 0 0 calc(var(--level, 0) * 14px) rgb(55 48 163 / 20%); }
 .pv-mic.on { background: #b42318; }
-.pv-tb-nums { display: flex; gap: 0.4rem; flex-wrap: wrap; }
-.pv-tb-nums button { font: inherit; font-size: 1.05rem; border: 1px solid #c7d2fe; background: #fff; border-radius: 12px; padding: 0.5rem 0.9rem; min-height: 52px; cursor: pointer; }
-.pv-tb-status { margin-top: 0.5rem; min-height: 1.3em; }
-.pv-tb-result { margin-top: 0.4rem; font-size: 1.2rem; font-weight: 700; }
-.pv-tb-result.pass { color: var(--green); }
-.pv-tb-result.fail { color: var(--red); }
 .pv-foot { text-align: center; padding: 1rem; }
 body.embedded .pv-head { position: sticky; top: 0; z-index: 2; }
 button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
@@ -69,16 +58,6 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-share details { margin-top: 0.6rem; }
 .pv-share pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.95rem; background: #f7faf9; border-radius: 10px; padding: 0.7rem; }
 .pv-docs { display: flex; gap: 0.4rem; margin-left: auto; }
-.pv-pharm { margin-top: 1.2rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 16px; padding: 1rem; }
-.pv-pharm h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
-.pv-pharm-pin { display: flex; gap: 0.5rem; align-items: center; max-width: 520px; }
-.pv-pharm-list { display: grid; gap: 0.5rem; margin-top: 0.7rem; }
-.pv-ph { font: inherit; color: inherit; width: 100%; text-align: left; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 0.6rem; background: #fff; border: 1px solid #fed7aa; border-radius: 12px; padding: 0.6rem 0.8rem; cursor: pointer; min-height: 60px; }
-.pv-ph .n { grid-row: 1 / span 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #ffedd5; font-weight: 700; }
-.pv-ph .nm { font-weight: 700; min-width: 0; }
-.pv-ph.chosen { border: 2px solid var(--green); background: #e8f5ec; }
-.pv-pharm-status { margin-top: 0.6rem; font-size: 1.05rem; }
-.pv-pharm-status.ok { color: var(--green); font-weight: 700; }
 .pv-blocked { background: #fef3e2; border: 2px solid #f59e0b; border-radius: 16px; padding: 0.9rem 1rem; margin: 0.4rem 0 0.8rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
 .pv-play-big { font-size: 1.5rem; min-height: 72px; padding: 0.9rem 1.8rem; }
 #pv-voice.err { color: #b42318; font-weight: 600; }
@@ -92,7 +71,6 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-refill { background: #fef3e2; border-color: #f5d9a8; }
 .refill-row { padding: 0.2rem 0; font-size: 1.05rem; }
 .refill-actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; margin-top: 0.5rem; }
-.small-mic { width: 52px; height: 52px; font-size: 1.3rem; }
 
 .pv-empty { background: #fff; border: 1px solid #e3e9e8; border-radius: 14px; padding: 1.2rem 1.1rem; line-height: 1.55; }
 .pv-empty p { margin: 0 0 0.7rem; }
@@ -112,7 +90,6 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
   .slot .ico { font-size: 2.4rem; }
   .line, .food { font-size: 1.2rem; }
   .pv-mic { width: 84px; height: 84px; font-size: 2rem; }
-  .pv-tb-nums button, .pv-btn, .pv-wa, .pv-btn-link { min-height: 56px; }
   .pv-ask form, .pv-ask .row { flex-wrap: wrap; }
   .pv-input { min-height: 56px; font-size: 1.1rem; }
 }
@@ -140,14 +117,6 @@ html.big-text body { font-size: 24px; }
 html.big-text .med h3 { font-size: 1.6rem; }
 html.big-text .pv-play { font-size: 1.7rem; }
 
-.pv-cost { margin-top: 1.2rem; background: #fff; border: 1px solid #dbe3e2; border-radius: 16px; padding: 1rem; }
-.pv-cost h2 { margin: 0 0 0.3rem; font-size: 1.15rem; }
-.pv-cost-sum { margin: 0 0 0.7rem; font-size: 1.1rem; font-weight: 600; }
-.pv-cost-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.pv-cost-btn { font: inherit; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.3; min-height: 52px; border-radius: 12px; padding: 0.6rem 1rem; background: #0e6b63; color: #fff; border: 1px solid #0e6b63; text-decoration: none; cursor: pointer; }
-.pv-cost-btn.alt { background: #fff; color: #0e6b63; }
-.pv-cost-status { margin: 0.6rem 0 0; font-weight: 600; font-size: 1.05rem; line-height: 1.4; } .pv-cost-status:empty, .pv-cost-note:empty { display: none; }
-.pv-cost-note { margin: 0.4rem 0 0; color: #5e7377; }
 
 /* Devanagari sits smaller than Latin at the same size: give Marathi and Hindi a little more. */
 html:lang(mr) body, html:lang(hi) body { font-size: 20px; }
@@ -155,8 +124,7 @@ html.big-text:lang(mr) body, html.big-text:lang(hi) body { font-size: 25px; }
 .pv-rem-head .pv-btn-link { font-size: 1rem; }
 
 /* Small phones (360-414px), large text and long Devanagari words: nothing may push the page sideways. */
-.pv-langs button, .pv-tb-nums button, .pv-wa, .pv-btn-link, .pv-play { line-height: 1.25; }
-.pv-tb-nums button { color: var(--ink); }
+.pv-langs button, .pv-wa, .pv-btn-link, .pv-play { line-height: 1.25; }
 .pv-wa { overflow-wrap: anywhere; }
 @media (max-width: 560px) {
   .pv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who big" "langs langs"; align-items: center; padding: 0.8rem 1rem; }
@@ -172,14 +140,8 @@ html.big-text:lang(mr) body, html.big-text:lang(hi) body { font-size: 25px; }
   .pv-docs { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
   .pv-docs .pv-btn-link { justify-content: center; }
   html:lang(mr) body, html:lang(hi) body { font-size: 21px; }
-  .pv-tb, .pv-ask, .pv-share, .pv-pharm, .pv-rem, .pv-refill, .pv-cost { padding: 0.9rem 0.8rem; }
-  .pv-tb-actions { flex-direction: column; align-items: stretch; }
-  .pv-tb-actions .pv-mic { align-self: center; }
-  .pv-tb-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
-  .pv-ask-row, .pv-pharm-pin { gap: 0.4rem; }
-  .pv-ask-row .pv-mic, .pv-pharm-pin .pv-mic { width: 56px; height: 56px; font-size: 1.5rem; }
-  .pv-cost-actions { flex-direction: column; }
-  .pv-cost-btn { width: 100%; min-height: 56px; }
+  .pv-ask-row { gap: 0.4rem; }
+  .pv-ask-row .pv-mic { width: 56px; height: 56px; font-size: 1.5rem; }
   .pv-share-links { flex-direction: column; }
   .pv-share-links > * { justify-content: center; }
   .pv-rem-grid { grid-template-columns: minmax(0, 1fr); }

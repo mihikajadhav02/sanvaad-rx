@@ -2,14 +2,15 @@
 
 [![CI](https://github.com/mihikajadhav02/sanvaad-rx/actions/workflows/ci.yml/badge.svg)](https://github.com/mihikajadhav02/sanvaad-rx/actions/workflows/ci.yml)
 
-**Voice-first prescriptions for busy Indian OPDs.** The doctor and the patient talk as usual, in Marathi, Hindi, Hinglish or English. Sanvaad Rx labels who said each line, fills in a structured prescription draft, checks it with fixed safety rules, and hands the patient a clean A4 prescription with generic names in capitals. The patient also gets an explanation in their own language, a teach-back question, a page on their phone and an optional pharmacy order. Each patient keeps a one-screen health card for the next visit.
+**Voice-first prescriptions for busy Indian OPDs.** The doctor and the patient talk as usual, in Marathi, Hindi, Hinglish or English. Sanvaad Rx labels who said each line, fills in a structured prescription draft, checks it with fixed safety rules, and hands the patient a clean A4 prescription with generic names in capitals. The patient also gets an explanation in their own language and a page on their phone, and the medical shop they name gets their prescription on WhatsApp. Each patient keeps a one-screen health card for the next visit.
 
 **Who it's for:** general physicians in high-volume clinics who handwrite a prescription in about two minutes per patient, and their patients, who are often elderly and often can't read English. The demo clinic is in Kothrud, Pune (`demo-data/seed.json`).
 
 Live demo: https://sanvaad-rx.onrender.com  
 Product page: https://sanvaad-rx.onrender.com/about  
 Demo video: https://youtu.be/DDIC7P8Ri2Q  
-Pitch deck: docs/Sanvaad-Rx-pitch-deck.pdf  
+Pitch deck: docs/Sanvaad-Rx-pitch-deck.pptx (finale, 13 Dec) · older PDF: docs/Sanvaad-Rx-pitch-deck.pdf  
+Demo script and Q&A prep: docs/PITCH-PREP.md  
 How the code fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 This is a prototype, and a drafting aid only: the doctor checks and signs every prescription. All patients, numbers and records in this repo are fictional.
@@ -19,11 +20,11 @@ This is a prototype, and a drafting aid only: the doctor checks and signs every 
 | | |
 |---|---|
 | ![Ramesh's workspace: Amoxicillin flagged red for his penicillin allergy](docs/screenshots/a-workspace-penicillin-flag.png) **Workspace**: each line is labelled Doctor / Patient from its words (tap to flip), the draft fills itself, and Amoxicillin is red because Ramesh is allergic to penicillin. | ![A4 prescription: PARACETAMOL 650 mg (Dolo 650), allergy box, Marathi line and dose chart under each medicine, QR code](docs/screenshots/b-prescription-a4.png) **A4 prescription**: generic capitals, allergy box, a line in the patient's language and a picture dose chart under each medicine, QR code. |
-| ![Marathi patient view with the teach-back question](docs/screenshots/c-patient-view-marathi-teachback.png) **Patient view in Marathi**: refill alert and the teach-back question. | ![Health card](docs/screenshots/d-health-card.png) **Health card**: alerts, current medicines with refill estimates, vitals trends, recent visits, pending items. |
-| ![Hand to patient panel: Print, PDF, WhatsApp, QR code and Explain to patient](docs/screenshots/g-hand-to-patient.png) **Hand to patient**, after confirmation: Print · PDF · WhatsApp · QR, and Explain to patient. | ![Patient page on a phone](docs/screenshots/f-patient-page-phone.png) **The patient's phone** (from the QR code): big text, play buttons, picture dose chart. |
+| ![Marathi patient view: refill alert, question box and the WhatsApp message](docs/screenshots/c-patient-view-marathi.png) **Patient view in Marathi**: refill alert, a question box, and the WhatsApp message with the shop the patient named. | ![Health card](docs/screenshots/d-health-card.png) **Health card**: alerts, current medicines with refill estimates, vitals trends, recent visits, pending items. |
+| ![Hand to patient panel: Print, WhatsApp, QR code, Send to Shree Medical and Explain to the patient](docs/screenshots/g-hand-to-patient.png) **Hand to patient**, after confirmation: Print · WhatsApp · QR, the shop the patient named with **Send to <shop>**, and Explain to the patient. | ![Patient page on a phone](docs/screenshots/f-patient-page-phone.png) **The patient's phone** (from the QR code): big text, play buttons, picture dose chart. |
 | ![Confirmation card before printing or sending](docs/screenshots/e-confirm-card.png) **Confirmation card**: nothing prints or sends until the doctor confirms. | |
 
-The screenshots predate the 12 December changes below (alert tiers, AI suggestion chips, pharmacy cost card).
+Screenshots a, b, d, e and f predate the 12 December changes below (alert tiers, AI suggestion chips).
 
 ## Run it
 
@@ -70,7 +71,7 @@ The visit bar shows the steps **Consent → Talk → Review → Hand over**.
 2. **Talk.** With **Automatic speakers (beta)**, the default, the mic stays on for the consultation and each line is labelled doctor or patient from its words. Every label is a one-tap flip. With a key, one AI call re-checks the labels of the whole conversation after each pause, and a relabelled line is marked "(AI)". Settings can turn automatic speakers off, which brings back a Doctor / Patient toggle.
 3. **Review.** The draft (complaints, vitals, diagnosis, medicines, tests, advice, follow-up) is rebuilt after every line. The doctor's hand edits are replayed last, so an automatic update never overwrites them. Fix anything by tap, dropdown, typing or voice ("Nahi, do baar", "Paracetamol hatao", "650 nahi 500", "Undo karo").
 4. **Approve → confirm.** **Approve** opens a confirmation card with a one-line spoken summary. Nothing prints, downloads or sends until it is confirmed, and the server refuses to print, make a PDF or share an unconfirmed visit.
-5. **Hand over.** Print, PDF (made on the server with pdfkit, with Noto Sans Devanagari embedded), WhatsApp, a QR code to the patient's page `/p/<visitId>`, and **Explain to patient**: the explanation and a teach-back question in the patient's language, built from fixed templates, never free AI text.
+5. **Hand over.** Print, PDF (made on the server with pdfkit, with Noto Sans Devanagari embedded), WhatsApp, a QR code to the patient's page `/p/<visitId>`, **Medicines from which shop?** (the patient names it; see [Pharmacy](#pharmacy)), and **Explain to patient**: the explanation in the patient's language, built from fixed templates, never free AI text.
 
 **The bottom bar** is a small pill: ℞ (its dot shows voice status; hover for details), **Find patient**, Questions, ? (how to use), Settings, and one coloured **Next patient** button showing the next token (same as saying "Agla patient"). **Find patient** (or press `/`) searches everyone on record by name, phone or token, not only today's list; on a phone it sits at the top of the Queue tab. Opening someone from an earlier day adds them to today's list.
 
@@ -115,7 +116,7 @@ A name that isn't in the medicine list is a red "Known medicines list" alert. An
 
 Such a medicine has no dose rules, so it raises no false dose alerts. Allergy and interaction checks need a known drug class, so they don't apply to it either. These medicines are listed in Settings → **My medicines and spellings**, beside the doctor's own spellings that map to a listed medicine.
 
-### 5. Consent and teach-back wording
+### 5. Consent wording
 
 "Record" frightened a patient, so the consent question is now short and plain. It says the app listens, and adds nothing to worry about (`CONSENT_QUESTION` in `server/lang.js`):
 
@@ -123,19 +124,17 @@ Such a medicine has no dose rules, so it raises no false dose alerts. Allergy an
 - hi: *"डॉक्टर एक सहायक इस्तेमाल करते हैं, जो सुनकर आपकी पर्ची लिखता है। ठीक है?"*
 - mr: *"डॉक्टर एक सहाय्यक वापरतात, जो ऐकून तुमची चिठ्ठी लिहितो. चालेल ना?"* (marked for native-speaker review)
 
-If the patient answers with a question about recording ("recording to nahi hogi na?"), it is never read as yes or no. Nothing is recorded and nothing is spoken; the doctor answers. The teach-back question checks the doctor's explanation rather than testing the patient: *"So I know I explained it well: how many times a day will you take …?"*
+If the patient answers with a question about recording ("recording to nahi hogi na?"), it is never read as yes or no. Nothing is recorded and nothing is spoken; the doctor answers.
 
-## Pharmacy (demo)
+## Pharmacy
 
-The patient, not the doctor, decides whether to buy and where. Everything here is a demo: no order leaves the app.
+One question and one WhatsApp message; no extra pages, no prices, no cart.
 
-1. **Cost estimate.** Once the prescription is approved, the patient's page shows **What your medicines cost**: *Generic: about ₹X · Brand: about ₹Y*. The quantities come from the prescription (doses a day × days; one bottle for a syrup). The prices are **demo estimates** from a fixed table of rupees per tablet, generic and branded, for 28 generics in `server/pharmacy.js`. They are not live prices. A medicine with no price shows "price at checkout".
-2. **Pre-filled cart.** **Order online** opens `/cart/<visitId>`, a demo online-pharmacy page with every medicine and quantity already filled in. The patient toggles **Generic (cheaper)** or **As prescribed (brand)** and taps **Place order (demo)**. The WhatsApp message to the patient also carries the generic estimate and the cart link: *"Your medicines cost about ₹X (generic, demo estimate). Order online: …/cart/<visitId>"*.
-3. **Or a nearby chemist, chosen by the patient.** **Send to a nearby pharmacy**, or saying *"Dawai mangwa do"*, asks for the pincode (by voice in digits or words, e.g. "char ek ek shunya teen aath"). The page then lists the demo pharmacies with distance, delivery and ETA. The patient picks one by number or name ("doosra", "Jan Aushadhi"); a choice that isn't understood is asked again, never guessed. The doctor never chooses the pharmacy.
-4. **The chemist's view at `/pharmacy/:id`.** Each pharmacy has a private page (demo: `/pharmacy/ph-1`, `/pharmacy/ph-2`, `/pharmacy/ph-3`, and `/pharmacy/online` for the online cart) with no login. It lists the prescriptions that patients chose to send there: first name and last initial, medicines, strengths, quantities, and generic or brand. The chemist moves each order through **New → Ready for pickup → Collected**. The page refreshes every 5 s, and the patient's page shows the status within 15 s. Nothing in the workspace links to this page: open it by URL.
-5. **Refills.** A regular medicine running out ("Metformin runs out in 12 days") can be reordered from the patient's page with a 30-day quantity, through the same pharmacy choice.
+1. **"Medicines from which shop?"** After confirmation the **Hand to the patient** panel asks this. The **patient** names the shop and the clinic types it (known shops autocomplete, A to Z, never ranked). The doctor never chooses a pharmacy. For a shop the clinic doesn't know, it can add the shop's WhatsApp number. **Change** replaces it.
+2. **The shop's message.** **Send to <shop>** opens WhatsApp (`wa.me`) to the shop with the medicines **exactly as prescribed**, one line each as on the A4 print: `1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food`. Brand names stay; nothing is substituted, priced or counted. The patient appears as first name and last initial. With no number on record, WhatsApp opens and asks which chat. A person at the clinic presses Send: there is no automatic sending.
+3. **The patient's message** gets one line, in their language: *"Medicines being kept ready at <shop>."* (`READY_AT` in `server/questions.js`).
 
-**Production plan (not built):** live prices and a pre-filled cart from licensed e-pharmacy partners' APIs. The cart would open at the partner, which checks the prescription before dispatch. The partner adapter would replace `cartFor` and the `online` order in `server/pharmacy.js` and `server/visits.js`. See the roadmap.
+The three seeded shops (`demo-data/seed.json`) have made-up WhatsApp numbers. The day summary counts prescriptions sent to a shop. Re-ordering a refill is being redesigned: the patient page shows the "running out" alert only, and the old `POST /api/patients/:id/refill-order` stays on the server for that work.
 
 ## What is ours and what comes from APIs
 
@@ -145,14 +144,14 @@ The patient, not the doctor, decides whether to buy and where. Everything here i
 | Who said it | Rules on the words (`server/conversation.js`) | Optional OpenAI re-check of the whole conversation (`labelSpeakers`) |
 | Understanding | Rules parser for Roman and Devanagari Marathi / Hindi / English, spoken numbers, brands → generics, fuzzy matching that asks (`server/parser.js`, `server/drugs.js`); routing, and validation of every AI answer against what was said (`server/understanding.js`) | OpenAI (`OPENAI_LLM_MODEL`, default `gpt-6-luna`, strict JSON schema), only for lines with a correction word, an unclear name, a missing field or an edit of an earlier medicine |
 | Safety | All of it: allergy, child dose by weight, maximum doses, pregnancy, age 65+, interactions, duplicates, danger signs (`server/safety.js`, `server/emergency.js`) | none, ever |
-| Patient-facing words | Explanations, teach-back, answers to questions, WhatsApp message, print lines: fixed templates (`server/lang.js`, `server/questions.js`) | none |
+| Patient-facing words | Explanations, answers to questions, WhatsApp messages, print lines: fixed templates (`server/lang.js`, `server/questions.js`) | none |
 | Voice for the patient | Cache on disk, number-to-words for Marathi / Hindi | OpenAI text-to-speech (`OPENAI_TTS_MODEL`, default `gpt-4o-mini-tts`); or the browser's `speechSynthesis` |
 | Doctor's English gist of a patient question | Intent gist from rules (`questionGist`) | Optional OpenAI translation (`translateForDoctor`), for the doctor only |
 | Lab report photo | Range checks; the doctor confirms every value (`server/labphoto.js`) | OpenAI vision (`OPENAI_VISION_MODEL`, default `gpt-6.1-terra`) |
 | Sample-visit voices | Playback order and labels (`public/js/line-voice.js`) | Sarvam Bulbul v3, recorded once offline by `scripts/record-sample-voices.mjs` (needs `SARVAM_API_KEY`); no runtime call |
 | PDF, QR | Layout (`server/pdf.js`, `server/print.js`, `server/qr.js`) | `pdfkit`, `qrcode-generator`, Noto Sans Devanagari font (OFL) |
 | WhatsApp | Message in the patient's language, `wa.me` links | WhatsApp itself: a person presses Send (no Business API) |
-| Pharmacy | Cost estimate, cart, pharmacy choice, chemist view, order status (`server/pharmacy.js`) | none today (e-pharmacy partner APIs are the production plan) |
+| Pharmacy | The shop the patient names, its message with the medicines as prescribed (`server/pharmacy.js`) | WhatsApp itself: a person presses Send |
 | FHIR export | FHIR R4 document Bundle of a confirmed visit (`server/fhir.js`) | none (no ABDM integration) |
 
 ## Fallback for each provider
@@ -169,7 +168,7 @@ The app starts and works end to end with no key. `/api/health` and the header ch
 | OpenAI vision (lab photo) | "OpenAI key not set": the doctor types the values instead. |
 | Sample-visit voices | The pre-recorded Sarvam clip, then OpenAI text-to-speech with a key, then the browser voice. |
 | WhatsApp share | `navigator.share` with the PDF attached where the browser supports it, otherwise the `wa.me` link. |
-| Pharmacy | Demo only: nothing is sent anywhere. |
+| Pharmacy | The `wa.me` link without a number when the shop has none on record: WhatsApp asks which chat. |
 
 ## Safety rules
 
@@ -220,13 +219,13 @@ All plain code in `server/safety.js`, never the LLM. The tier decides whether a 
 - **Audio is not stored:** each clip is held in memory until it is transcribed, then dropped. Speaker labels come from the words, never from a voice print. With a key, transcription goes to OpenAI; without one, Chrome's built-in speech sends audio to Google.
 - **Lab report photos are not stored**; only the values the doctor confirms are saved, marked with their source.
 - **Local records** in `data/store.json` (or the Docker volume). Every read and write is in Settings → **Access log**. A patient's record can be exported as JSON, and a confirmed visit as a FHIR R4 Bundle (structured for ABHA linking later; no real ABDM integration).
-- **The pharmacy gets the medicine list.** The order stores the medicine list, the pharmacy the patient chose and `chosenBy: 'patient'`. The chemist's page shows the first name and last initial.
+- **The shop gets the medicine list only**, and only when the clinic taps Send: the patient's first name and last initial and the medicines as prescribed. The visit stores the shop's name and number with `namedBy: 'patient'`.
 - **The key stays on the server:** it is never sent to the browser and never logged.
 
 ## Honest limitations
 
-- **No login.** Anyone with the URL can open the workspace, the demo records and any `/pharmacy/:id` page. On any address other than localhost the workspace shows a banner saying so, and **Reset demo data** works at most once a minute (`RESET_COOLDOWN_SEC`).
-- **Pharmacy and WhatsApp are demos.** Prices are estimates from a fixed table, nothing is transmitted to a pharmacy, the cart page is in English only, and WhatsApp opens with the message ready for a person to send.
+- **No login.** Anyone with the URL can open the workspace and the demo records. On any address other than localhost the workspace shows a banner saying so, and **Reset demo data** works at most once a minute (`RESET_COOLDOWN_SEC`).
+- **WhatsApp is not automatic.** For the patient and for the shop, WhatsApp opens with the message ready for a person to send. The shop message is in English.
 - **AI suggestions only cover lines sent to the server as doctor lines.** A patient line flipped to doctor (by a tap or the AI re-check) is re-understood and applied directly, without the suggestion chip, and the **Rules only** switch does not apply to that path.
 - **Limited medical content:** 67 medicines in `server/drugs.js` and a short interaction list. Paediatric dosing covers a few drugs, and the limits are prototype flagging values, not prescribing guidance.
 - **Marathi phrases need review:** patient-facing Marathi lines are marked for native-speaker review.
@@ -235,8 +234,8 @@ All plain code in `server/safety.js`, never the LLM. The tier decides whether a 
 
 ## Roadmap
 
-1. **Pharmacy:** licensed e-pharmacy partner APIs for live prices, a pre-filled cart at the partner, prescription checks and delivery status; local chemists with a real login instead of a private link.
-2. **Patient side:** real WhatsApp Business API sending (templates, media, receipts, opt-in), reminder calls in the patient's language, and refill dates from dispensing data instead of estimates.
+1. **Pharmacy:** refill re-ordering to the shop the patient named.
+2. **Patient side:** real WhatsApp Business API sending to the patient and the shop (templates, media, receipts, opt-in), reminder calls in the patient's language, and refill dates from dispensing data instead of estimates.
 3. **Text-to-speech:** move off `gpt-4o-mini-tts` before it shuts down (6 Jan 2027, per `server/providers/openai-tts.js`).
 4. **Production:** login, ABHA linking, India-hosted speech, encryption at rest, multi-doctor clinics, a larger reviewed drug and interaction database.
 
@@ -275,11 +274,11 @@ server/            Express API (index.js: start-up, print / PDF, page routes; vi
   conversation.js  automatic speaker labels; draft rebuilt from the whole conversation
   safety.js        safety rules and alert tiers
   emergency.js     danger-sign word lists (acute vs on effort)
-  pharmacy.js      pincode, pharmacy choice, order lines, demo prices, cart, order status
-  lang.js          patient-facing templates, consent, teach-back
+  pharmacy.js      the shop the patient names and its WhatsApp message; refill choice (kept for later)
+  lang.js          patient-facing templates, consent
   providers/       OpenAI speech-to-text, understanding, text-to-speech (cached), vision
-public/            browser app (plain ES modules, no build step); patient.html, cart.html, pharmacy.html
-demo-data/         seed.json (doctor, patients, templates, 3 demo pharmacies)
+public/            browser app (plain ES modules, no build step); index.html, patient.html
+demo-data/         seed.json (doctor, patients, templates, 3 demo shops with WhatsApp numbers)
 eval/              accuracy eval (run.mjs, score.mjs, cases.json, RESULTS*.md)
 test/              node:test suites
 ```

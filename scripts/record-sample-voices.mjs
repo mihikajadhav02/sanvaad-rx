@@ -43,10 +43,7 @@ export function sampleLines() {
       if (d.doctorSays) add('doctor', d.doctorSays);
       if (d.thenDoctorSays) add('doctor', d.thenDoctorSays);
     }
-    for (const t of sp.runtime[p.id]?.teachBack || []) add('patient', t);
     if (d.patientAsks) add('patient', d.patientAsks);
-    if (d.thenPatientSays) add('patient', d.thenPatientSays);
-    for (const t of sp.runtime[p.id]?.order || []) add('patient', t);
   }
   return lines;
 }

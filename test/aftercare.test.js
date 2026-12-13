@@ -13,8 +13,8 @@ test('refill: estimated 30 days from the last visit, known when continued for a 
   const sunita = { ...P['p-sunita'], currentMeds: P['p-sunita'].currentMeds.map((m) => ({ ...m, till: '2026-12-03' })) };
   const s = refillStatus(sunita, '2026-11-30');
   assert.deepEqual([s[0].daysLeft, s[0].estimated, s[0].alert], [3, false, true]);
-  assert.equal(REFILL_TEXT.en(s[0]), 'Levothyroxine runs out in 3 days. Reorder? Say "yes".');
-  assert.equal(REFILL_TEXT.mr(s[0]), 'लेव्होथायरॉक्सिन तीन दिवसांत संपेल. पुन्हा मागवायची का? "हो" म्हणा.');
+  assert.equal(REFILL_TEXT.en(s[0]), 'Levothyroxine runs out in 3 days.');
+  assert.equal(REFILL_TEXT.mr(s[0]), 'लेव्होथायरॉक्सिन तीन दिवसांत संपेल.');
   // Courses (short prescriptions) never trigger refills.
   assert.equal(refillStatus({ visits: [], currentMeds: [{ generic: 'Paracetamol', course: true, till: '2026-12-01' }] }, '2026-11-30').length, 0);
 });

@@ -21,6 +21,7 @@ const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
+  home: null, // the home screen's data (GET /api/home), when no patient is open
   trace: [], // the last lines, step by step (Settings › Under the hood)
   audio: { recorded: 0, transcribed: 0, dropped: 0, failed: 0 },
   rulesOnly: (() => { try { return localStorage.getItem('sanvaad.rulesOnly') === 'on'; } catch { return false; } })(),
@@ -694,6 +695,161 @@ function closePatient() {
   renderQueue();
 }
 
+// ---------------------------------------------------------------- home (no patient open)
+// The doctor's start screen between patients: who is next and what to know before they walk in,
+// what needs the doctor, what was done today, and the day's numbers.
+const SEX_LABEL = { M: 'M', F: 'F' };
+const fmtClock = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+const fmtDur = (ms) => {
+  if (ms == null) return null;
+  const s = Math.round(ms / 1000);
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+function greeting(now = new Date()) {
+  const h = now.getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
+async function loadHome() {
+  if (state.patient) return;
+  if (loadHome.inflight) return loadHome.inflight;
+  loadHome.inflight = loadHomeNow().finally(() => { loadHome.inflight = null; });
+  return loadHome.inflight;
+}
+async function loadHomeNow() {
+  const seq = (loadHome.seq = (loadHome.seq || 0) + 1);
+  let h;
+  try {
+    h = await api.home();
+  } catch (err) {
+    console.error('[home]', err);
+    return;
+  }
+  if (seq !== loadHome.seq || state.patient) return; // a patient opened while this was loading
+  state.home = h;
+  renderHome();
+}
+
+function markHomeNav(on) {
+  const b = $('#btn-nav-home');
+  b.classList.toggle('active', on);
+  if (on) b.setAttribute('aria-current', 'page');
+  else b.removeAttribute('aria-current');
+}
+
+function renderHome() {
+  const h = state.home;
+  if (!h) return;
+  markHomeNav(true);
+  const surname = h.doctor.name.split(/\s+/).filter(Boolean).at(-1);
+  $('#home-greeting').textContent = surname ? `${greeting()}, Dr. ${surname}` : greeting();
+  const day = new Date(`${h.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
+  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, h.doctor.clinic].filter(Boolean).join(' · ');
+
+  const { total, done, waiting } = h.counts;
+  $('#home-progress').hidden = !total;
+  $('#home-progress-text').innerHTML = `<strong>${done}</strong> of ${total} seen · ${waiting} waiting`;
+  $('#home-progress-fill').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+
+  // Up next (or the patient still open from before)
+  const n = h.hero;
+  const play = $('#home-play');
+  if (n) {
+    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : n.lastVisit ? `Last seen ${fmtDate(n.lastVisit.date, { short: true })}${n.lastVisit.complaint ? `: ${n.lastVisit.complaint}` : ''}` : ''].filter(Boolean);
+    const chips = [
+      ...n.allergies.map((a) => `<span class="hchip hchip-red" title="Allergy">Allergy: ${esc(a)}</span>`),
+      ...n.conditions.map((c) => `<span class="hchip">${esc(c)}</span>`),
+    ];
+    if (!n.allergies.length && !n.isNew) chips.unshift('<span class="hchip hchip-ok">No known allergies</span>');
+    $('#home-next-card').innerHTML = `
+      <div class="hn-kicker">${n.resume ? 'With you now' : 'Up next'}</div>
+      <div class="hn-row">
+        <span class="hn-token" aria-label="Token ${esc(n.token)}">${esc(n.token)}</span>
+        <div class="hn-who">
+          <div class="hn-name">${esc(n.name)}</div>
+          <div class="hn-facts">${facts.map(esc).join(' · ')}</div>
+        </div>
+      </div>
+      ${chips.length ? `<div class="hn-chips">${chips.join('')}</div>` : ''}
+      ${n.complaint || n.pending.length ? `<dl class="hn-notes">
+        ${n.complaint ? `<div><dt>Told us</dt><dd>${esc(n.complaint)}</dd></div>` : ''}
+        ${n.pending.length ? `<div><dt>Pending</dt><dd>${n.pending.map(esc).join('; ')}</dd></div>` : ''}
+      </dl>` : ''}`;
+    $('#btn-next').textContent = n.resume ? `Continue with ${n.name.split(' ')[0]}` : `Start visit · ${n.name.split(' ')[0]}`;
+    $('#btn-next').dataset.id = n.id;
+    play.hidden = !n.hasDemo;
+    play.dataset.play = n.hasDemo ? n.id : '';
+  } else {
+    $('#home-next-card').innerHTML = total
+      ? `<div class="hn-kicker">Queue finished</div><div class="hn-name">All ${total} patients seen</div><div class="hn-facts">Add a walk-in, or look back over the day.</div>`
+      : `<div class="hn-kicker">Queue empty</div><div class="hn-name">No patients yet today</div><div class="hn-facts">Add the first patient to start.</div>`;
+    $('#btn-next').textContent = '+ New patient';
+    delete $('#btn-next').dataset.id;
+    play.hidden = true;
+    play.dataset.play = '';
+  }
+  $('#home-then').innerHTML = h.then.length
+    ? `<li class="ht-label">After that</li>${h.then.map((q) => `<li><button type="button" class="ht-item" data-open="${esc(q.id)}"><span class="ht-token">${esc(q.token)}</span>${esc(q.name)}${q.isNew ? ' <span class="ht-new">new</span>' : ''}</button></li>`).join('')}${h.laterCount ? `<li class="ht-more">+${h.laterCount} more</li>` : ''}`
+    : '';
+
+  // Today so far
+  const st = h.stats;
+  const tile = (value, label, hint) => `<div class="hstat"><div class="hstat-value">${value ?? '<span class="muted">—</span>'}</div><div class="hstat-label">${label}</div>${hint ? `<div class="hstat-hint">${hint}</div>` : ''}</div>`;
+  $('#home-stats').innerHTML = [
+    tile(esc(st.seen), 'Patients seen'),
+    tile(st.avgRxMs != null ? esc(fmtDur(st.avgRxMs)) : null, 'Avg. Rx time', st.avgRxMs == null ? 'after the first approval' : ''),
+    tile(st.savedMinutes ? `~${esc(st.savedMinutes)}<small> min</small>` : null, 'Time saved', 'est. vs handwriting'),
+    tile(esc(st.safetyCatches), 'Safety catches', 'allergies and warnings'),
+  ].join('');
+
+  // Done today
+  $('#home-recent').innerHTML = h.recent.length
+    ? h.recent.map((v) => `<li><button type="button" class="hl-item" data-open="${esc(v.patientId)}">
+        <span class="hl-time">${esc(fmtClock(v.approvedAt))}</span>
+        <span class="hl-main"><span class="hl-title">${esc(v.patient)}${v.flagged ? ' <span class="hl-flag" title="A red safety flag was raised in this visit">flag caught</span>' : ''}</span>
+          <span class="hl-sub">${esc(v.diagnosis || v.medicines.join(', ') || 'Prescription confirmed')}</span></span>
+        ${v.ms != null ? `<span class="hl-meta" title="Time on this prescription">${esc(fmtDur(v.ms))}</span>` : ''}
+      </button></li>`).join('')
+    : '<li class="hl-empty">Approved prescriptions appear here, so you can reopen one in a tap.</li>';
+
+  // Needs you: patient questions first, then overdue, then due this week
+  const inQueue = new Set(state.queue.map((q) => q.id));
+  const needs = [
+    ...h.questions.map((q) => `<li><button type="button" class="hl-item" data-inbox>
+        <span class="hl-dot dot-blue" aria-hidden="true"></span>
+        <span class="hl-main"><span class="hl-title">${esc(q.patient)} asked</span><span class="hl-sub">“${esc(q.en || q.text)}”</span></span>
+        <span class="hl-meta">Answer</span></button></li>`),
+    ...h.due.map((d) => {
+      const tag = d.status === 'overdue' ? '<span class="hl-tag tag-red">Overdue</span>' : '<span class="hl-tag tag-amber">This week</span>';
+      const body = `<span class="hl-dot ${d.status === 'overdue' ? 'dot-red' : 'dot-amber'}" aria-hidden="true"></span>
+        <span class="hl-main"><span class="hl-title">${esc(d.patient)}</span><span class="hl-sub">${esc(d.text)}</span></span>${tag}`;
+      return inQueue.has(d.patientId) ? `<li><button type="button" class="hl-item" data-open="${esc(d.patientId)}">${body}</button></li>` : `<li><div class="hl-item">${body}</div></li>`;
+    }),
+  ];
+  $('#home-needs').innerHTML = needs.length ? needs.join('') : '<li class="hl-empty">All clear. Nothing is waiting on you.</li>';
+  $('#home-needs-count').hidden = !needs.length;
+  $('#home-needs-count').textContent = needs.length;
+}
+
+function wireHome() {
+  $('#btn-nav-home').addEventListener('click', () => goHome());
+  $('#home-summary').addEventListener('click', () => showDaySummary({ speak: false }).catch(showError));
+  $('#consult-empty').addEventListener('click', (e) => {
+    const open = e.target.closest('[data-open]');
+    if (open) return openPatient(open.dataset.open).catch(showError);
+    if (e.target.closest('[data-inbox]')) $('#btn-inbox').click();
+  });
+}
+
+function goHome() {
+  if (state.patient) closePatient();
+  else loadHome();
+  $('#consult-empty').scrollIntoView?.({ block: 'start' });
+}
+
 async function openNext() {
   const n = state.queue.find((q) => q.status === 'waiting');
   if (n) return openPatient(n.id);
@@ -941,9 +1097,11 @@ function renderAll() {
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
   document.body.classList.toggle('has-patient', Boolean(p));
+  markHomeNav(!p);
   if ((p?.id || null) !== renderAll.lastPatient) {
     renderAll.lastPatient = p?.id || null;
     setTab(p ? 'visit' : 'queue');
+    if (!p) loadHome();
   }
   if (!p) {
     $('#timer-value').textContent = '--:--';
@@ -1071,16 +1229,16 @@ function renderDraftView() {
       <div class="handoff-row"><button type="button" class="btn btn-secondary" data-print-paper="${esc(p.key)}">Print</button></div></div>`).join('');
     // Nothing to explain without medicines: then "Next patient" is the next step.
     $('#handoff-explain').hidden = !v.draft.medicines.length;
+    renderShop(v);
     $('#handoff-next').className = `btn ${v.draft.medicines.length ? 'btn-secondary' : 'btn-primary'} btn-lg`;
   }
   const ab = $('#approved-banner');
   ab.hidden = !locked;
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
-    const tb = v.teachback;
-    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
+    const nextText = v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
     const vers = v.versions || [];
-    ab.innerHTML = `${esc(`✓ Approved.${tbText}`)}
+    ab.innerHTML = `${esc(`✓ Approved.${nextText}`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
       ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }
@@ -1344,7 +1502,17 @@ function wire() {
     const btn = e.target.closest('.queue-item');
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
-  $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  $('#btn-next').addEventListener('click', () => {
+    const id = $('#btn-next').dataset.id;
+    if (id) return openPatient(id).catch(showError);
+    if (state.home && !state.home.hero) return $('#btn-new-patient').click();
+    return openNext().catch(showError);
+  });
+  $('#btn-home').addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let a new-tab click through
+    e.preventDefault();
+    goHome();
+  });
   $('#btn-rail-next').addEventListener('click', () => aglaPatient().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-lab-photo').addEventListener('click', () => {
@@ -1600,6 +1768,19 @@ function wire() {
     }
     box.hidden = !box.hidden;
     $('#handoff-qr').setAttribute('aria-expanded', String(!box.hidden));
+  });
+  // "Medicines from which shop?": the patient names it, the clinic notes it and taps Send.
+  $('#shop-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveShop().catch(showError);
+  });
+  $('#shop-name').addEventListener('input', showShopPhone);
+  $('#shop-change').addEventListener('click', () => {
+    state.shopEditing = state.visit?.id || null;
+    $('#shop-name').value = state.visit?.pharmacy?.name || '';
+    $('#shop-phone').value = '';
+    renderShop(state.visit);
+    $('#shop-name').focus();
   });
   $('#handoff-explain').addEventListener('click', async () => {
     unlockAudio();
@@ -1982,17 +2163,17 @@ function openDaySummary(d) {
       ${tile(s.certificates, 'certificates')}
       ${tile(s.referrals, 'referrals')}
       ${tile(s.labOrders, 'lab orders')}
-      ${tile(s.teachback.asked ? `${s.teachback.understood}/${s.teachback.asked}` : '–', 'teach-back understood', s.teachback.asked && s.teachback.understood === s.teachback.asked ? 'green' : '')}
+      ${tile(s.toPharmacy, 'prescriptions sent to a shop')}
       ${tile(s.voiceNotes.patients ? `${s.voiceNotes.patients}/${s.seen}` : '0', `patients played their voice note (${s.voiceNotes.plays} plays)`)}
       ${tile(s.followUps.due ? `${s.followUps.onTime}/${s.followUps.due}` : '–', 'follow-ups returned on time')}
     </div>
     ${s.fastest ? `<p class="small">Fastest visit: <strong>${esc(s.fastest.patient)}</strong> in ${esc(secs(s.fastest.ms))} (Rx timer).</p>` : ''}
     ${s.timeSaved ? `<p class="small muted">Time saved is an <strong>estimate</strong>: it assumes a handwritten prescription takes about ${esc(Math.round(s.timeSaved.assumedSecPerRx / 60))} minutes and compares each visit's Rx timer (patient opened → confirmed) against that; a slower visit counts as zero, never negative.</p>` : ''}
-    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor${s.questions.answeredByDoctor ? `, ${esc(s.questions.answeredByDoctor)} answered by you` : ''} · Pharmacy orders (demo): ${esc(s.orders)}</p>
+    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor${s.questions.answeredByDoctor ? `, ${esc(s.questions.answeredByDoctor)} answered by you` : ''}</p>
     ${s.questions.unanswered?.length ? `<h3>Questions waiting for your answer</h3><ul class="day-due">${s.questions.unanswered.map((q) => `<li><strong>${esc(q.patient)}</strong>: “${esc(q.text)}”${q.en && q.en !== q.text ? ` <span class="tag">${esc(q.en)}</span>` : ''}</li>`).join('')}</ul>` : ''}
     <h3>Overdue and due this week</h3>
     ${s.due.length ? `<ul class="day-due">${s.due.map((x) => `<li class="${x.status === 'overdue' ? 'od' : ''}"><strong>${esc(x.patient)}</strong>: ${esc(x.text)} <span class="tag">${esc(x.status)} · ${esc(fmtDate(x.due))}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing overdue.</p>'}
-    ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Teach-back</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${v.teachback == null ? '–' : v.teachback ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Medicines from</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${esc(v.pharmacy || '–')}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="day-speech">🔊 ${esc(d.speech)}</p>`;
   const dlg = $('#day-dialog');
   if (!dlg.open) dlg.showModal();
@@ -2121,6 +2302,64 @@ async function loadFamilyLinks() {
   }
 }
 
+// ---------------------------------------------------------------- medicines from which shop?
+/** Known shop names for typing the one the patient says (A to Z, never ranked). */
+async function loadShopNames() {
+  if (state.shopNames) return state.shopNames;
+  try {
+    state.shopNames = (await api.pharmacies()).pharmacies.map((p) => p.name);
+  } catch {
+    state.shopNames = [];
+  }
+  $('#shop-list').innerHTML = state.shopNames.map((n) => `<option value="${esc(n)}"></option>`).join('');
+  return state.shopNames;
+}
+/** The number field only when the name is not a shop the clinic knows. */
+function showShopPhone() {
+  const name = $('#shop-name').value.trim().toLowerCase();
+  const known = (state.shopNames || []).some((n) => n.toLowerCase() === name);
+  $('#shop-phone').hidden = !name || known;
+}
+function renderShop(v) {
+  const box = $('#handoff-shop');
+  box.hidden = !v?.draft.medicines.length;
+  if (box.hidden) return;
+  loadShopNames();
+  if (box.dataset.visit !== v.id) {
+    // Another visit: start with empty fields.
+    box.dataset.visit = v.id;
+    $('#shop-name').value = '';
+    $('#shop-phone').value = '';
+    $('#shop-phone').hidden = true;
+  }
+  const shop = v.pharmacy;
+  const editing = state.shopEditing === v.id;
+  $('#shop-form').hidden = Boolean(shop) && !editing;
+  $('#shop-done').hidden = !shop || editing;
+  if (shop) {
+    $('#shop-label').textContent = shop.name;
+    $('#shop-send').href = shop.wa.url;
+    $('#shop-send').textContent = `Send to ${shop.name}${shop.phone ? '' : ' (pick the chat)'}`;
+    $('#shop-send').title = shop.wa.text;
+  }
+}
+async function saveShop() {
+  const v = state.visit;
+  const name = $('#shop-name').value.trim();
+  if (!v || !name) {
+    $('#shop-name').focus();
+    return null;
+  }
+  const phone = $('#shop-phone').hidden ? '' : $('#shop-phone').value.trim();
+  const r = await api.setPharmacy(v.id, { name, ...(phone ? { phone } : {}) });
+  state.shopEditing = null;
+  state.share = null; // the patient's WhatsApp message now says where the medicines are kept ready
+  state.visit = { ...state.visit, pharmacy: r.pharmacy };
+  renderShop(state.visit);
+  toast(`Noted: ${r.pharmacy.name}. Tap Send to give the shop the prescription.`);
+  return r.pharmacy;
+}
+
 /** After confirmation: print, PDF or WhatsApp (voice or tap). */
 async function runAction(name) {
   const v = state.visit;
@@ -2204,12 +2443,12 @@ function openPrint(which = 'rx') {
   if (!dlg.open) dlg.showModal();
 }
 
-// ---------------------------------------------------------------- patient view (explanation + teach-back)
+// ---------------------------------------------------------------- patient view (explanation, questions)
 /** Open the patient view in a dialog. Resolves with the embedded page's API once loaded. */
 function openPatientView() {
   const v = state.visit;
   if (!v) return Promise.resolve(null);
-  stopListening(); // the patient view may use the microphone for teach-back
+  stopListening(); // the patient view may use the microphone for questions
   stopSpeaking();
   const url = `/p/${v.id}?embed=1${new URLSearchParams(location.search).get('mute') === '1' ? '&mute=1' : ''}`;
   $('#patient-open-tab').href = `/p/${v.id}`;
@@ -2301,7 +2540,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(patient.demo.dialogue ? patient.demo.dialogue.map((l) => l.text).join(' ') : `${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(patient.demo.dialogue ? patient.demo.dialogue.map((l) => l.text).join(' ') : `${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), ...(patient.demo.namesShop ? ['Medicines from which shop?'] : []), 'Explain to patient', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
   afterApproval: async (patient, t) => {
     await t.sleep(900); // let the judge see the confirmed card with Print / PDF / WhatsApp
     closeConfirm();
@@ -2323,6 +2562,22 @@ const demo = createDemoPlayer({
     }
     $('#print-dialog').close();
 
+    if (patient.demo.namesShop) {
+      // The patient names the shop; the clinic only writes it down and taps Send.
+      t.step('Medicines from which shop?', `${patient.name.split(' ')[0]}: “${patient.demo.namesShop}” · the clinic notes it and sends the shop the medicines as prescribed · the doctor never chooses`);
+      $('#handoff-shop').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = $('#shop-name');
+      input.value = '';
+      for (const ch of patient.demo.namesShop) {
+        input.value += ch;
+        await t.sleep(45);
+      }
+      showShopPhone();
+      await saveShop();
+      t.check();
+      await t.sleep(2200);
+    }
+
     const LN = { mr: 'Marathi', hi: 'Hindi', en: 'English' };
     // The patient's own words in these steps are spoken too (in the patient's voice).
     const patientLine = (text) => (text ? speakLine(text, { role: 'patient', patient, hint: patient.demo.patientSays, ttsProvider: state.health?.providers.tts }) : null);
@@ -2333,13 +2588,6 @@ const demo = createDemoPlayer({
       const heard = await pv.playAll();
       t.check();
       if (heard?.blocked && !heard.tapped) toast('Your browser blocked sound: tap ▶ Play explanation in the patient view to hear it.', true);
-      const tb = pv.explanation?.teachback;
-      if (tb) {
-        t.step('Teach-back', `asks: “${tb.question}”`);
-        await pv.teachBack(tb.sampleAnswer, { sayLine: patientLine });
-        t.check();
-        await t.sleep(900);
-      }
       if ((patient.currentMeds || []).some((m) => !m.course)) {
         t.step('Reminders', 'today’s schedule by morning / afternoon / night, spoken in the patient’s language');
         await pv.playReminder();
@@ -2350,14 +2598,6 @@ const demo = createDemoPlayer({
         await patientLine(patient.demo.patientAsks);
         t.check();
         await pv.ask(patient.demo.patientAsks);
-        t.check();
-        await t.sleep(2000);
-      }
-      if (patient.demo.thenPatientSays) {
-        t.step('Order medicines', `“${patient.demo.thenPatientSays}” → pincode by voice → she picks “doosra” · the doctor never chooses, no fees`);
-        await patientLine(patient.demo.thenPatientSays);
-        t.check();
-        await pv.order(patient.demo.thenPatientSays, patient.pincode || '411038', 'doosra', { sayLine: patientLine });
         t.check();
         await t.sleep(2000);
       }
@@ -2728,7 +2968,7 @@ async function init() {
   installDebugHook();
   wire();
   // Each feature wires itself; one failing must never stop the whole workspace from starting.
-  for (const [name, fn] of [['questions', wireQuestions], ['clinic', wireClinic], ['voices', wireVoices]]) {
+  for (const [name, fn] of [['home', wireHome], ['questions', wireQuestions], ['clinic', wireClinic], ['voices', wireVoices]]) {
     try {
       fn();
     } catch (err) {
@@ -2759,6 +2999,7 @@ async function init() {
   }).catch(() => {});
   await refreshState();
   refreshInbox();
+  loadHome();
   const openId = new URLSearchParams(location.search).get('open');
   if (openId && state.queue.some((q) => q.id === openId)) await openPatient(openId);
 }
