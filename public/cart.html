@@ -4,77 +4,210 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your medicines · Online pharmacy (demo)</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
+<meta name="theme-color" content="#0e6b63">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-any-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>try { if (localStorage.getItem('sanvaad.bigText') === '1') document.documentElement.classList.add('big-text'); } catch {}</script>
 <style>
-  :root { --teal:#0e6b63; --deep:#0a4b46; --ink:#132a2e; --muted:#5e7377; --line:#dbe3e2; --desk:#eef3f2; --soft:#e2f0ed; }
-  * { box-sizing: border-box; }
-  body { margin:0; font-family:'Mukta',system-ui,sans-serif; background:var(--desk); color:var(--ink); }
-  header { background:#fff; border-bottom:1px solid var(--line); padding:0.8rem 1.1rem; display:flex; align-items:center; gap:0.6rem; }
-  .logo { width:34px; height:34px; border-radius:10px; background:var(--teal); color:#fff; display:grid; place-items:center; font-weight:700; }
-  header b { font-size:1.05rem; } header span { color:var(--muted); font-size:0.85rem; }
+  /* Opened from the patient's WhatsApp message: a phone first, large type, Devanagari friendly.
+     System fonts only: no third-party font request from a page about someone's medicines. */
+  /* Devanagari draws smaller than Latin at the same size: the device's own Devanagari font, 12% larger
+     (Marathi and Hindi letters only; English and digits keep the system font). No download. */
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 400; src: local('Noto Sans Devanagari'), local('NotoSansDevanagari-Regular'), local('Noto Sans Devanagari Regular'), local('Kohinoor Devanagari Regular'), local('KohinoorDevanagari-Regular'), local('Mangal'), local('Nirmala UI'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 600; src: local('Noto Sans Devanagari SemiBold'), local('NotoSansDevanagari-SemiBold'), local('Noto Sans Devanagari Medium'), local('Kohinoor Devanagari Medium'), local('KohinoorDevanagari-Medium'), local('Nirmala UI Semibold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 700; src: local('Noto Sans Devanagari Bold'), local('NotoSansDevanagari-Bold'), local('Kohinoor Devanagari Bold'), local('KohinoorDevanagari-Semibold'), local('Mangal Bold'), local('Nirmala UI Bold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  :root { --teal:#0e6b63; --ink:#132a2e; --muted:#53686c; --line:#dbe3e2; --desk:#eef3f2; --soft:#e2f0ed; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; font-family:'Sanvaad Devanagari',system-ui,-apple-system,'Segoe UI','Noto Sans','Noto Sans Devanagari','Kohinoor Devanagari','Devanagari Sangam MN','Mangal',sans-serif; background:var(--desk); color:var(--ink); font-size:19px; line-height:1.5; overflow-wrap:break-word; }
+  html.big-text body { font-size:24px; }
+  html:lang(mr) body, html:lang(hi) body { font-size:20px; }
+  html.big-text:lang(mr) body, html.big-text:lang(hi) body { font-size:25px; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:0.7rem 1rem; display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap; }
+  .brandmark { display:flex; align-items:center; gap:0.6rem; min-width:0; flex:1 1 auto; }
+  .logo { flex:none; width:40px; height:40px; border-radius:10px; background:var(--teal); color:#fff; display:grid; place-items:center; font-weight:700; font-size:1.2rem; }
+  .brandmark b { font-size:1.05rem; } .brandmark span { color:var(--muted); font-size:0.85rem; }
+  .tools { display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap; }
+  .langs { display:inline-flex; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#fff; }
+  .langs button, .big { font:inherit; font-size:0.95rem; line-height:1.25; border:0; background:#fff; color:var(--ink); padding:0.45rem 0.8rem; min-height:48px; cursor:pointer; }
+  .langs button[aria-pressed="true"] { background:var(--teal); color:#fff; }
+  .big { font-weight:800; min-width:52px; border:1px solid var(--line); border-radius:12px; }
+  .big[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:var(--teal); }
   main { max-width:640px; margin:0 auto; padding:1rem; }
   .card { background:#fff; border-radius:16px; padding:1rem 1.1rem; margin-bottom:0.8rem; box-shadow:0 1px 2px rgb(19 42 46/6%); }
-  h1 { font-size:1.35rem; margin:0.2rem 0; } .muted { color:var(--muted); font-size:0.9rem; }
-  .row { display:flex; justify-content:space-between; gap:1rem; padding:0.7rem 0; border-bottom:1px solid #eef2f1; }
-  .row:last-child { border-bottom:0; } .nm { font-weight:600; } .qty { color:var(--muted); font-size:0.88rem; }
-  .price { font-weight:600; white-space:nowrap; } .na { color:var(--muted); font-weight:400; font-size:0.85rem; }
-  .seg { display:flex; background:var(--desk); border-radius:999px; padding:3px; margin:0.6rem 0; }
-  .seg button { flex:1; font:inherit; border:0; background:transparent; border-radius:999px; padding:0.45rem; cursor:pointer; color:var(--muted); font-weight:600; }
+  h1 { font-size:1.4rem; line-height:1.3; margin:0.2rem 0 0.4rem; }
+  .muted { color:var(--muted); font-size:0.9rem; }
+  .seg { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:4px; background:var(--desk); border-radius:16px; padding:4px; margin:0.6rem 0; }
+  .seg button { font:inherit; font-size:1rem; line-height:1.3; border:0; background:transparent; border-radius:12px; padding:0.5rem 0.4rem; min-height:52px; cursor:pointer; color:var(--muted); font-weight:600; }
   .seg button[aria-pressed="true"] { background:#fff; color:var(--ink); box-shadow:0 1px 3px rgb(19 42 46/15%); }
-  .total { display:flex; justify-content:space-between; font-size:1.2rem; font-weight:700; padding-top:0.6rem; }
-  .btn { display:block; width:100%; font:inherit; font-weight:700; font-size:1.05rem; border:0; border-radius:12px; padding:0.85rem; background:var(--teal); color:#fff; cursor:pointer; margin-top:0.8rem; }
-  .btn:disabled { opacity:0.6; } .ok { color:#15803d; font-weight:600; margin-top:0.7rem; }
-  .note { font-size:0.82rem; color:var(--muted); margin-top:0.8rem; }
+  .row { display:flex; justify-content:space-between; align-items:baseline; gap:0.8rem; padding:0.75rem 0; border-bottom:1px solid #eef2f1; }
+  .row:last-child { border-bottom:0; }
+  .row > div:first-child { min-width:0; }
+  .nm { font-weight:600; overflow-wrap:anywhere; } .qty { color:var(--muted); font-size:0.9rem; }
+  .price { font-weight:700; white-space:nowrap; text-align:right; }
+  .na { color:var(--muted); font-weight:400; font-size:0.85rem; white-space:normal; display:block; max-width:8em; }
+  .total { display:flex; justify-content:space-between; gap:0.8rem; font-size:1.25rem; font-weight:700; padding-top:0.6rem; border-top:2px solid var(--line); }
+  .btn { display:block; width:100%; font:inherit; font-weight:700; font-size:1.1rem; line-height:1.3; border:0; border-radius:14px; padding:0.85rem; min-height:60px; background:var(--teal); color:#fff; cursor:pointer; margin-top:0.8rem; }
+  .btn:disabled { opacity:0.6; cursor:default; }
+  .ok { color:#15803d; font-weight:600; margin-top:0.7rem; } .ok.err { color:#b42318; }
+  .back { display:flex; align-items:center; justify-content:center; min-height:52px; margin-top:0.6rem; border-radius:14px; border:1px solid #b8e0da; background:var(--soft); color:var(--teal); font-weight:600; text-decoration:none; text-align:center; padding:0.5rem 0.8rem; }
+  .note { font-size:0.85rem; color:var(--muted); margin:0.8rem 0 0; }
+  :focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+  @media (max-width:560px) {
+    body { font-size:20px; }
+    html:lang(mr) body, html:lang(hi) body { font-size:21px; }
+    header { padding:0.6rem 0.8rem; }
+    .tools { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; }
+    .langs { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); }
+    .langs button { padding:0.45rem 0.2rem; }
+    main { padding:0.7rem; }
+    .card { padding:0.9rem 0.8rem; }
+  }
 </style>
 </head>
 <body>
-<header><div class="logo">℞</div><div><b>Online pharmacy</b> <span>demo</span></div></header>
+<header>
+  <div class="brandmark"><div class="logo" aria-hidden="true">℞</div><div><b id="t-shop">Online pharmacy</b> <span id="t-demo">demo</span></div></div>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="Language">
+      <button type="button" data-lang="mr" lang="mr" aria-pressed="false">मराठी</button>
+      <button type="button" data-lang="hi" lang="hi" aria-pressed="false">हिंदी</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+    </div>
+    <button type="button" class="big" id="big" aria-pressed="false" aria-label="Larger text" title="Larger text">A+</button>
+  </div>
+</header>
 <main>
   <div class="card">
     <div class="muted" id="who">Loading…</div>
-    <h1>Your medicines, ready in the cart</h1>
+    <h1 id="t-title">Your medicines, ready in the cart</h1>
     <div class="seg" role="group" aria-label="Generic or branded">
       <button type="button" data-choice="generic" aria-pressed="true">Generic (cheaper)</button>
       <button type="button" data-choice="brand" aria-pressed="false">As prescribed (brand)</button>
     </div>
     <div id="items"></div>
-    <div class="total"><span>Total</span><span id="total">—</span></div>
+    <div class="total"><span id="t-total">Total</span><span id="total">—</span></div>
     <button type="button" class="btn" id="order">Place order (demo)</button>
-    <div class="ok" id="ok" hidden></div>
-    <p class="note">Demo: quantities come from the doctor's prescription; prices are estimates, not live. Nothing is ordered or charged. In production this cart opens at a licensed e-pharmacy partner, which checks the prescription before dispatch.</p>
+    <div class="ok" id="ok" role="status" aria-live="polite" hidden></div>
+    <a class="back" id="back" href="#">← Back to my prescription</a>
+    <p class="note" id="t-note">Demo: quantities come from the doctor's prescription; prices are estimates, not live. Nothing is ordered or charged. In production this cart opens at a licensed e-pharmacy partner, which checks the prescription before dispatch.</p>
   </div>
 </main>
 <script type="module">
 const visitId = location.pathname.split('/').pop();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-let cart = null, choice = 'generic';
+// mr / hi: for native-speaker review.
+const T = {
+  en: {
+    shop: 'Online pharmacy', demo: 'demo', loading: 'Loading…', title: 'Your medicines, ready in the cart', seg: 'Generic or branded',
+    generic: 'Generic (cheaper)', brand: 'As prescribed (brand)', total: 'Total', order: 'Place order (demo)', na: 'price at checkout',
+    who: (n, d) => `For ${n} · prescribed by ${d}`, back: '← Back to my prescription', failed: 'Could not place the order.', notReady: 'Not available yet. The doctor has not confirmed this prescription.',
+    lang: 'Language', big: 'Larger text',
+    note: "Demo: quantities come from the doctor's prescription; prices are estimates, not live. Nothing is ordered or charged. In production this cart opens at a licensed e-pharmacy partner, which checks the prescription before dispatch.",
+    qty: { tablets: 'tablets', capsules: 'capsules', bottle: 'bottle', asPrescribed: 'as prescribed' },
+  },
+  hi: {
+    shop: 'ऑनलाइन फ़ार्मेसी', demo: 'डेमो', loading: 'लोड हो रहा है…', title: 'आपकी दवाइयां, कार्ट में तैयार', seg: 'जेनेरिक या ब्रांड',
+    generic: 'जेनेरिक (सस्ती)', brand: 'जैसा लिखा है (ब्रांड)', total: 'कुल', order: 'ऑर्डर करें (डेमो)', na: 'कीमत चेकआउट पर',
+    who: (n, d) => `${n} के लिए · ${d} ने लिखीं`, back: '← मेरे पर्चे पर वापस', failed: 'ऑर्डर नहीं हो पाया।', notReady: 'अभी उपलब्ध नहीं है। डॉक्टर ने यह पर्चा अभी पक्का नहीं किया है।',
+    lang: 'भाषा', big: 'बड़े अक्षर',
+    note: 'डेमो: मात्रा डॉक्टर के पर्चे से ली गई है; कीमतें अनुमान हैं, असली नहीं। कुछ भी ऑर्डर या चार्ज नहीं होता। असली सेवा में यह कार्ट एक लाइसेंस वाली ई-फ़ार्मेसी पर खुलेगा, जो भेजने से पहले पर्चा जांचती है।',
+    qty: { tablets: 'गोलियां', capsules: 'कैप्सूल', bottle: 'बोतल', asPrescribed: 'जैसा लिखा है' },
+  },
+  mr: {
+    shop: 'ऑनलाइन फार्मसी', demo: 'डेमो', loading: 'लोड होत आहे…', title: 'तुमची औषधं, कार्टमध्ये तयार', seg: 'जेनेरिक की ब्रँड',
+    generic: 'जेनेरिक (स्वस्त)', brand: 'लिहिल्याप्रमाणे (ब्रँड)', total: 'एकूण', order: 'ऑर्डर करा (डेमो)', na: 'किंमत चेकआउटला',
+    who: (n, d) => `${n} यांच्यासाठी · ${d} यांनी लिहिलेली`, back: '← माझ्या औषधपत्राकडे परत', failed: 'ऑर्डर होऊ शकली नाही.', notReady: 'अजून उपलब्ध नाही. डॉक्टरांनी हे औषधपत्र अजून पक्कं केलेलं नाही.',
+    lang: 'भाषा', big: 'मोठी अक्षरं',
+    note: 'डेमो: प्रमाण डॉक्टरांच्या औषधपत्रातून घेतलं आहे; किमती अंदाजे आहेत, खऱ्या नाहीत. काहीही ऑर्डर किंवा चार्ज होत नाही. खऱ्या सेवेत हा कार्ट परवानाधारक ई-फार्मसीवर उघडेल, जी पाठवण्यापूर्वी औषधपत्र तपासते.',
+    qty: { tablets: 'गोळ्या', capsules: 'कॅप्सूल', bottle: 'बाटली', asPrescribed: 'लिहिल्याप्रमाणे' },
+  },
+};
+const params = new URLSearchParams(location.search);
+const pick = (l) => (T[l] ? l : null);
+let lang = pick(params.get('lang')) || 'en';
+let cart = null, choice = 'generic', failed = null;
+const $ = (s) => document.querySelector(s);
+
+/** "15 tablets" / "1 bottle" / "as prescribed" (from the server, in English) in the page's language. */
+function qtyText(q) {
+  const t = T[lang].qty;
+  const m = /^(\d+) (tablets|capsules|bottle)$/.exec(String(q || ''));
+  if (m) return `${m[1]} ${t[m[2]]}`;
+  return q === 'as prescribed' ? t.asPrescribed : String(q || '');
+}
+
 function render() {
-  const k = choice === 'generic' ? 'priceGeneric' : 'priceBrand';
-  document.getElementById('items').innerHTML = cart.items.map((i) => `<div class="row"><div><div class="nm">${esc(i.generic)} ${esc(i.strength || '')}</div><div class="qty">${esc(i.quantity)}${choice === 'brand' && i.brand ? ` · ${esc(i.brand)}` : ''}</div></div><div class="price">${i[k] != null ? `₹${i[k]}` : '<span class="na">price at checkout</span>'}</div></div>`).join('');
-  const t = choice === 'generic' ? cart.totalGeneric : cart.totalBrand;
-  document.getElementById('total').textContent = t ? `₹${t}${cart.complete ? '' : '+'}` : '—';
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.title = `${t.title} · ${t.shop} (${t.demo})`;
+  for (const k of ['shop', 'demo', 'title', 'total', 'note']) $(`#t-${k}`).textContent = t[k];
+  $('.seg').setAttribute('aria-label', t.seg);
+  $('[data-choice="generic"]').textContent = t.generic;
+  $('[data-choice="brand"]').textContent = t.brand;
+  $('#order').textContent = t.order;
+  $('.langs').setAttribute('aria-label', t.lang);
+  $('#big').title = t.big;
+  $('#back').textContent = t.back;
+  $('#back').href = `/p/${encodeURIComponent(visitId)}?lang=${lang}`;
+  document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
   document.querySelectorAll('[data-choice]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.choice === choice)));
+  if (failed) { $('#who').textContent = t.notReady; return; }
+  if (!cart) { $('#who').textContent = t.loading; return; }
+  $('#who').textContent = t.who(cart.patient.name, cart.doctor);
+  const k = choice === 'generic' ? 'priceGeneric' : 'priceBrand';
+  $('#items').innerHTML = cart.items.map((i) => `<div class="row"><div><div class="nm" lang="en">${esc(i.generic)} ${esc(i.strength || '')}</div><div class="qty">${esc(qtyText(i.quantity))}${choice === 'brand' && i.brand ? ` · <span lang="en">${esc(i.brand)}</span>` : ''}</div></div><div class="price">${i[k] != null ? `₹${i[k]}` : `<span class="na">${esc(t.na)}</span>`}</div></div>`).join('');
+  const total = choice === 'generic' ? cart.totalGeneric : cart.totalBrand;
+  $('#total').textContent = total ? `₹${total}${cart.complete ? '' : '+'}` : '—';
 }
-try {
-  const r = await fetch(`/api/visits/${visitId}/cart`);
-  cart = await r.json();
-  if (!r.ok) throw new Error(cart.error || 'Not available yet.');
-  document.getElementById('who').textContent = `For ${cart.patient.name} · prescribed by ${cart.doctor}`;
+
+function setLang(l) {
+  lang = l;
+  params.set('lang', l);
+  history.replaceState(null, '', `${location.pathname}?${params}`);
   render();
-} catch (e) {
-  document.getElementById('who').textContent = e.message;
-  document.getElementById('order').disabled = true;
 }
-document.querySelector('.seg').addEventListener('click', (e) => { const b = e.target.closest('[data-choice]'); if (b && cart) { choice = b.dataset.choice; render(); } });
-document.getElementById('order').addEventListener('click', async (e) => {
-  e.target.disabled = true;
-  const r = await fetch(`/api/visits/${visitId}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pharmacyId: 'online', choice, lang: 'en' }) });
-  const j = await r.json().catch(() => ({}));
-  const ok = document.getElementById('ok'); ok.hidden = false;
-  ok.textContent = r.ok ? `✓ ${j.say}` : (j.error || 'Could not place the order.');
-  if (!r.ok) e.target.disabled = false;
+
+function setBig(on) {
+  document.documentElement.classList.toggle('big-text', on);
+  $('#big').setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('sanvaad.bigText', on ? '1' : '0'); } catch {}
+}
+$('#big').setAttribute('aria-pressed', String(document.documentElement.classList.contains('big-text')));
+$('#big').addEventListener('click', () => setBig(!document.documentElement.classList.contains('big-text')));
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang)));
+$('.seg').addEventListener('click', (e) => { const b = e.target.closest('[data-choice]'); if (b && cart) { choice = b.dataset.choice; render(); } });
+$('#order').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  const ok = $('#ok');
+  try {
+    const r = await fetch(`/api/visits/${encodeURIComponent(visitId)}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pharmacyId: 'online', choice, lang }) });
+    const j = await r.json().catch(() => ({}));
+    ok.hidden = false;
+    ok.classList.toggle('err', !r.ok);
+    ok.textContent = r.ok ? `✓ ${j.say}` : T[lang].failed;
+    if (!r.ok) btn.disabled = false;
+  } catch {
+    ok.hidden = false; ok.classList.add('err'); ok.textContent = T[lang].failed; btn.disabled = false;
+  }
 });
+
+render();
+try {
+  const r = await fetch(`/api/visits/${encodeURIComponent(visitId)}/cart`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'Not available yet.');
+  cart = j;
+  // The patient's own language unless the link (or a tap) chose one.
+  if (!pick(params.get('lang'))) lang = pick(cart.patient.language) || 'en';
+} catch {
+  failed = true;
+  $('#order').disabled = true;
+  $('#order').hidden = true;
+}
+render();
 </script>
 </body>
 </html>
