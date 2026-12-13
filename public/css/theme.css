@@ -783,13 +783,16 @@ body.history-shown .hp-action { background: #fff; color: var(--teal); border: 1p
 .who-block { flex: 1 1 100%; min-width: 0; }
 body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
 
-/* History in the deck's saffron (#e7a23c, the Rx card's top bar and the arrows on the slides):
-   teal is for actions, red for allergies, saffron for the patient's past. Deep green text on saffron reads well. */
-:root { --hist: #e7a23c; --hist-deep: #d48f26; --hist-ink: #0e3c39; --hist-text: #8a5a10; --hist-soft: #fdf4e3; --hist-line: #f1d39f; }
-.history-peek { background: var(--hist-soft); border-color: var(--hist-line); }
-.history-peek:hover { background: #fbe9c8; border-color: var(--hist); }
-.history-peek:focus-visible { outline-color: #f1c47a; }
-.hp-icon { background: var(--hist); color: var(--hist-ink); }
-.hp-action { background: var(--hist); color: var(--hist-ink); }
+/* History: a quiet ink blue, so it reads as "the patient's past", not as an action (teal),
+   an allergy (red) or a warning (amber). Only as wide as its text, on white, so it is a label, not a banner. */
+:root { --hist: #34557f; --hist-deep: #27425f; --hist-soft: #eef3f9; --hist-line: #c9d6e6; }
+.history-peek { display: inline-flex; width: auto; max-width: 100%; gap: 0.65rem; padding: 0.35rem 0.4rem 0.35rem 0.4rem;
+  background: #fff; border-color: var(--hist-line); border-radius: 999px; box-shadow: 0 1px 2px rgb(30 50 80 / 6%); }
+.history-peek:hover { background: var(--hist-soft); border-color: var(--hist); }
+.history-peek:focus-visible { outline-color: #9db4d3; }
+.hp-icon { width: 28px; height: 28px; background: var(--hist); color: #fff; }
+.hp-icon::before { width: 15px !important; height: 15px !important; }
+.hp-text { flex: 0 1 auto; }
+.hp-action { padding: 0.32rem 0.85rem; border-radius: 999px; background: var(--hist); color: #fff; }
 .history-peek:hover .hp-action { background: var(--hist-deep); }
-body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--hist-text); border-color: var(--hist-line); }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: var(--hist-soft); color: var(--hist); border: 0; }
