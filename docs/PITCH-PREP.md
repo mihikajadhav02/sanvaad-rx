@@ -37,7 +37,7 @@ If time allows (or in Q&A), open **How it works** and turn on **Rules only**: "t
 
 Aim for 3:30 of talk and demo, leaving about 2:30 for questions.
 
-1. **Slide 1, 15 s.** Hook: "One in eight handwritten prescriptions is guessed at the counter, and 60% of patients don't know how often to take their medicine."
+1. **Slide 1, 15 s.** Hook: "In one Maharashtra hospital audit, about one in six handwritten prescriptions was illegible. In a Kolkata study, over a third of patients understood their prescription poorly."
 2. **Slides 2–3, 45 s.** User and pain, then the GP who used it and the 5 changes. This is your real-user evidence: lead with it.
 3. **Live demo, 90 s.** Ramesh: speak → allergy caught → voice correction → confirm → Marathi explanation. Cut the PDF if short on time.
 4. **Slides 5–6, 30 s.** "Scribes are built for the doctor; we close the loop with the patient. Families spread it."
@@ -82,4 +82,19 @@ Accuracy in a noisy OPD, willingness to pay, whether patients actually open the 
 ## Before you submit: fill in
 
 - **Slide 3 (evidence):** add every real conversation you've had (doctors, chemists, patients, family carers), with a count and one line each. It's the weakest criterion for most teams.
-- **Slides 4 and 6:** "~2.5 lakh serviceable", "~300 doctors in year 1" and "1,000 paying in year 2" are estimates added while preparing this deck. Change them to your own numbers, or be ready to explain how you got them.
+- **Slides 4 and 6:** the pilot and year-2 figures (50 clinics, 60% retention, 1,000 doctors) are targets, and are labelled as such. Change them if you have your own.
+
+## Where each number comes from
+
+| Number | Source | Caveat to admit if asked |
+|---|---|---|
+| ~2 min consult | Irving et al., BMJ Open 2017, review of 67 countries | An average that mostly reflects busy public OPDs |
+| 17.6% illegible (1 in 6) | Audit at a rural tertiary hospital in Western Maharashtra, Australasian Medical Journal 2011 (88 prescriptions) | One hospital, 2009–10 |
+| 37% poor understanding, 20% excellent | Das, Kotal, Chatterjee, Indian J Pharmacol 2025;57:83–9 (380 patients, Kolkata) | One public hospital. Patients there asked for vernacular prescriptions and pictures |
+| 13.86 lakh doctors | NMC data, Rajya Sabha unstarred Q.2042, 18 March 2025 | A December 2025 reply says 13.88 lakh; the government assumes 80% are available |
+| 1.43 lakh active in Maharashtra, of ~2.1 lakh registered | Maharashtra Medical Council renewals (Free Press Journal, May 2026); NMC counted 2,09,540 in July 2024 | Not all are GPs in private OPDs |
+| 43% of ailments treated by private doctors or clinics | MoSPI, NSS 75th round (2017–18) | 2017–18 data |
+| HealthPlix 14,000+ doctors | healthplix.com | Self-reported; about 1% of India's doctors after years of work |
+| ₹40–50 per clinic-day | OpenAI and Sarvam AI pricing pages, Nov 2026 | Our estimate at 60 patients a day |
+
+**Removed because the source could not be confirmed:** "11.9% illegible in an eastern-India audit", "60% did not understand how often to take their medicine" (the paper reports 36.8% poor understanding), and "~42 patients a day" (the cited paper is a burnout survey; check the full text before using that figure). The old PDF deck and the /about page may still carry these.
