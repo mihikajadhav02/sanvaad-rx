@@ -614,6 +614,9 @@ async function askConsent() {
   if (!v || v.consent) return;
   $('#consent-status').textContent = '';
   await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
+  // While the question was read out the doctor may have tapped Yes / No, moved on, or the tour started:
+  // then there is nothing to listen for.
+  if (state.visit?.id !== v.id || state.visit?.consent || document.body.dataset.tour) return;
   const e = eng();
   if (!e) {
     $('#consent-status').textContent = '';
@@ -682,7 +685,8 @@ async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
   $('#latency').hidden = true;
   await refreshState();
   renderAll();
-  if (autoConsent && !state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
+  // Not during the tour: it taps Yes itself and never opens the microphone.
+  if (autoConsent && !document.body.dataset.tour && !state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
 }
 
 function closePatient() {
