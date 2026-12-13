@@ -42,7 +42,7 @@ No `.env` file or key is needed: without a key the app uses browser speech (Chro
 ### Tests and the accuracy eval
 
 ```sh
-npm test                           # 264 tests in 46 files under test/, no key needed (node:test)
+npm test                           # 318 tests in 48 files under test/, no key needed (node:test)
 npm run eval                       # accuracy eval, rules parser, both sets; exits 1 if any wrong drug is saved
 npm run eval -- --set main         # main set only (eval/cases.json)
 npm run eval -- --set heldout      # held-out set only (test/eval/heldout.json)
@@ -84,12 +84,12 @@ Every safety flag now has one of three tiers (`server/safety.js`, `test/alert-ti
 
 | Tier | Shown as | Blocks Approve? |
 |---|---|---|
-| **Red** (⛔ Must fix) | A pop-up for the doctor only ("only you see this"), one alert at a time, with a soft chime and no words. It also stays by the medicine. | Yes, until the medicine is changed or removed, or overridden with a reason |
+| **Red** (⛔ Must fix) | A pop-up for the doctor only, one alert at a time, with a soft chime and no words. It also stays by the medicine. | Yes, until the medicine is changed or removed, or overridden with a reason |
 | **Yellow** (✎ Fill in) | Quietly by the row: a missing strength, frequency or duration, or a child's weight. Nothing is guessed. | Yes |
-| **Amber** (⚠ Check) | Folded into one line by the medicines ("⚠ 2 checks (not blocking)"). The red pop-up only counts them. | No |
+| **Amber** (⚠ Check) | Folded into one line by the medicines ("⚠ 2 checks"). The red pop-up only counts them. | No |
 
 - Each red alert pops up once per visit (`freshAlerts` in `server/visits.js`).
-- Every flag carries a **why**: the rule's name (`RULE_NAME`) and where the data came from, for example *patient record: allergies* or *weight 22 kg (from record, 30 Nov)*.
+- Every flag carries a **why**: the rule's name (`RULE_NAME`) and where the data came from, for example *patient record: allergies* or *weight 22 kg (from record, 30 Nov)*. The visit screen shows only the alert message; the source is shown when the doctor overrides an alert, and the rule's name in **How it works**.
 - Alerts are never spoken in front of the patient, unless the doctor turns on Settings → **Read safety alerts aloud** (off by default).
 
 ### 2. Suggest, don't edit
