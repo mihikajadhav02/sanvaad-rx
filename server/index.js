@@ -23,6 +23,13 @@ export function createApp({ store = createStore() } = {}) {
   app.disable('x-powered-by');
   if (config.trustProxy) app.set('trust proxy', true);
   app.use(express.json({ limit: '1mb' }));
+  // No id is ever "__proto__", "constructor" or "prototype": answer 404 before any lookup.
+  app.use((req, res, next) => {
+    let path = req.path;
+    try { path = decodeURIComponent(path); } catch {}
+    if (/(?:^|\/)(?:__proto__|constructor|prototype)(?:\/|$)/.test(path)) return res.status(404).json({ error: 'not found' });
+    next();
+  });
 
   const api = express.Router();
 
@@ -63,6 +70,7 @@ export function createApp({ store = createStore() } = {}) {
     const { db } = store;
     const q = String(req.query.q || '').trim().toLowerCase().slice(0, 60);
     const digits = q.replace(/\D/g, '');
+    if (store.logAccess('find patient', null, q)) store.save(); // names and phones of several patients
     const all = Object.values(db.patients).map((p) => {
       const last = (p.visits || []).map((v) => v.date).filter(Boolean).sort().pop() || null;
       return {
@@ -153,7 +161,8 @@ export function createApp({ store = createStore() } = {}) {
   let lastResetAt = 0;
   api.post('/reset', (_req, res) => {
     const cooldownMs = Math.max(0, Number(process.env.RESET_COOLDOWN_SEC ?? 60)) * 1000;
-    const waitMs = lastResetAt + cooldownMs - Date.now();
+    const last = Math.max(lastResetAt, Date.parse(store.db.lastResetAt || '') || 0); // saved: holds across restarts
+    const waitMs = last + cooldownMs - Date.now();
     if (waitMs > 0) {
       const s = Math.ceil(waitMs / 1000);
       res.set('Retry-After', String(s));
@@ -161,6 +170,7 @@ export function createApp({ store = createStore() } = {}) {
     }
     lastResetAt = Date.now();
     store.reset();
+    store.db.lastResetAt = new Date(lastResetAt).toISOString();
     setCustomVocabulary(store.db.vocabulary || []);
     setTtsVoices(store.db.settings?.ttsVoices || {});
     store.logAccess('reset demo data');

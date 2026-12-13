@@ -45,6 +45,20 @@ const MAX_LATENCY = 500;
 
 export function visitsRouter(store) {
   const r = express.Router();
+  // Every read of a visit's data is in the access log (README: "every read and write"), whatever the
+  // route; a page checking every few seconds adds one entry a minute, not hundreds.
+  r.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const m = /^\/visits\/([\w-]+)(?:\/([\w-]+))?/.exec(req.path);
+    const what = m ? `read ${m[2] || 'visit'}` : req.path === '/questions/inbox' ? 'read questions inbox' : null;
+    if (!what) return next();
+    res.on('finish', () => {
+      if (res.statusCode !== 200) return;
+      const pid = m ? db().sessions[m[1]]?.patientId || null : null;
+      if (store.logAccess(what, pid)) store.save();
+    });
+    next();
+  });
   setCustomVocabulary(store.db.vocabulary || []);
   setTtsVoices(store.db.settings?.ttsVoices || {});
   initUsage(store);
@@ -168,14 +182,8 @@ export function visitsRouter(store) {
     const fresh = Boolean(req.body?.fresh);
     let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
     if (s && fresh) {
-      if (s.versions?.length || s.confirmedAt) {
-        // A confirmed prescription being amended is never deleted: the amendment is dropped (v-last stays).
-        s.draft = structuredClone(s.versions?.at(-1)?.draft || s.draft);
-        s.status = 'approved';
-        delete s.amending;
-        s.history = [];
-        store.logAccess('amendment discarded (new visit)', p.id);
-      } else delete db().sessions[s.id]; // sample playback starts from a clean visit
+      // Sample playback starts from a clean visit; a confirmed one being amended is kept (amendment dropped).
+      if (store.dropUnfinished(s, 'new visit')) delete db().sessions[s.id];
       s = null;
     }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
@@ -1284,6 +1292,10 @@ export function visitsRouter(store) {
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) return res.status(400).json({ error: 'question text required' });
     const prefer = ['mr', 'hi', 'en'].includes(req.body?.lang) ? req.body.lang : null; // the page's language
+    // A public page: at most 20 questions waiting for the doctor per visit (danger signs always go through).
+    if ((s.questions || []).filter((q) => q.status === 'pending').length >= 20 && !findDangerSigns(text).length) {
+      return res.status(429).json({ error: 'Many questions are already waiting for the doctor. Please wait for the answers, or call the clinic.' });
+    }
     // Danger signs first (before any AI or answer): the patient is told to call 108; the doctor is alerted.
     const danger = recordEmergency(s, p, text, 'question');
     const entry = recordQuestion(s, p, text, { source: req.body?.source || 'typed', prefer, urgent: Boolean(danger) });
@@ -1360,9 +1372,11 @@ export function visitsRouter(store) {
     if (!s) return;
     const kind = ['explanation', 'medicine', 'reminder', 'voice-note', 'answer'].includes(req.body?.kind) ? req.body.kind : 'explanation';
     const play = { at: new Date().toISOString(), kind, engine: String(req.body?.engine || '').slice(0, 20) };
-    (s.plays ||= []).push(play);
+    // The patient page is public: keep the newest 200 plays, never an unbounded list.
+    const cap = (list) => { list.push(play); if (list.length > 200) list.splice(0, list.length - 200); };
+    cap((s.plays ||= []));
     const visit = db().visits.find((v) => v.id === s.id);
-    if (visit) (visit.plays ||= []).push(play);
+    if (visit) cap((visit.plays ||= []));
     store.save();
     res.json({ plays: s.plays.length });
   });
@@ -1602,7 +1616,13 @@ export function visitsRouter(store) {
     if (!Array.isArray(allergies)) return res.status(400).json({ error: 'allergies must be a list' });
     const lang = LANGS.includes(language) ? language : 'hi';
     const clean = String(name).trim().replace(/\s+/g, ' ').slice(0, 80);
-    const existing = Object.values(db().patients).find((x) => x.name.toLowerCase() === clean.toLowerCase());
+    // The same name is the same person only if nothing given contradicts the record: a 68-year-old
+    // woman is never filed under a 30-year-old man called the same (two "Rahul Sharma"s).
+    const digits = (x) => String(x || '').replace(/\D/g, '').slice(-10);
+    const sameName = Object.values(db().patients).filter((x) => x.name.toLowerCase() === clean.toLowerCase());
+    const existing = sameName.find((x) => !((ageN != null && x.age != null && Math.abs(ageN - x.age) > 1)
+      || (sex && x.sex && sex !== x.sex)
+      || (phone && x.phone && digits(phone) !== digits(x.phone))));
     if (existing) {
       // Taken off today's list earlier: adding them again puts them back with a new token.
       if (!db().queue.order.includes(existing.id)) {
@@ -1628,7 +1648,7 @@ export function visitsRouter(store) {
       d.queue.tokens[id] = d.queue.nextToken++;
       d.queue.status[id] = 'waiting';
     });
-    res.status(201).json({ patient: p, created: true });
+    res.status(201).json({ patient: p, created: true, ...(sameName.length ? { sameNameAs: sameName.map((x) => x.id) } : {}) });
   });
 
   // Take a patient off today's list (right-click / long-press in the queue).
@@ -1645,7 +1665,7 @@ export function visitsRouter(store) {
       delete d.queue.status[id];
       delete d.queue.tokens[id];
       if (d.queue.current === id) d.queue.current = null;
-      for (const s of Object.values(d.sessions)) if (s.patientId === id && s.status !== 'approved') delete d.sessions[s.id];
+      for (const s of Object.values(d.sessions)) if (s.patientId === id && s.status !== 'approved' && store.dropUnfinished(s, 'removed from the list')) delete d.sessions[s.id];
       if (deleted) delete d.patients[id];
     });
     res.json({ ok: true, deleted });

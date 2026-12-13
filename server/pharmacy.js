@@ -31,7 +31,8 @@ export function findPharmacy(list, name) {
  * record, the link opens WhatsApp without a contact so the clinic picks the shop's chat.
  */
 export function pharmacyMessage({ shop, draft, patient, doctor, date, pdfUrl = null }) {
-  const [first = 'Patient', last = ''] = String(patient?.name || '').split(/\s+/);
+  const parts = String(patient?.name || '').trim().split(/\s+/);
+  const [first = 'Patient', last = ''] = [parts[0] || 'Patient', parts.length > 1 ? parts.at(-1) : '']; // "Shop Privacy Kumar" -> Shop K.
   const text = [
     `Prescription for ${first}${last ? ` ${last[0]}.` : ''} from ${doctor.name}${date ? ` (${date})` : ''}. Please keep these ready:`,
     ...draft.medicines.map((m, i) => `${i + 1}. ${rxText(m)}`),

@@ -222,7 +222,7 @@ All plain code in `server/safety.js`, never the LLM. The tier decides whether a 
 - **Audio is not stored:** each clip is held in memory until it is transcribed, then dropped. Speaker labels come from the words, never from a voice print. With a key, transcription goes to OpenAI; without one, Chrome's built-in speech sends audio to Google.
 - **Lab report photos are not stored**; only the values the doctor confirms are saved, marked with their source.
 - **Local records** in `data/store.json` (or the Docker volume). Every read and write is in Settings → **Access log**. A patient's record can be exported as JSON, and a confirmed visit as a FHIR R4 Bundle (structured for ABHA linking later; no real ABDM integration).
-- **The shop gets the medicine list only**, and only when the clinic taps Send: the patient's first name and last initial and the medicines as prescribed. The visit stores the shop's name and number with `namedBy: 'patient'`.
+- **The shop gets the prescription, and only when the clinic taps Send:** the message names the patient by first name and last initial and lists the medicines, and it links the prescription PDF (`/print/visit/<id>/rx.pdf`), which has the full name, age, allergies and the rest of the prescription, as a paper prescription would. Like the patient's own page, that link needs no login: anyone who has it can open it. The visit stores the shop's name and number with `namedBy: 'patient'`.
 - **The key stays on the server:** it is never sent to the browser and never logged.
 
 ## Honest limitations
