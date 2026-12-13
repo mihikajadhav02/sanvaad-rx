@@ -337,7 +337,7 @@ function setInterim(t) {
 const CONSENT_WORD = /(^|[\s.,!।])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!।])/iu;
 // Speech-to-text often writes a short Marathi "हो" as "Oh." / "O" / "Hoe": as the whole reply, that is a yes.
 const MISHEARD_HO = /^(?:oh|o|hoe|hoo|who|hoh|ohh)(?:[\s.,!।]+(?:oh|o|hoe|hoo|who|hoh|ohh))*[\s.,!।]*$/i;
-const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim()));
+const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 10 && !/\d/.test(text) && CONSENT_WORD.test(text.trim())); // speech-to-text often repeats: "हाँ, ठीक है। हाँ, ठीक है।"
 
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
