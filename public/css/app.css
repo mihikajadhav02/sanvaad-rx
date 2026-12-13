@@ -511,8 +511,14 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .hc-more { margin-top: 0.5rem; }
 .hc-more > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.9rem; padding: 0.4rem 0; }
 
-/* Queue: lighter. Sample visits play from the middle panel / welcome, not from every row. */
-.queue .q-play { display: none; }
+/* Queue: ▶ at the right of each demo patient's row plays that sample visit (■ stops it). Shown with the
+   list open; the collapsed list is token numbers only. */
+.queue li { align-items: center; }
+.queue .q-play { order: 2; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 0.78rem; line-height: 1;
+  border: 1px solid var(--line); background: #fff; color: var(--accent); }
+.queue .q-play:hover { background: var(--accent-soft); border-color: var(--accent); }
+.queue .q-play.playing { background: var(--red-soft); color: var(--red); border-color: #f3b8b2; }
+body.queue-collapsed .queue .q-play { display: none; }
 .queue-item { grid-template-columns: 36px 1fr auto; grid-template-rows: auto; min-height: 50px; padding: 0.45rem 0.55rem; border-color: transparent; background: var(--surface-2); }
 .token { grid-row: auto; width: 32px; height: 32px; background: #fff; }
 .queue-item .chip { align-self: center; }
