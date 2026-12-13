@@ -850,8 +850,19 @@ function goHome() {
   $('#consult-empty').scrollIntoView?.({ block: 'start' });
 }
 
+/**
+ * Who "Next patient" opens: the first waiting patient AFTER the one on screen, in token order;
+ * only when nobody after is waiting, the first one skipped earlier. Never the patient on screen.
+ */
+function nextWaiting() {
+  const q = state.queue || [];
+  const cur = state.patient ? q.findIndex((x) => x.id === state.patient.id) : -1;
+  const ok = (x) => x.status === 'waiting' && x.id !== state.patient?.id;
+  return q.slice(cur + 1).find(ok) || q.slice(0, Math.max(cur, 0)).find(ok) || null;
+}
+
 async function openNext() {
-  const n = state.queue.find((q) => q.status === 'waiting');
+  const n = nextWaiting();
   if (n) return openPatient(n.id);
   toast('Queue finished. Open “Aaj ka summary” for the day’s numbers.');
   return say('Queue khatam.');
@@ -1003,7 +1014,7 @@ function renderQueue() {
 function renderRailNext() {
   const b = document.getElementById('btn-rail-next');
   if (!b) return;
-  const n = state.queue.find((q) => q.status === 'waiting');
+  const n = nextWaiting();
   b.disabled = !n;
   b.innerHTML = n ? `Next patient <span class="rail-next-token">${esc(n.token)}</span>` : 'Queue done';
   b.title = n ? `Open token ${n.token}, ${n.name}. Or say “Agla patient”.` : 'Everyone on today’s list has been seen. Say “Aaj ka summary” for the day.';
