@@ -152,7 +152,7 @@ describe('utterances with odd input', () => {
     assert.equal((await visit(vid)).transcript.length, 0, 'nothing was saved');
   });
 
-  test.todo('B8: a line of only invisible characters is refused like a blank line', async () => {
+  test('B8: a line of only invisible characters is refused like a blank line', async () => {
     const { vid } = await freshVisit();
     const r = await say(vid, '\u200b\u200b');
     assert.equal(r.status, 400);
@@ -383,7 +383,7 @@ describe('approval', () => {
     assert.equal((await visit(vid)).status, 'active');
   });
 
-  test.todo('B3: /approve refuses an empty prescription, like /confirm does', async () => {
+  test('B3: /approve refuses an empty prescription, like /confirm does', async () => {
     const { vid, pid } = await freshVisit();
     const r = await post(`/api/visits/${vid}/approve`);
     assert.equal(r.status, 409);
@@ -423,14 +423,14 @@ describe('editing after approval', () => {
     assert.equal(r.status, 200);
   });
 
-  test.todo('B1: move-last cannot rewrite an approved prescription', async () => {
+  test('B1: move-last cannot rewrite an approved prescription', async () => {
     const { vid } = await approvedVisit(['Paracetamol 650 teen baar paanch din', 'Cetirizine 10 mg raat ko 5 din']);
     const r = await post(`/api/visits/${vid}/move-last`);
     assert.equal(r.status, 409);
     assert.deepEqual(meds(await visit(vid)), ['Paracetamol', 'Cetirizine']);
   });
 
-  test.todo('B2: override cannot change an approved prescription', async () => {
+  test('B2: override cannot change an approved prescription', async () => {
     const { vid } = await approvedVisit();
     const before = JSON.stringify((await visit(vid)).draft);
     const r = await post(`/api/visits/${vid}/override`, { flagId: 'allergy:m1:Anything', reason: 'after approval' });
@@ -459,7 +459,7 @@ describe('editing after approval', () => {
     assert.equal((await post(`/api/visits/${vid}/edit`, { op: 'set', field: 'diagnosis', value: 'x' })).status, 409);
   });
 
-  test.todo('B9: an amend reason that is not text is refused, not saved as "[object Object]"', async () => {
+  test('B9: an amend reason that is not text is refused, not saved as "[object Object]"', async () => {
     const { vid } = await approvedVisit();
     const r = await post(`/api/visits/${vid}/amend`, { reason: { a: 1 } });
     assert.equal(r.status, 400);
@@ -507,7 +507,7 @@ describe('missing fields', () => {
     assert.equal(v.transcript.length, 0, 'a rejected edit left a line in the transcript');
   });
 
-  test.todo('B7: edit med_add with fields: null is a 400, not a 500', async () => {
+  test('B7: edit med_add with fields: null is a 400, not a 500', async () => {
     const { vid } = await freshVisit();
     const r = await post(`/api/visits/${vid}/edit`, { op: 'med_add', fields: null });
     assert.equal(r.status, 400);
@@ -537,7 +537,7 @@ describe('missing fields', () => {
     }
   });
 
-  test.todo('B6: lab values that are not a list of objects are 400, not 500', async () => {
+  test('B6: lab values that are not a list of objects are 400, not 500', async () => {
     const { vid } = await freshVisit();
     for (const body of [{ values: 'x' }, { values: {} }, { values: [null] }, { values: [1, 'x'] }]) {
       assert.equal((await post(`/api/visits/${vid}/lab-values`, body)).status, 400, JSON.stringify(body));
@@ -562,7 +562,7 @@ describe('missing fields', () => {
     assert.equal((await post('/api/parse', { patientId: 'p-priya', text: 'x'.repeat(4001) })).status, 400);
   });
 
-  test.todo('B5: /api/safety and /api/parse with a draft that has no medicines list are 400, not 500', async () => {
+  test('B5: /api/safety and /api/parse with a draft that has no medicines list are 400, not 500', async () => {
     for (const draft of [{}, 'x', { medicines: 'x' }, { medicines: [null] }]) {
       assert.equal((await post('/api/safety', { patientId: 'p-priya', draft })).status, 400, `safety ${JSON.stringify(draft)}`);
     }
@@ -612,7 +612,7 @@ describe('bad IDs are 404, not 500', () => {
     assert.equal((await get(`/print/visit/${vid}/lab`)).status, 404, 'no tests ordered');
   });
 
-  test.todo('B4: a malformed percent-encoded ID is 400 or 404, not 500', async () => {
+  test('B4: a malformed percent-encoded ID is 400 or 404, not 500', async () => {
     for (const u of ['/api/visits/%E0%A4', '/api/patients/%ZZ', '/api/pharmacy/%E0/orders', '/print/visit/%E0%A4/rx']) {
       const r = await get(u);
       assert.ok([400, 404].includes(r.status), `${u} -> ${r.status}`);

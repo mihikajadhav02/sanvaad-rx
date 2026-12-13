@@ -241,6 +241,9 @@ export function createApp({ store = createStore() } = {}) {
     console.error('[error]', err?.message || err);
     if (err?.type === 'entity.too.large') return res.status(413).json({ error: 'request too large' });
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON' });
+    // A malformed id in the URL ("%E0%A4") or a bad body shape is the caller's mistake, not a crash.
+    if (err instanceof URIError || err?.status === 400) return res.status(400).json({ error: 'bad request' });
+    if (err instanceof TypeError && req.path.startsWith('/api') && req.method !== 'GET') return res.status(400).json({ error: 'bad request: unexpected shape' });
     if (req.path.startsWith('/api')) return res.status(500).json({ error: 'internal error' });
     sendMessagePage(res, 500, 'Something went wrong', 'The server hit an error. Go back and try again; nothing was printed or sent.');
   });

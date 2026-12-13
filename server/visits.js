@@ -226,7 +226,7 @@ export function visitsRouter(store) {
     const { speaker: said = 'doctor', text = '', mode = 'dictation', source = 'typed', focusMedId = null } = req.body || {};
     // 'auto': nobody pressed Doctor / Patient; the line is labelled from what was said.
     let speaker = ['doctor', 'patient', 'auto'].includes(said) ? said : 'doctor';
-    if (typeof text !== 'string' || !text.trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
+    if (typeof text !== 'string' || !text.replace(/[\u200b-\u200f\u2060\ufeff]/g, '').trim() || text.length > 4000) return res.status(400).json({ error: 'text must be a non-empty string under 4000 characters' });
     // "Jawab: khaane ke baad" / "Answer: yes": the doctor answers the patient's oldest open question.
     const jawab = speaker !== 'patient' ? /^\s*(?:jawab|jawaab|javab|answer|uttar|उत्तर|जवाब|जबाब)(?:\s+(?:do|dena|de|is|hai))?\s*[:,\-–]?\s*(.+)$/iu.exec(text) : null;
     const openQ = jawab ? (s.questions || []).find((q) => q.status === 'pending' && (!req.body?.questionId || q.id === req.body.questionId)) : null;
@@ -790,6 +790,7 @@ export function visitsRouter(store) {
   r.post('/visits/:id/move-last', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed. Amend it to change it.' });
     const moved = moveLastToPatient(s, null);
     store.logAccess('move line to patient', s.patientId);
     store.save();
@@ -799,6 +800,7 @@ export function visitsRouter(store) {
   r.post('/visits/:id/override', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
+    if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed. Amend it to change it.' });
     const { flagId, reason } = req.body || {};
     if (!flagId || !String(reason || '').trim()) return res.status(400).json({ error: 'flagId and a reason are required' });
     store.write('override safety flag', s.patientId, () => {
@@ -905,7 +907,8 @@ export function visitsRouter(store) {
     const s = getSession(req, res);
     if (!s) return;
     if (s.status !== 'approved') return res.status(409).json({ error: s.amending ? 'Already being amended.' : 'Only a confirmed prescription can be amended; edit the draft instead.' });
-    const reason = String(req.body?.reason || '').trim().slice(0, 200);
+    if (typeof req.body?.reason !== 'string') return res.status(400).json({ error: 'A reason is required (it is saved with the new version).' });
+    const reason = req.body.reason.trim().slice(0, 200);
     if (reason.length < 3) return res.status(400).json({ error: 'A reason is required (it is saved with the new version).' });
     s.versions ||= [{ v: 1, at: s.approvedAt, reason: null, draft: structuredClone(s.draft), changes: null }];
     s.amending = { reason, startedAt: new Date().toISOString(), version: s.versions.length + 1 };
@@ -919,6 +922,8 @@ export function visitsRouter(store) {
   r.post('/visits/:id/approve', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
+    // Same rule as the spoken confirm: nothing to approve, nothing approved.
+    if (s.status !== 'approved' && !confirmCard(s).canConfirm) return res.status(409).json({ visit: view(s), approval: { ok: false, say: 'Prescription khaali hai.' } });
     const result = approve(s);
     store.save();
     res.status(result.ok ? 200 : 409).json({ visit: view(s), approval: result });
