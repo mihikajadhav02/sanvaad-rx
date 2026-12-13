@@ -220,3 +220,22 @@ button, input, select, textarea { font-family: inherit; }
 .sug-tag { font-size: 0.78rem; font-weight: 600; color: #6d28d9; margin-right: 0.3rem; }
 .sug-now { font-size: 0.84rem; color: var(--muted); }
 .sug-actions { display: flex; gap: 0.4rem; }
+
+/* ---------- visit flow: Consent -> Talk -> Review -> Hand over ---------- */
+.visit-steps { list-style: none; display: flex; gap: 0.35rem; margin: 0; padding: 0; width: 100%; counter-reset: step; }
+.visit-steps li { counter-increment: step; flex: 1; font-size: 0.82rem; font-weight: 500; color: var(--muted); padding-top: 0.45rem; border-top: 3px solid var(--line); }
+.visit-steps li::before { content: counter(step) ". "; }
+.visit-steps li.done { color: var(--teal); border-top-color: var(--teal); }
+.visit-steps li.done::before { content: "✓ "; }
+.visit-steps li.current { color: var(--ink); font-weight: 700; border-top-color: var(--teal); }
+/* Until the patient answers the consent question, nothing else is live. */
+#consult[data-stage="consent"] .live-bar, #consult[data-stage="consent"] #transcript-input,
+#consult[data-stage="consent"] .visit-tabs, #consult[data-stage="consent"] [data-vpanel] { opacity: 0.35; pointer-events: none; filter: grayscale(0.4); }
+#consult[data-stage="consent"] .consent-panel { box-shadow: inset 4px 0 0 var(--teal), 0 0 0 2px var(--teal-soft); }
+/* More menu: grouped by what you want to do */
+.more-group { font-size: 0.78rem; font-weight: 600; color: var(--muted); padding: 0.55rem 0.9rem 0.15rem; }
+.more-group:first-child { padding-top: 0.3rem; }
+/* one-line typing field */
+#transcript-input { height: 46px; min-height: 46px; max-height: 120px; resize: none; line-height: 1.4; overflow: auto; }
+.handoff-final { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.6rem; }
+@media (max-width: 760px) { .visit-steps li { font-size: 0.72rem; } .handoff-final .btn { flex: 1; } }

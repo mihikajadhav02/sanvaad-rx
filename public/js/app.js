@@ -830,6 +830,19 @@ function renderSuggestions() {
     </div>`).join('');
 }
 
+/** Where the doctor is in the visit: Consent -> Talk -> Review -> Hand over. Until consent, the rest waits. */
+function renderStage() {
+  const v = state.visit;
+  const order = ['consent', 'listen', 'review', 'handover'];
+  const stage = !v ? null : !v.consent ? 'consent' : v.status === 'approved' ? 'handover' : v.draft.medicines.length ? 'review' : 'listen';
+  $('#consult').dataset.stage = stage || '';
+  const at = order.indexOf(stage);
+  document.querySelectorAll('#visit-steps [data-step]').forEach((li, i) => {
+    li.className = i < at ? 'done' : i === at ? 'current' : '';
+    if (i === at) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+  });
+}
+
 function renderAll() {
   const fhirOk = Boolean(state.visit && (state.visit.status === 'approved' || state.visit.amending));
   $('#btn-export-fhir').disabled = !fhirOk;
@@ -837,6 +850,7 @@ function renderAll() {
   $('#card-actions').hidden = !state.patient;
   renderVisitQuestions();
   renderSuggestions();
+  renderStage();
   renderEmergency();
   $('#btn-undo').disabled = !state.visit?.canUndo;
   const p = state.patient;
@@ -941,7 +955,10 @@ function renderDraftView() {
     flags: v.flags, missing: v.missing, focusId: state.focusMedId, locked,
     editingMed: state.editingMed, editingBox: state.editingBox, drugs: state.drugs, other: state.editOther,
   });
-  $('#btn-approve').disabled = locked || !v.canApprove;
+  renderStage();
+  $('.rx-title').innerHTML = `<span class="rx-mark" aria-hidden="true">℞</span> ${locked ? 'Approved' : 'Draft'}`;
+  const emptyRx = !v.draft.medicines.length && !v.draft.tests.length && !v.draft.advice.length && !v.draft.documents.length;
+  $('#btn-approve').disabled = locked || !v.canApprove || emptyRx;
   $('#template-select').disabled = locked;
   $('#btn-continue').disabled = locked || !(state.patient?.currentMeds || []).some((m) => !m.course);
   $('#btn-documents').disabled = locked;
@@ -950,7 +967,8 @@ function renderDraftView() {
   const nRed = v.flags.filter((f) => f.blocking && f.severity === 'red').length;
   const nFill = v.flags.filter((f) => f.blocking && f.severity !== 'red').length;
   $('#approve-hint').textContent = locked ? '' : v.canApprove ? (v.draft.medicines.length ? 'Ready to approve' : '') : [nRed && `${nRed} must-fix`, nFill && `${nFill} to fill in`].filter(Boolean).join(' · ');
-  $('#approve-hint').className = `small approve-hint ${v.canApprove ? 'ok' : 'blocked'}`;
+  if (!locked && v.canApprove && emptyRx) $('#approve-hint').textContent = 'Say or add a medicine, test or advice first';
+  $('#approve-hint').className = `small approve-hint ${v.canApprove && !emptyRx ? 'ok' : 'blocked'}`;
   $('#btn-lab-photo').disabled = locked;
   // After confirmation: one clear "Hand to patient" panel.
   $('#handoff').hidden = !(locked && v.confirmedAt);
@@ -959,9 +977,9 @@ function renderDraftView() {
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
     const tb = v.teachback;
-    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next: 🧑 Patient view to explain the medicines.';
+    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next, explain it to the patient.';
     const vers = v.versions || [];
-    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText} Then “Agla patient”.`)}
+    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText}`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
       ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }
@@ -1044,7 +1062,7 @@ function scheduleRefresh() {
       renderDrugMentions();
       if (r.relabelled) {
         highlight(r.changed);
-        $('#last-change').textContent = `Speakers re-checked over the whole conversation: ${r.relabelled} line${r.relabelled > 1 ? 's' : ''} relabelled.`;
+        $('#last-change').textContent = `${r.relabelled} line${r.relabelled > 1 ? 's' : ''} moved to the right speaker.`;
         $('#last-change').hidden = false;
       }
       if (r.alerts?.length) onAlerts(r.alerts);
@@ -1467,6 +1485,7 @@ function wire() {
   // "Hand to patient" after confirmation.
   $('#handoff-print').addEventListener('click', () => runAction('print'));
   $('#handoff-pdf').addEventListener('click', () => runAction('download_pdf'));
+  $('#handoff-next').addEventListener('click', () => openNext().catch(showError));
   $('#handoff-send').addEventListener('click', () => runAction('send').catch(showError));
   $('#handoff-qr').addEventListener('click', () => {
     const box = $('#handoff-qr-box');

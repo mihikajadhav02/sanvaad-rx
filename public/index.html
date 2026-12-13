@@ -72,6 +72,9 @@
             <div class="consult-token" id="consult-token"></div>
           </div>
           <button type="button" class="btn btn-quiet btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
+          <ol class="visit-steps" id="visit-steps" aria-label="Visit steps">
+            <li data-step="consent">Consent</li><li data-step="listen">Talk</li><li data-step="review">Review</li><li data-step="handover">Hand over</li>
+          </ol>
           <div class="speaker-toggle" id="speaker-toggle" role="group" aria-label="Who is speaking">
             <button type="button" class="seg active" data-speaker="doctor">Doctor</button>
             <button type="button" class="seg" data-speaker="patient">Patient</button>
@@ -137,15 +140,18 @@
               <details class="more-menu" id="more-menu">
                 <summary class="btn btn-secondary btn-sm" aria-label="More actions">More ▾</summary>
                 <div class="more-list" role="menu">
+                  <div class="more-group">Add to the prescription</div>
                   <label class="more-item" for="template-select">Template
                     <select id="template-select" aria-label="Apply a template"><option value="">Choose…</option></select></label>
-                  <button type="button" class="more-item" id="btn-continue" role="menuitem" title="Pichli dawai continue karo">Continue regular meds</button>
-                  <button type="button" class="more-item" id="btn-undo" role="menuitem" title="Undo the last change (or say “Undo karo”)" disabled>↶ Undo</button>
-                  <button type="button" class="more-item" id="btn-lab-photo" role="menuitem" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">📷 Lab report</button>
-                  <button type="button" class="more-item" id="btn-documents" role="menuitem" title="Medical certificate, fitness certificate, referral letter">📄 Documents</button>
-                  <button type="button" class="more-item" id="btn-readback" role="menuitem">🔊 Read back</button>
-                  <button type="button" class="more-item" id="btn-print" role="menuitem" title="Print karo">🖨 Print</button>
-                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language, then teach-back">🧑 Patient view</button>
+                  <button type="button" class="more-item" id="btn-continue" role="menuitem" title="Pichli dawai continue karo">Continue regular medicines</button>
+                  <button type="button" class="more-item" id="btn-documents" role="menuitem" title="Medical certificate, fitness certificate, referral letter">Certificate or referral</button>
+                  <button type="button" class="more-item" id="btn-lab-photo" role="menuitem" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">Values from a lab report photo</button>
+                  <div class="more-group">Check</div>
+                  <button type="button" class="more-item" id="btn-readback" role="menuitem">Read the prescription aloud</button>
+                  <button type="button" class="more-item" id="btn-undo" role="menuitem" title="Undo the last change (or say “Undo karo”)" disabled>Undo last change</button>
+                  <div class="more-group">Preview</div>
+                  <button type="button" class="more-item" id="btn-print" role="menuitem" title="Print karo">Print preview</button>
+                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language, then teach-back">What the patient sees</button>
                 </div>
               </details>
               <input type="file" id="lab-photo-input" accept="image/*" capture="environment" hidden>
@@ -168,7 +174,10 @@
               <button type="button" class="btn btn-secondary" id="handoff-qr" aria-expanded="false">QR code</button>
             </div>
             <div class="handoff-qr" id="handoff-qr-box" hidden></div>
-            <button type="button" class="btn btn-primary btn-lg btn-explain" id="handoff-explain">🧑 Explain to patient</button>
+            <div class="handoff-final">
+              <button type="button" class="btn btn-primary btn-lg btn-explain" id="handoff-explain">Explain to the patient</button>
+              <button type="button" class="btn btn-secondary btn-lg" id="handoff-next">Next patient</button>
+            </div>
           </div>
         </div>
         <p class="disclaimer">Drafting aid only. The doctor checks and signs every prescription.</p>

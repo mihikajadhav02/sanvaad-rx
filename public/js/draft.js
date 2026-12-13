@@ -197,7 +197,7 @@ export function describeChanges(changes, commands = []) {
       case 'repeated': return `Continued ${c.added.join(', ') || 'nothing (no regular medicines)'}${c.durationDays ? ` for ${c.durationDays} days` : ''}`;
       case 'vitals': return `Vitals: ${Object.entries(c.vitals).map(([k, v]) => `${VITAL_LABEL[k] || k} ${v}`).join(', ')}`;
       case 'tests': return `Tests: ${c.tests.join(', ')}`;
-      case 'follow_up': return `Follow-up ${c.date || '(date?)'}`;
+      case 'follow_up': return `Follow-up ${c.date ? fmtDate(c.date) : '(date?)'}`;
       case 'document': return `Document: ${DOC_LABEL[c.document.kind] || c.document.kind}`;
       case 'complaint': return `Complaint: ${c.text}`;
       case 'advice': return `Advice: ${c.text}`;
