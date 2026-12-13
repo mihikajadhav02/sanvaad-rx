@@ -17,6 +17,7 @@ import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExpla
 import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy, parseAllergy, parseConsentReply } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
+import { sarvamSynthesize, hasSarvamKey } from './providers/sarvam-tts.js';
 import { extractLabValues } from './providers/openai-vision.js';
 import { validateLabValues, LAB_LABEL } from './labphoto.js';
 import { understandDoctorLine, splitAiEdits } from './understanding.js';
@@ -1555,6 +1556,19 @@ export function visitsRouter(store) {
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----
+  // The app's own lines in the Indian voice (Sarvam Bulbul). 503 with fallback 'browser' when there is no key.
+  r.post('/tts/app', async (req, res) => {
+    const text = String(req.body?.text || '').replace(/\s+/g, ' ').trim();
+    const lang = ['mr', 'hi', 'en', 'hg', 'mr-IN', 'hi-IN', 'en-IN'].includes(req.body?.lang) ? req.body.lang : 'en-IN';
+    if (!text || text.length > 1500) return res.status(400).json({ error: 'text required (under 1500 characters)' });
+    if (!hasSarvamKey()) return res.status(503).json({ error: 'SARVAM_API_KEY not set', fallback: 'browser' });
+    try {
+      const out = await sarvamSynthesize(text, lang);
+      res.json({ url: `/api/tts/${out.hash}.mp3`, cached: out.cached, ms: out.ms, voice: `Sarvam Bulbul ${out.voice}` });
+    } catch (e) {
+      res.status(e.status && e.status >= 400 && e.status < 600 ? e.status : 502).json({ error: e.message, fallback: 'browser' });
+    }
+  });
   r.post('/tts', async (req, res) => {
     const text = String(req.body?.text || '').trim();
     const lang = [...LANGS, 'hg'].includes(req.body?.lang) ? req.body.lang : 'en';

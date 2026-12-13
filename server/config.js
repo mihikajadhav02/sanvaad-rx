@@ -68,12 +68,15 @@ export const OPENAI_IMPLEMENTED = { voice: true, understanding: true, tts: true 
 export function providerStatus() {
   const key = hasOpenAIKey();
   const use = (k) => key && OPENAI_IMPLEMENTED[k];
+  const sarvam = (process.env.SARVAM_API_KEY || '').trim().length >= 10; // the Indian voice for the app's own lines
   return {
-    keys: { OPENAI_API_KEY: key ? 'set' : 'not_set' },
+    keys: { OPENAI_API_KEY: key ? 'set' : 'not_set', SARVAM_API_KEY: sarvam ? 'set' : 'not_set' },
     providers: {
       voice: use('voice') ? 'openai' : 'browser',
       understanding: use('understanding') ? 'openai' : 'rules',
       tts: use('tts') ? 'openai' : 'browser',
+      // Consent question, confirmation read-back, Print / PDF / WhatsApp: Sarvam Bulbul when its key is set.
+      appVoice: sarvam ? 'sarvam' : 'browser',
     },
     openaiPending: key && !Object.values(OPENAI_IMPLEMENTED).every(Boolean),
     models: key ? { ...config.models } : null,

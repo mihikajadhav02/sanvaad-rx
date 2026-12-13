@@ -6,7 +6,7 @@ import { renderHealthCard, rememberFold } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
 import { phantomFromSilence } from './vad.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
-import { speak, stopSpeaking, ttsAvailable, MUTED } from './tts.js';
+import { speak, stopSpeaking as stopBrowserSpeech, ttsAvailable, MUTED } from './tts.js';
 import { createDemoPlayer } from './demo.js';
 import { startTour } from './tour.js';
 import { initWelcome } from './welcome.js';
@@ -337,7 +337,7 @@ function setInterim(t) {
 const CONSENT_WORD = /(^|[\s.,!।])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!।])/iu;
 // Speech-to-text often writes a short Marathi "हो" as "Oh." / "O" / "Hoe": as the whole reply, that is a yes.
 const MISHEARD_HO = /^(?:oh|o|hoe|hoo|who|hoh|ohh)(?:[\s.,!।]+(?:oh|o|hoe|hoo|who|hoh|ohh))*[\s.,!।]*$/i;
-const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim()));
+const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 10 && !/\d/.test(text) && CONSENT_WORD.test(text.trim())); // speech-to-text often repeats: "हाँ, ठीक है। हाँ, ठीक है।"
 
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
@@ -532,7 +532,7 @@ async function aglaPatient() {
     // Nothing is saved without the doctor's confirmation: show the card instead of moving on.
     const card = await openConfirmFromServer();
     toast('Confirm this prescription first (say “theek hai”), then “agla patient”.');
-    await say(`Pehle confirm kijiye. ${card?.summary || ''}`);
+    await say(`Pehle confirm kijiye. ${card?.summary || ''}`, { indian: true });
     return;
   }
   closeConfirm();
@@ -540,8 +540,32 @@ async function aglaPatient() {
 }
 
 // ---------------------------------------------------------------- speaking + latency
+// The consent question, the confirmation read-back and "Print, PDF or WhatsApp" use the Indian voice
+// (Sarvam Bulbul, server key) when it is set; everything else, and any failure, uses the browser voice.
+let appClipPlaying = false;
+function stopSpeaking() {
+  stopBrowserSpeech();
+  if (appClipPlaying) { appClipPlaying = false; stopPatientVoice(); }
+}
+async function speakIndian(text, { lang, onStart }) {
+  if (MUTED || state.health?.providers?.appVoice !== 'sarvam') return speak(text, { lang, onStart });
+  try {
+    const r = await api.appVoice(text, lang);
+    appClipPlaying = true;
+    const out = await playHere(r.url, { onStart: () => onStart?.(performance.now(), null) });
+    appClipPlaying = false;
+    if (out.ok) return { voice: 'sarvam' };
+    if (out.blocked) return speak(text, { lang, onStart }); // autoplay blocked: the browser voice still works
+    throw new Error(out.error);
+  } catch (err) {
+    appClipPlaying = false;
+    console.warn(`[voice] Sarvam voice unavailable (${err.message}); using the browser voice`);
+    return speak(text, { lang, onStart });
+  }
+}
+
 let sayToken = 0;
-async function say(text, { lang = READBACK_LANG, timing = null } = {}) {
+async function say(text, { lang = READBACK_LANG, timing = null, indian = false } = {}) {
   if (!text) return;
   const mine = ++sayToken; // a newer readback replaces an older one
   state.lastSaid = { text, lang };
@@ -550,7 +574,7 @@ async function say(text, { lang = READBACK_LANG, timing = null } = {}) {
   state.speaking = true;
   renderMicState();
   const calledAt = performance.now();
-  await speak(text, { lang, onStart: (t) => timing && recordLatency(timing, t, 'readback', t - calledAt) });
+  await (indian ? speakIndian : speak)(text, { lang, onStart: (t) => timing && recordLatency(timing, t, 'readback', t - calledAt) });
   if (mine !== sayToken) return;
   state.speaking = false;
   await sleep(180); // let the room go quiet before listening again
@@ -624,7 +648,7 @@ async function askConsent() {
   const v = state.visit;
   if (!v || v.consent) return;
   $('#consent-status').textContent = '';
-  await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
+  await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang, indian: true });
   // While the question was read out the doctor may have tapped Yes / No, moved on, or the tour started:
   // then there is nothing to listen for.
   if (state.visit?.id !== v.id || state.visit?.consent || document.body.dataset.tour) return;
@@ -660,7 +684,7 @@ async function handleConsentAnswer(text, source) {
     const r = await api.consent(state.visit.id, source === 'tap' ? { answer: text, source } : { text, source });
     applyVisit(r.visit);
     renderAll();
-    await say(r.say.text, { lang: r.say.speechLang });
+    await say(r.say.text, { lang: r.say.speechLang, indian: true });
     // Automatic speakers: after consent the whole consultation is listened to (not in a sample or the tour).
     if (state.auto && r.visit.consent?.answer === 'yes' && eng() && !state.playingId && !document.body.dataset.tour) state.wantListening = true;
     // "No": the mic goes off and stays off. The doctor can type, or tap the mic to dictate on their own.
@@ -697,7 +721,7 @@ async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
   await refreshState();
   renderAll();
   // Not during the tour: it taps Yes itself and never opens the microphone.
-  if (autoConsent && !document.body.dataset.tour && !state.visit.consent && state.visit.status !== 'approved' && ttsAvailable) askConsent();
+  if (autoConsent && !document.body.dataset.tour && !state.visit.consent && state.visit.status !== 'approved' && (ttsAvailable || state.health?.providers?.appVoice === 'sarvam')) askConsent();
 }
 
 function closePatient() {
@@ -1799,7 +1823,7 @@ function wire() {
   });
   $('#btn-approve').addEventListener('click', async () => {
     const card = await openConfirmFromServer().catch(showError);
-    if (card) state.lastSpeech = say(card.summary);
+    if (card) state.lastSpeech = say(card.summary, { indian: true });
   });
   $('#btn-confirm-yes').addEventListener('click', () => answerConfirm('yes', 'button'));
   $('#btn-confirm-back').addEventListener('click', () => answerConfirm('no', 'button'));
@@ -2347,7 +2371,7 @@ async function answerConfirm(text, source, timing = null) {
     const r = await api.confirm(state.visit.id, { text, source });
     if (r.cancelled) {
       closeConfirm();
-      return { spoken: say(r.say, { timing }) };
+      return { spoken: say(r.say, { timing, indian: true }) };
     }
     applyVisit(r.visit);
     if (r.approval?.card) state.card = r.approval.card;
@@ -2358,7 +2382,7 @@ async function answerConfirm(text, source, timing = null) {
     loadFamilyLinks();
     const pending = state.confirm.pendingAction;
     state.confirm.pendingAction = null;
-    const spoken = say(r.say, { timing });
+    const spoken = say(r.say, { timing, indian: true });
     if (pending) spoken.then(() => runAction(pending));
     return { spoken };
   } catch (err) {
@@ -2612,7 +2636,7 @@ const demo = createDemoPlayer({
   approve: async () => {
     await state.chain; // every line said so far is in the draft
     const card = await openConfirmFromServer();
-    if (card) await say(card.summary);
+    if (card) await say(card.summary, { indian: true });
   },
   confirmYes: async () => {
     const r = await answerConfirm('yes', 'button');
@@ -2629,7 +2653,7 @@ const demo = createDemoPlayer({
   askConsentAloud: async () => {
     const v = state.visit;
     $('#consent-status').textContent = '';
-    await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang });
+    await say(v.consentPrompt.text, { lang: v.consentPrompt.speechLang, indian: true });
   },
   answerConsent: async (answer) => {
     const g = state.visit.consentPrompt.giver;

@@ -252,7 +252,7 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.match(shop.pharmacy.wa.text, new RegExp(`^Prescription for Priya S\\. from Dr\\. Anjali Deshpande \\(\\d+ [A-Z][a-z]+ \\d{4}\\)\\. Please keep these ready:\\n1\\. NITROFURANTOIN 100 mg \\(Niftran\\) · 1 capsule · 1-0-1 \\(morning, night\\) · 5 days · After food\\n\\nPrescription \\(PDF\\): http://127\\.0\\.0\\.1:\\d+/print/visit/${id}/rx\\.pdf$`));
   // The shop's message with the PDF link can be fetched again; the visit view's copy has no link.
   assert.equal((await (await fetch(`${base}/api/visits/${id}/pharmacy`)).json()).pharmacy.wa.text, shop.pharmacy.wa.text);
-  assert.doesNotMatch(shop.pharmacy.wa.text, /₹|Sharma|\+91 90000 00061|generic|capsules\b/i);
+  assert.doesNotMatch(shop.pharmacy.wa.text, /₹|Sharma|\+91 96534 78124|generic|capsules\b/i);
   // The visit carries it (the clinic screen shows "Send to <shop>"); the patient's message gets one line.
   assert.equal((await (await fetch(`${base}/api/visits/${id}`)).json()).visit.pharmacy.name, 'Karve Road Chemists');
   const share2 = await (await fetch(`${base}/api/visits/${id}/share`)).json();
@@ -279,7 +279,7 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   const b2 = await post('/visits/open/p-ramesh', { fresh: true });
   await post(`/visits/${b2.visit.id}/utterance`, { text: 'Dolo 650 teen vela paach divas' });
   assert.equal((await post(`/visits/${b2.visit.id}/pharmacy`, { name: 'Shree Medical' })).status, 409);
-  assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
+  assert.match(share.links[0].url, /^https:\/\/wa\.me\/919653478124\?text=Hello%20Priya/);
   assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key
 });

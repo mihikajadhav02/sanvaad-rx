@@ -89,7 +89,8 @@ test('GET /api/health reports providers without any secret values', async () => 
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.keys.OPENAI_API_KEY, 'not_set');
-  assert.deepEqual(body.providers, { voice: 'browser', understanding: 'rules', tts: 'browser' });
+  assert.deepEqual(body.providers, { voice: 'browser', understanding: 'rules', tts: 'browser', appVoice: 'browser' });
+  assert.equal(body.keys.SARVAM_API_KEY, 'not_set');
   assert.equal(body.models, null);
 });
 
@@ -241,7 +242,8 @@ test('find patient: searches everyone on record by name, phone or token, not jus
   assert.equal(vikas[0].inQueue, false);
   assert.equal(vikas[0].lastVisit, '2026-10-08');
   assert.deepEqual((await get('more')).map((p) => p.id), ['p-vikas'], 'surname');
-  assert.deepEqual((await get('00081')).map((p) => p.id), ['p-shalini'], 'phone digits');
+  assert.equal((await get('78124')).length, 8, 'phone digits (every demo patient has the same demo number)');
+  assert.deepEqual((await get('0000 0000')), [], 'the clinic phone is not a patient');
   assert.deepEqual((await get('14')).map((p) => p.id), ['p-kamala'], 'token');
   assert.deepEqual(await get('zzz'), []);
   assert.equal(all[0].allergies, undefined, 'no clinical detail in search results');
