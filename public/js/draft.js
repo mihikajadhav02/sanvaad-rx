@@ -160,13 +160,13 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
   return `
   <div class="draft-grid">
     ${draft.complaints.length ? `<div class="draft-box wide" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>` : ''}
-    <div class="draft-box wide draft-meds" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
+    ${locked && !draft.medicines.length ? '' : `<div class="draft-box wide draft-meds" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
       ${draft.medicines.length || !locked
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
         : ''}
       ${!draft.medicines.length && !locked ? '<div class="muted small">Say “Paracetamol 650 teen baar paanch din”, or tap “+ Add medicine”.</div>' : ''}
       ${flagsFolded(general)}
-    </div></div>
+    </div></div>`}
     ${shown('vitals') ? box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>') : ''}
     ${shown('findings') ? box('findings', 'Findings', draft.findings.length ? esc(draft.findings.join(', ')) : '<span class="muted">–</span>') : ''}
     ${shown('diagnosis') ? box('diagnosis', 'Diagnosis', draft.diagnosis ? esc(draft.diagnosis) : '<span class="muted">–</span>') : ''}
@@ -174,7 +174,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
     ${shown('advice') ? box('advice', 'Advice', list(draft.advice, (a) => `<li>${a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`}</li>`, '–')) : ''}
     ${shown('followUp') ? box('followUp', 'Follow-up', fu ? (fu.date ? esc(fmtDate(fu.date)) : '<span class="missing-text">Date?</span>') + (fu.days ? ` <span class="muted">(${esc(fu.days)} days)</span>` : '') : '<span class="muted">–</span>') : ''}
     ${addChips}
-    ${draft.documents.length ? `<div class="draft-box wide"><div class="draft-label">Documents</div><div class="draft-body">${list(draft.documents, (d, i) => `<li>${['medical_certificate', 'fitness_certificate', 'referral'].includes(d.kind) ? `<button type="button" class="btn-link" data-print-doc="${i}">🖨</button> ` : ''}${esc(DOC_LABEL[d.kind] || d.kind)}${d.days ? `, ${esc(d.days)} days` : ''}${d.reason ? `, ${esc(d.reason.toLowerCase())}` : ''}${d.kind === 'referral' ? ` to ${d.specialty ? esc(d.specialty) : '<span class="missing-text">which specialty?</span>'}` : ''}</li>`, '')}</div></div>` : ''}
+    ${draft.documents.length ? `<div class="draft-box wide"><div class="draft-label">Documents</div><div class="draft-body">${list(draft.documents, (d, i) => `<li>${esc(DOC_LABEL[d.kind] || d.kind)}${d.days ? `, ${esc(d.days)} day${d.days === 1 ? '' : 's'}` : ''}${d.from ? ` from ${esc(fmtDate(d.from, { short: true }))}` : ''}${d.reason ? `, ${esc(d.reason.toLowerCase())}` : ''}${d.kind === 'referral' ? ` to ${d.specialty ? esc(d.specialty) : '<span class="missing-text">which specialty?</span>'}` : ''}${['medical_certificate', 'fitness_certificate', 'referral'].includes(d.kind) ? ` <button type="button" class="btn-link" data-print-doc="${i}">${locked ? 'Print' : 'Preview'}</button>` : ''}${locked ? '' : ` <button type="button" class="btn-link" data-edit-doc="${i}">Edit</button> <button type="button" class="btn-link" data-remove-doc="${i}">Remove</button>`}</li>`, '')}</div></div>` : ''}
     ${draft.notes.length ? `<div class="draft-box wide"><div class="draft-label">Not understood (kept as notes)</div><div class="draft-body">${list(draft.notes, (n) => `<li class="muted">${esc(n)}</li>`, '')}</div></div>` : ''}
   </div>`;
 }

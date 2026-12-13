@@ -159,15 +159,19 @@ const pronoun = (p) => (p.sex === 'M' ? { title: 'Mr.', he: 'He', his: 'his', hi
 /** Medical (or fitness) certificate prefilled from the visit. */
 export function renderCertificate({ doc, session, patient, doctor, date }) {
   const pr = pronoun(patient);
-  const diagnosis = session.draft.diagnosis || session.draft.complaints.map((c) => c.en).filter(Boolean)[0] || 'the illness recorded today';
+  // The certificate's own wording first, then the diagnosis, then the complaint; never a vague placeholder.
+  const diagnosis = doc.illness || session.draft.diagnosis || session.draft.complaints.map((c) => c.en).filter(Boolean)[0] || '______________________';
   let text;
   if (doc.kind === 'fitness_certificate') {
-    text = `This is to certify that I have examined ${pr.title} <strong>${esc(patient.name)}</strong>, aged ${esc(patient.age)} years, on ${esc(fmtDate(date))}. ${pr.he} is medically fit to resume ${pr.his} normal activities.`;
+    text = `This is to certify that I have examined ${pr.title} <strong>${esc(patient.name)}</strong>, aged ${esc(patient.age)} years, on ${esc(fmtDate(date))}. ${pr.he} is medically fit to resume ${pr.his} normal activities${doc.from ? ` from ${esc(fmtDate(doc.from))}` : ''}.`;
   } else {
     const days = doc.days || null;
-    const to = days ? addDays(date, days - 1) : null;
-    text = `This is to certify that ${pr.title} <strong>${esc(patient.name)}</strong>, aged ${esc(patient.age)} years, was examined by me on ${esc(fmtDate(date))} and is suffering from <strong>${esc(diagnosis.toLowerCase())}</strong>.
-      ${days ? `${pr.he} is advised ${esc((doc.reason || 'rest').toLowerCase())} for <strong>${esc(days)} (${inWords(days)}) day${days === 1 ? '' : 's'}</strong>, from ${esc(fmtDate(date))} to ${esc(fmtDate(to))}.` : `${pr.he} is advised ${esc((doc.reason || 'rest').toLowerCase())} for <strong>____ days</strong>.`}`;
+    // The leave can start before the visit ("ill since the 10th"); the examination date is always the real one.
+    const from = doc.from || date;
+    const to = days ? addDays(from, days - 1) : null;
+    const since = from < date ? `has been suffering since ${esc(fmtDate(from))} from` : 'is suffering from';
+    text = `This is to certify that ${pr.title} <strong>${esc(patient.name)}</strong>, aged ${esc(patient.age)} years, was examined by me on ${esc(fmtDate(date))} and ${since} <strong>${esc(diagnosis.toLowerCase())}</strong>.
+      ${days ? `${pr.he} is advised ${esc((doc.reason || 'rest').toLowerCase())} for <strong>${esc(days)} (${inWords(days)}) day${days === 1 ? '' : 's'}</strong>, from ${esc(fmtDate(from))} to ${esc(fmtDate(to))}.` : `${pr.he} is advised ${esc((doc.reason || 'rest').toLowerCase())} for <strong>____ days</strong>.`}`;
   }
   const body = `${letterhead(doctor)}
     <div class="pt"><div><span class="k">Certificate No.</span> MC-${esc(session.id.slice(0, 8).toUpperCase())}</div><div><span class="k">Date</span> ${esc(fmtDate(date))}</div></div>

@@ -598,6 +598,32 @@ export function visitsRouter(store) {
           else v[k] = String(x).trim();
         }
         draft.vitals = v;
+      } else if (field === 'documents') {
+        // Certificates / referral letters edited by hand: days, the date the leave starts (it may be before
+        // today: the patient was ill from the 10th), the reason, the specialty. The examination date itself
+        // is always the real visit date.
+        if (!Array.isArray(value)) return res.status(422).json({ error: 'documents must be a list' });
+        const KINDS = new Set(['medical_certificate', 'fitness_certificate', 'referral', 'lab_order']);
+        const today = todayISO();
+        const out = [];
+        for (const d of value) {
+          if (!KINDS.has(d?.kind)) return res.status(422).json({ error: 'Unknown document.' });
+          const doc = { ...d };
+          if (d.days === '' || d.days == null) doc.days = null;
+          else if (!(Number(d.days) >= 1 && Number(d.days) <= 90)) return res.status(422).json({ error: 'Rest days must be between 1 and 90.' });
+          else doc.days = Math.round(Number(d.days));
+          if (!d.from) delete doc.from;
+          else {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(d.from)) return res.status(422).json({ error: 'The start date must be a date.' });
+            const diff = Math.round((new Date(`${d.from}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000);
+            if (diff < -90 || diff > 30) return res.status(422).json({ error: 'The start date must be within 90 days before today or 30 days after.' });
+          }
+          if (d.reason != null) doc.reason = String(d.reason).trim().slice(0, 80) || null;
+          if (d.specialty != null) doc.specialty = String(d.specialty).trim().slice(0, 40) || null;
+          if (d.illness != null) doc.illness = String(d.illness).trim().slice(0, 80) || null;
+          out.push(doc);
+        }
+        draft.documents = out;
       } else return res.status(400).json({ error: 'unknown field' });
       label = `edited ${{ followUp: 'follow-up' }[field] || field}`;
       changes = [{ kind: field === 'followUp' ? 'follow_up' : 'manual', field, date: draft.followUp?.date ?? null }];
@@ -646,7 +672,12 @@ export function visitsRouter(store) {
     // Spoken in the room: never names a warning (they are on screen for the doctor).
     const summary = blocking.length
       ? 'Pehle screen dekhiye.'
-      : `${n} medicine${n === 1 ? '' : 's'}${d.tests.length ? `, ${d.tests.length} test${d.tests.length === 1 ? '' : 's'}` : ''}${fu ? `, follow-up ${fu}` : ''}. Confirm?`;
+      : `${[
+        n ? `${n} medicine${n === 1 ? '' : 's'}` : null,
+        d.tests.length ? `${d.tests.length} test${d.tests.length === 1 ? '' : 's'}` : null,
+        ...d.documents.map((x) => ({ medical_certificate: `medical certificate${x.days ? ` for ${x.days} day${x.days === 1 ? '' : 's'}` : ''}`, fitness_certificate: 'fitness certificate', referral: `referral${x.specialty ? ` to ${x.specialty}` : ''}` })[x.kind]).filter(Boolean),
+        fu ? `follow-up ${fu}` : null,
+      ].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase()) || 'Nothing yet'}. Confirm?`;
     return {
       patient: { name: p.name, age: p.age, sex: p.sex, phone: p.phone || null },
       allergies: (p.allergies || []).map((a) => `${a.name}${a.reaction ? ` (${a.reaction.toLowerCase()})` : ''}`),

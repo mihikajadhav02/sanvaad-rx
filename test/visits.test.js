@@ -431,3 +431,31 @@ test('AI suggestion endpoint: unknown suggestion is a clear 404; a fresh visit h
   assert.equal(r.status, 404);
   assert.match(r.error, /no longer open/);
 });
+
+test('certificate-only visit: no empty prescription; the certificate is editable and can be backdated', async () => {
+  const a = await post('/visits/open/p-irfan');
+  const id = a.visit.id;
+  await post(`/visits/${id}/consent`, { answer: 'yes' });
+  const u = await post(`/visits/${id}/utterance`, { text: '2 din ka medical certificate banao' });
+  assert.deepEqual(u.visit.draft.medicines, []);
+  const doc = u.visit.draft.documents[0];
+  assert.equal(doc.kind, 'medical_certificate');
+  // Card says what is being confirmed: the certificate, not "0 medicines".
+  const card = await (await fetch(`${base}/api/visits/${id}/confirm-card`)).json();
+  assert.match(card.card?.summary || card.summary, /^Medical certificate for 2 days\. Confirm\?$/);
+  // Backdated: leave from two days ago, 3 days.
+  const d = new Date(); d.setDate(d.getDate() - 2);
+  const from = d.toISOString().slice(0, 10);
+  const e = await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: [{ ...doc, days: 3, from }] });
+  assert.equal(e.status, 200);
+  assert.equal(e.visit.draft.documents[0].from, from);
+  assert.equal(e.visit.draft.documents[0].days, 3);
+  // Out of range and malformed dates are refused with a clear message.
+  assert.equal((await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: [{ ...doc, from: '2020-01-01' }] })).status, 422);
+  assert.match((await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: [{ ...doc, days: 0 }] })).error, /between 1 and 90/);
+  // The printed certificate (after confirming): examined today, ill since the start date, rest from the start date.
+  assert.equal((await post(`/visits/${id}/confirm`, { text: 'haan' })).confirmed, true);
+  const html = await (await fetch(`${base}/print/visit/${id}/doc/0`)).text();
+  assert.match(html, /has been suffering since/);
+  assert.match(html, /for <strong>3 \(three\) days<\/strong>/i);
+});

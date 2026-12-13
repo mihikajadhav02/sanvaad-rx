@@ -843,6 +843,44 @@ function renderStage() {
   });
 }
 
+const localToday = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
+/** Edit a certificate / referral by hand: days, the start date (can be backdated), the reason, the specialty. */
+async function editDocument(index, remove = false) {
+  const v = state.visit;
+  const docs = structuredClone(v.draft.documents);
+  const d = docs[Number(index)];
+  if (!d) return;
+  if (remove) {
+    docs.splice(Number(index), 1);
+  } else {
+    const cert = d.kind === 'medical_certificate';
+    const fields = d.kind === 'referral'
+      ? [{ name: 'specialty', label: 'Refer to (specialty)', value: d.specialty || '', maxlength: 40, full: true }, { name: 'reason', label: 'Reason', value: d.reason || '', maxlength: 80, full: true }]
+      : [
+        ...(cert ? [{ name: 'days', label: 'Rest days', type: 'number', min: 1, max: 90, value: d.days ?? '' }] : []),
+        { name: 'from', label: cert ? 'Leave starts on' : 'Fit to resume from', type: 'date', value: d.from || localToday() },
+        ...(cert ? [{ name: 'illness', label: 'Suffering from', value: d.illness || v.draft.diagnosis || v.draft.complaints.map((c) => c.en).filter(Boolean)[0] || '', placeholder: 'e.g. viral fever', maxlength: 80, full: true },
+          { name: 'reason', label: 'Advised', value: d.reason || 'rest', maxlength: 80, full: true }] : []),
+      ];
+    const x = await askForm({
+      title: `Edit ${DOC_NAME[d.kind]?.toLowerCase() || 'document'}`,
+      intro: cert ? 'The leave can start before today (for example, ill since the 10th). The certificate always shows today as the date you examined the patient.' : '',
+      submit: 'Save', fields,
+      validate: (y) => (cert && !(Number(y.days) >= 1) ? ['days', 'How many days?'] : d.kind === 'referral' && !y.specialty.trim() ? ['specialty', 'Which specialty?'] : null),
+    });
+    if (!x) return;
+    Object.assign(d, x, cert ? { days: Number(x.days) } : {});
+    if (d.from === localToday()) delete d.from;
+  }
+  try {
+    const r = await api.edit(v.id, { op: 'set', field: 'documents', value: docs });
+    applyVisit(r.visit);
+    renderAll();
+  } catch (err) {
+    showError(err);
+  }
+}
+
 function renderAll() {
   const fhirOk = Boolean(state.visit && (state.visit.status === 'approved' || state.visit.amending));
   $('#btn-export-fhir').disabled = !fhirOk;
@@ -972,12 +1010,24 @@ function renderDraftView() {
   $('#btn-lab-photo').disabled = locked;
   // After confirmation: one clear "Hand to patient" panel.
   $('#handoff').hidden = !(locked && v.confirmedAt);
+  if (locked && v.confirmedAt) {
+    const papers = visitPapers(v);
+    const rxPaper = papers.find((p) => p.key === 'rx');
+    $('#handoff-rx-row').hidden = !rxPaper;
+    $('#handoff-rx-detail').textContent = rxPaper?.detail || '';
+    if (!rxPaper) $('#handoff-qr-box').hidden = true;
+    $('#handoff-docs').innerHTML = papers.filter((p) => p.key !== 'rx').map((p) => `<div class="paper"><div class="paper-name">${esc(p.label)} <span class="paper-detail">${esc(p.detail)}</span></div>
+      <div class="handoff-row"><button type="button" class="btn btn-secondary" data-print-paper="${esc(p.key)}">Print</button></div></div>`).join('');
+    // Nothing to explain without medicines: then "Next patient" is the next step.
+    $('#handoff-explain').hidden = !v.draft.medicines.length;
+    $('#handoff-next').className = `btn ${v.draft.medicines.length ? 'btn-secondary' : 'btn-primary'} btn-lg`;
+  }
   const ab = $('#approved-banner');
   ab.hidden = !locked;
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
     const tb = v.teachback;
-    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : ' Next, explain it to the patient.';
+    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
     const vers = v.versions || [];
     ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText}`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
@@ -1486,6 +1536,10 @@ function wire() {
   $('#handoff-print').addEventListener('click', () => runAction('print'));
   $('#handoff-pdf').addEventListener('click', () => runAction('download_pdf'));
   $('#handoff-next').addEventListener('click', () => openNext().catch(showError));
+  $('#handoff-docs').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-print-paper]');
+    if (b) openPrint(b.dataset.printPaper);
+  });
   $('#handoff-send').addEventListener('click', () => runAction('send').catch(showError));
   $('#handoff-qr').addEventListener('click', () => {
     const box = $('#handoff-qr-box');
@@ -1724,6 +1778,11 @@ function handleEditClick(e) {
     $(`#draft [data-edit-box="${state.editingBox}"] input, #draft [data-edit-box="${state.editingBox}"] textarea`)?.focus();
     return true;
   }
+  const editDoc = t.closest('[data-edit-doc], [data-remove-doc]');
+  if (editDoc && state.visit?.status !== 'approved') {
+    editDocument(editDoc.dataset.editDoc ?? editDoc.dataset.removeDoc, editDoc.hasAttribute('data-remove-doc'));
+    return true;
+  }
   const boxEl = t.closest('[data-edit-box]');
   if (boxEl && !t.closest('button, a') && state.visit?.status !== 'approved') {
     if (state.editingBox === boxEl.dataset.editBox) return true; // typing inside it
@@ -1910,10 +1969,11 @@ function renderConfirm() {
     <div class="cc-allergy ${card.allergies.length ? '' : 'none'}">${card.allergies.length ? `ALLERGIES: ${esc(card.allergies.join(', '))}` : 'No known allergies'}</div>
     ${card.medicines.length ? `<table class="cc-meds"><thead><tr><th>Medicine</th><th>When</th><th>Days</th><th>Food</th></tr></thead><tbody>
       ${card.medicines.map((m) => `<tr><td><strong>${esc(m.name)}</strong>${m.dose ? ` · ${esc(m.dose)}` : ''}</td><td>${esc(m.frequency || '?')}<div class="muted small">${esc(m.when || '')}</div></td><td>${m.days != null ? esc(m.days) : '?'}</td><td>${esc(m.food || '—')}</td></tr>`).join('')}
-    </tbody></table>` : '<div class="cc-row muted">No medicines.</div>'}
+    </tbody></table>` : state.visit?.draft.documents.length ? '' : '<div class="cc-row muted">No medicines.</div>'}
+    ${(state.visit?.draft.documents || []).length ? `<div class="cc-row"><span class="cc-k">Documents</span>${esc(visitPapers(state.visit).filter((p) => p.key !== 'rx' && p.key !== 'lab').map((p) => `${p.label}${p.detail ? `, ${p.detail}` : ''}`).join(' · '))}</div>` : ''}
     ${card.tests.length ? `<div class="cc-row"><span class="cc-k">Tests</span>${esc(card.tests.join(', '))}</div>` : ''}
     ${card.advice.length ? `<div class="cc-row"><span class="cc-k">Advice</span>${esc(card.advice.join(' · '))}</div>` : ''}
-    <div class="cc-row"><span class="cc-k">Follow-up</span>${card.followUp ? esc(fmtDate(card.followUp)) : '—'}</div>
+    ${card.followUp || card.medicines.length ? `<div class="cc-row"><span class="cc-k">Follow-up</span>${card.followUp ? esc(fmtDate(card.followUp)) : '—'}</div>` : ''}
     ${card.overridden.map((o) => `<div class="cc-override">Overridden: ${esc(o.message)} <em>Reason: ${esc(o.reason)}</em></div>`).join('')}
     ${card.blocking.map((b) => `<div class="cc-block">● ${esc(b.message)}</div>`).join('')}`;
   $('#confirm-say').textContent = confirmed ? 'Confirmed ✓' : card.summary;
@@ -1929,7 +1989,15 @@ function renderConfirm() {
     qr.innerHTML = `<img src="/api/visits/${encodeURIComponent(state.visit.id)}/qr.svg?px=168" width="168" height="168" alt="QR code to the patient's page">
       <div><strong>Patient scans this</strong><div class="small muted">Their medicines, read aloud in their language, on their own phone.</div><div class="small qr-link" id="confirm-qr-link"></div></div>`;
   }
-  $('#confirm-title').textContent = confirmed ? 'Print, PDF or WhatsApp' : 'Confirm before printing or sending';
+  // A certificate-only visit has nothing to send as a prescription: just print its papers.
+  const rx = hasRx(state.visit);
+  const first = state.visit ? visitPapers(state.visit)[0] : null;
+  $('#act-pdf').hidden = !rx;
+  $('#act-send').hidden = !rx;
+  $('#confirm-family').hidden = !rx;
+  if (!rx) qr.hidden = true;
+  $('#act-print').textContent = rx || !first ? 'Print' : `Print ${first.label.toLowerCase()}`;
+  $('#confirm-title').textContent = confirmed ? (rx ? 'Print, PDF or WhatsApp' : 'Print') : 'Confirm before printing';
 }
 
 /** Answer the open card by voice/typing/tap. Returns { spoken } if handled, or null if it was an edit. */
@@ -2029,6 +2097,24 @@ async function sendWhatsApp() {
 
 // ---------------------------------------------------------------- print preview
 const PRINTABLE = new Set(['medical_certificate', 'fitness_certificate', 'referral']);
+/** A visit hands over papers, not always a prescription: the prescription only if it has something on it,
+ *  then each certificate / referral letter, then the lab order. */
+function hasRx(v) {
+  const d = v?.draft;
+  return Boolean(d && (d.medicines.length || d.advice.length || d.followUp));
+}
+function visitPapers(v) {
+  const d = v.draft;
+  const papers = [];
+  if (hasRx(v)) papers.push({ key: 'rx', label: 'Prescription', detail: d.medicines.length ? `${d.medicines.length} medicine${d.medicines.length === 1 ? '' : 's'}` : '' });
+  d.documents.forEach((doc, i) => {
+    if (!PRINTABLE.has(doc.kind)) return;
+    const detail = doc.kind === 'referral' ? (doc.specialty ? `to ${doc.specialty}` : '') : doc.days ? `${doc.days} day${doc.days === 1 ? '' : 's'}` : '';
+    papers.push({ key: String(i), label: DOC_NAME[doc.kind], detail });
+  });
+  if (d.tests.length) papers.push({ key: 'lab', label: DOC_NAME.lab_order, detail: d.tests.join(', ') });
+  return papers;
+}
 const DOC_NAME = { rx: 'Prescription', medical_certificate: 'Medical certificate', fitness_certificate: 'Fitness certificate', referral: 'Referral letter', lab_order: 'Lab order' };
 
 /** Open the A4 preview: 'rx' or a document index. */
@@ -2039,12 +2125,10 @@ function openPrint(which = 'rx') {
     openConfirmFromServer('print');
     return;
   }
-  const tabs = [{ key: 'rx', label: DOC_NAME.rx, url: `/print/visit/${v.id}/rx` }];
-  v.draft.documents.forEach((d, i) => {
-    if (PRINTABLE.has(d.kind)) tabs.push({ key: String(i), label: DOC_NAME[d.kind], url: `/print/visit/${v.id}/doc/${i}` });
-  });
-  if (v.draft.tests.length) tabs.push({ key: 'lab', label: DOC_NAME.lab_order, url: `/print/visit/${v.id}/lab` });
-  tabs.push({ key: 'pdf', label: 'PDF', url: `/print/visit/${v.id}/rx.pdf?inline=1` });
+  const url = (k) => (k === 'rx' ? `/print/visit/${v.id}/rx` : k === 'lab' ? `/print/visit/${v.id}/lab` : `/print/visit/${v.id}/doc/${k}`);
+  const tabs = visitPapers(v).map((p) => ({ key: p.key, label: p.label, url: url(p.key) }));
+  if (hasRx(v)) tabs.push({ key: 'pdf', label: 'PDF', url: `/print/visit/${v.id}/rx.pdf?inline=1` });
+  if (!tabs.length) return toast('Nothing to print yet.', true);
   const current = tabs.find((t) => t.key === String(which)) || tabs[0];
   $('#print-tabs').innerHTML = tabs.map((t) => `<button type="button" class="seg ${t === current ? 'active' : ''}" data-print-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('');
   $('#print-frame').src = current.url;

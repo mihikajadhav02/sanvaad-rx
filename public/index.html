@@ -166,14 +166,18 @@
             <span class="small muted" id="approve-hint"></span>
           </div>
           <div class="handoff" id="handoff" hidden>
-            <div class="handoff-title">Hand to patient</div>
-            <div class="handoff-row">
-              <button type="button" class="btn btn-secondary" id="handoff-print">🖨 Print</button>
-              <button type="button" class="btn btn-secondary" id="handoff-pdf">⬇ PDF</button>
+            <div class="handoff-title">Hand to the patient</div>
+            <div class="paper" id="handoff-rx-row">
+              <div class="paper-name">Prescription <span class="paper-detail" id="handoff-rx-detail"></span></div>
+              <div class="handoff-row">
+              <button type="button" class="btn btn-secondary" id="handoff-print">Print</button>
+              <button type="button" class="btn btn-secondary" id="handoff-pdf">PDF</button>
               <button type="button" class="btn btn-secondary" id="handoff-send">WhatsApp</button>
               <button type="button" class="btn btn-secondary" id="handoff-qr" aria-expanded="false">QR code</button>
+              </div>
             </div>
             <div class="handoff-qr" id="handoff-qr-box" hidden></div>
+            <div id="handoff-docs"></div>
             <div class="handoff-final">
               <button type="button" class="btn btn-primary btn-lg btn-explain" id="handoff-explain">Explain to the patient</button>
               <button type="button" class="btn btn-secondary btn-lg" id="handoff-next">Next patient</button>
@@ -282,9 +286,9 @@
       <div class="confirm-actions" id="confirm-actions" hidden>
         <p class="small muted">Confirmed. Say “print karo”, “PDF download karo” or “WhatsApp bhejo”, or tap:</p>
         <div class="confirm-action-row">
-          <button type="button" class="btn btn-secondary btn-lg" id="act-print">🖨 Print</button>
-          <button type="button" class="btn btn-secondary btn-lg" id="act-pdf">⬇ Download PDF</button>
-          <button type="button" class="btn btn-wa btn-lg" id="act-send">🟢 Send on WhatsApp</button>
+          <button type="button" class="btn btn-secondary btn-lg" id="act-print">Print</button>
+          <button type="button" class="btn btn-secondary btn-lg" id="act-pdf">Download PDF</button>
+          <button type="button" class="btn btn-wa btn-lg" id="act-send">Send on WhatsApp</button>
         </div>
         <div class="confirm-family small" id="confirm-family"></div>
         <div class="confirm-qr" id="confirm-qr" hidden></div>

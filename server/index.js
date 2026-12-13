@@ -169,7 +169,7 @@ export function createApp({ store = createStore() } = {}) {
     }
     // Nothing prints or downloads until the doctor has confirmed the final card.
     if (!session.confirmedAt) {
-      sendMessagePage(res, 403, 'Not confirmed yet', 'Confirm the prescription first: say “theek hai” on the confirmation card, or tap Confirm.');
+      sendMessagePage(res, 403, 'Not confirmed yet', 'Confirm the visit first: say “theek hai” on the confirmation card, or tap Confirm.');
       return null;
     }
     const patient = store.db.patients[session.patientId];
