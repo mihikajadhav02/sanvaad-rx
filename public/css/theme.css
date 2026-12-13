@@ -428,3 +428,19 @@ button, input, select, textarea { font-family: inherit; }
 .consent-label:has(#consent-giver:empty), .consent-status:empty { display: none; }
 .visit-steps li.declined { color: #b45309; border-top-color: #f59e0b; }
 .visit-steps li.declined::before { content: "✗ "; }
+.flag-src, .sp-src, .sp-amber { display: none !important; }
+
+/* ---------- desktop: app bar at the bottom (like WhatsApp / Instagram), spread across the screen ---------- */
+@media (min-width: 761px) {
+  body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+  body > :not(.rail) { grid-column: 1; }
+  .app-header.rail { grid-column: 1; grid-row: 5; height: auto; flex-direction: row; align-items: center; justify-content: space-between; gap: 1rem;
+    padding: 0.3rem 1.4rem; border-right: 0; border-top: 1px solid var(--line); }
+  .rail .app-brand { flex-direction: row; margin: 0; gap: 0.55rem; min-width: 150px; }
+  .rail .brand-mark { width: 32px; height: 32px; font-size: 1.1rem; border-radius: 9px; }
+  .rail .brand-name { font-size: 1rem; color: var(--ink); }
+  .rail-nav { flex-direction: row; flex: 1; justify-content: space-evenly; max-width: 760px; margin: 0 auto; }
+  .rail-btn { width: auto; min-width: 104px; padding: 0.4rem 0.6rem 0.35rem; }
+  .rail .status-chip { margin: 0; min-width: 150px; flex-direction: row; justify-content: flex-end; gap: 0.4rem; font-size: 0.8rem; }
+  .workspace { grid-row: 4; }
+}

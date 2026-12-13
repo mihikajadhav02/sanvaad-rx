@@ -993,7 +993,7 @@ function renderConsent() {
 function renderTranscript() {
   const el = $('#transcript');
   const lines = state.visit?.transcript || [];
-  const SRC = { openai: 'voice · OpenAI', browser: 'voice · browser', typed: 'typed', button: 'button', sample: 'sample visit' };
+  const SRC = {}; // no engine / source labels on screen
   el.innerHTML = lines.length
     ? lines
         .map((l) => {
@@ -1004,7 +1004,7 @@ function renderTranscript() {
             ? `<button type="button" class="who who-flip" data-flip="${esc(l.id)}" title="Tap if this was the ${l.speaker === 'doctor' ? 'patient' : 'doctor'}" aria-label="${name}: tap to change to ${l.speaker === 'doctor' ? 'Patient' : 'Doctor'}">${name} ⇄</button>`
             : `<span class="who">${name}</span>`;
           const tag = l.speakerUncertain ? ' <span class="check-speaker">check speaker</span>' : l.speakerBy === 'ai' ? ' <span class="muted small">(AI)</span>' : '';
-          return `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}${l.undone ? ' undone' : ''}"${l.undone ? ' title="Undone"' : ''}>${who}${tag} ${esc(l.text)}<span class="src">${esc(SRC[l.source] || l.source || '')}${l.movedFromDoctor ? ' · moved' : ''}</span></div>`;
+          return `<div class="line line-${esc(l.speaker)} ${l.movedFromDoctor ? 'moved' : ''}${l.undone ? ' undone' : ''}"${l.undone ? ' title="Undone"' : ''}>${who}${tag} ${esc(l.text)}<span class="src"></span></div>`;
         })
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
@@ -2508,13 +2508,12 @@ function renderSafetyPop() {
   // One red alert at a time (alert fatigue); the rest wait their turn, amber checks are only counted.
   const a = items[0];
   const amberCount = flags.filter((f) => f.severity === 'amber' && !f.overridden).length;
-  box.innerHTML = `<div class="sp-head"><span>⛔ Must fix · only you see this${items.length > 1 ? ` · 1 of ${items.length}` : ''}</span><button type="button" class="btn-link" data-pop-close aria-label="Close the pop-up (the alert stays by the medicine)">×</button></div>
+  box.innerHTML = `<div class="sp-head"><span>⛔ Must fix${items.length > 1 ? ` · 1 of ${items.length}` : ''}</span><button type="button" class="btn-link" data-pop-close aria-label="Close the pop-up (the alert stays by the medicine)">×</button></div>
     ${[a].map((a) => `<div class="sp-item">
       <div class="sp-msg"><strong>${esc(med(a.medId)?.generic || 'Prescription')}:</strong> ${esc(a.message)}</div>
-      ${a.rule || a.source ? `<div class="sp-src">Why: ${esc(a.rule || '')}${a.rule && a.source ? ' · ' : ''}${esc(a.source || '')}</div>` : ''}
       <div class="sp-actions">${a.code === 'not_in_list' ? `<button type="button" class="btn btn-primary btn-sm" data-own-med="${esc(a.medId)}">Add to my medicines</button>` : ''}${a.medId ? `<button type="button" class="btn btn-secondary btn-sm" data-change-med="${esc(a.medId)}">Change</button>` : ''}${a.code !== 'ambiguous' ? `<button type="button" class="btn btn-secondary btn-sm" data-override="${esc(a.id)}">Override with reason…</button>` : ''}</div>
     </div>`).join('')}
-    ${amberCount ? `<div class="sp-amber">+ ${amberCount} non-blocking check${amberCount > 1 ? 's' : ''} folded by the medicines</div>` : ''}`;
+`;
 }
 
 // ---------------------------------------------------------------- patient questions (doctor side)

@@ -21,7 +21,7 @@ test('the setting exists, is off by default, and gates every spoken alert', () =
   assert.doesNotMatch(app, /Pehle warning theek kijiye/);
   assert.match(app, /data-change-med=.*Change<\/button>/);
   assert.match(app, /Override with reason…/);
-  assert.match(read('js/draft.js'), /flag-src/);
+  assert.doesNotMatch(read('js/draft.js'), /Why: /); // no rule / source labels on screen (doctor feedback: keep it clean)
 });
 
 test('readbacks never carry a safety warning', () => {
