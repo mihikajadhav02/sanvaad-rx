@@ -85,13 +85,41 @@ export function renderHealthCard(card) {
     ...bg.lifestyle.map((s) => `<li>${esc(s)}</li>`),
   ];
 
+  // Each section opens and closes (like an accordion); what the doctor opened is remembered.
+  // Alerts and current medicines start open; the rest start folded with a count.
+  const fold = (key, title, body, { count = null, cls = '' } = {}) => `<details class="hc-box hc-fold ${cls}" data-fold="${key}"${foldOpen(key) ? ' open' : ''}>
+      <summary><h3>${title}</h3>${count != null ? `<span class="hc-count">${count}</span>` : ''}</summary>
+      <div class="hc-fold-body">${body}</div></details>`;
   return `${head}
-    <div class="hc-box hc-alerts"><h3>Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}</div>
-    <div class="hc-box"><h3>Current medicines</h3>${list(meds, 'No regular medicines')}${(card.currentMeds || []).some((m) => !m.course) ? '<button type="button" class="btn btn-secondary btn-sm hc-continue" data-continue-meds>Continue these</button>' : ''}</div>
-    ${pending.length ? `<div class="hc-box hc-pending"><h3>Pending</h3>${list(pending, '')}</div>` : ''}
-    <div class="hc-box"><h3>Vitals trend</h3>${vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>'}</div>
-    <details class="hc-more"><summary>Full history · ${visits.length} visit${visits.length === 1 ? '' : 's'}, background</summary>
-      <div class="hc-box"><h3>Recent visits</h3>${list(visits, 'No previous visits')}</div>
-      <div class="hc-box"><h3>Background</h3>${list(background, 'No background recorded')}</div>
-    </details>`;
+    ${fold('alerts', 'Alerts', `${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}`, { count: alerts.length, cls: 'hc-alerts' })}
+    ${fold('meds', 'Current medicines', `${list(meds, 'No regular medicines')}${(card.currentMeds || []).some((m) => !m.course) ? '<button type="button" class="btn btn-secondary btn-sm hc-continue" data-continue-meds>Continue these</button>' : ''}`, { count: meds.length })}
+    ${pending.length ? fold('pending', 'Pending', list(pending, ''), { count: pending.length, cls: 'hc-pending' }) : ''}
+    ${fold('vitals', 'Vitals trend', vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>', { count: vitals.length })}
+    ${fold('visits', 'Past visits', list(visits, 'No previous visits'), { count: visits.length })}
+    ${fold('background', 'Background', list(background, 'No background recorded'), { count: background.length })}`;
+}
+
+const FOLD_KEY = 'sanvaad.historyOpen';
+const FOLD_DEFAULT = ['alerts', 'meds'];
+function foldOpen(key) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOLD_KEY) || 'null');
+    return (Array.isArray(saved) ? saved : FOLD_DEFAULT).includes(key);
+  } catch {
+    return FOLD_DEFAULT.includes(key);
+  }
+}
+/** Remember which history sections are open (call from a 'toggle' listener on the panel). */
+export function rememberFold(details) {
+  const key = details?.dataset?.fold;
+  if (!key) return;
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOLD_KEY) || 'null');
+    const open = new Set(Array.isArray(saved) ? saved : FOLD_DEFAULT);
+    if (details.open) open.add(key);
+    else open.delete(key);
+    localStorage.setItem(FOLD_KEY, JSON.stringify([...open]));
+  } catch {
+    /* storage blocked: sections just reset next time */
+  }
 }

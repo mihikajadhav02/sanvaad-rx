@@ -82,6 +82,7 @@ const STEPS = [
     text: 'Updated on confirmation: alerts, current medicines (with refill estimates), vitals trends, recent visits and pending items, ready for the next visit.',
     before: async () => {
       $('#patient-dialog')?.close();
+      window.sanvaadShowHistory?.();
       await sleep(300);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },

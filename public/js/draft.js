@@ -35,6 +35,13 @@ function flagsFolded(list) {
   return `${rest.map(flagHtml).join('')}${amber.length ? `<details class="flag-fold"><summary>⚠ ${amber.length} check${amber.length > 1 ? 's' : ''}</summary>${amber.map(flagHtml).join('')}</details>` : ''}`;
 }
 
+/** Only amber "checks" (folded into one line): shown under the medicine's name, not as a row of their own. */
+const amberOnly = (list) => list.length > 0 && list.every((f) => f.severity === 'amber' && !f.overridden);
+const SRC_LABEL = { template: 'from template', repeat: 'continued', manual: 'added by tap' };
+const srcTag = (m) => (SRC_LABEL[m.source] ? ` <span class="med-src">${SRC_LABEL[m.source]}</span>` : '');
+/** Short lists (tests, advice) read on one line, separated by dots, instead of a bulleted column. */
+const inline = (xs, render, empty) => (xs.length ? `<span class="inline-list">${xs.map((x) => `<span>${render(x)}</span>`).join('')}</span>` : `<span class="muted">${empty}</span>`);
+
 // ---------------------------------------------------------------- manual editing (tap)
 const FREQS = ['1-0-0', '0-1-0', '0-0-1', '1-0-1', '1-1-1', '1-1-1-1', 'SOS', 'Weekly'];
 const FREQ_HINT = { '1-0-0': 'morning', '0-1-0': 'afternoon', '0-0-1': 'night', '1-0-1': 'morning + night', '1-1-1': '3× a day', '1-1-1-1': '4× a day', SOS: 'when needed', Weekly: 'once a week' };
@@ -105,9 +112,9 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
   const drugOf = (g) => drugs.find((d) => d.generic === g) || null;
 
   const complaints = draft.complaints.length
-    ? `<ul>${draft.complaints
-        .map((c) => `<li>${c.en ? esc(c.en) : ''} <span class="muted">“${esc(c.original)}”</span>${c.source === 'voice-reply' ? ` <span class="tag">from patient, ${esc(fmtDate(c.date, { short: true }))}</span>` : ''}</li>`)
-        .join('')}</ul>`
+    ? `<div class="complaint-lines">${draft.complaints
+        .map((c) => `<div>${c.en ? esc(c.en) : ''} <span class="muted">“${esc(c.original)}”</span>${c.source === 'voice-reply' ? ` <span class="tag">from patient, ${esc(fmtDate(c.date, { short: true }))}</span>` : ''}</div>`)
+        .join('')}</div>`
     : '<span class="missing-text">No complaints yet</span>';
 
   const v = draft.vitals || {};
@@ -128,8 +135,8 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
       const editing = !locked && editingMed === m.id;
       return `<tr class="med-row ${worst ? `row-${worst}` : ''} ${focusId === m.id ? 'focus' : ''} ${editing ? 'editing' : ''}" data-med-id="${esc(m.id)}"${locked ? '' : ` tabindex="0" role="button" aria-expanded="${editing}" aria-label="Edit ${esc(m.generic)}${worst === 'red' ? ' (must fix)' : worst ? ' (check)' : ''}"`} title="${locked ? '' : 'Tap to edit. Voice corrections like “nahi, do baar” also apply to it.'}">
         <td class="num">${i + 1}</td>
-        <td><div class="med-name">${printName(m)}${m.brand ? ` <span class="brand">(${esc(m.brand)})</span>` : ''}</div>
-          <div class="muted small">${esc(m.source === 'template' ? 'from template' : m.source === 'repeat' ? 'continued' : m.source === 'manual' ? 'added by tap' : '')}${m.editedFields?.length ? ' <span class="edited-chip" title="Edited by hand: automatic updates never change it">edited by doctor</span>' : ''}</div></td>
+        <td><div class="med-name">${printName(m)}${m.brand ? ` <span class="brand">(${esc(m.brand)})</span>` : ''}${srcTag(m)}${m.editedFields?.length ? ' <span class="edited-chip" title="Edited by hand: automatic updates never change it">edited</span>' : ''}</div>
+          ${amberOnly(mf) ? flagsFolded(mf) : ''}</td>
         ${cell(esc(m.dose || (m.form === 'syrup' ? '' : '1')), miss.includes('dose in ml'))}
         ${cell(esc(m.frequency), miss.includes('frequency'))}
         ${cell(m.durationDays != null ? `${esc(m.durationDays)} days` : m.frequency === 'SOS' ? 'as needed' : '', miss.includes('duration'))}
@@ -137,7 +144,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
         <td>${locked ? '' : `<button type="button" class="row-remove" data-remove-id="${esc(m.id)}" aria-label="Remove ${esc(m.generic)}" title="Remove">✕</button>`}</td>
       </tr>
       ${editing ? medEditor(m, drugOf(m.generic), { other }) : ''}
-      ${mf.length ? `<tr class="flag-row"><td></td><td colspan="6">${flagsFolded(mf)}</td></tr>` : ''}`;
+      ${mf.length && !amberOnly(mf) ? `<tr class="flag-row"><td></td><td colspan="6">${flagsFolded(mf)}</td></tr>` : ''}`;
     })
     .join('');
   const addRow = locked ? '' : editingMed === 'new'
@@ -161,7 +168,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
 
   return `
   <div class="draft-grid">
-    ${draft.complaints.length ? `<div class="draft-box wide" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>` : ''}
+    ${draft.complaints.length ? `<div class="draft-box" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>` : ''}
     ${locked && !draft.medicines.length ? '' : `<div class="draft-box wide draft-meds" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
       ${draft.medicines.length || !locked
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
@@ -171,8 +178,8 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
     ${shown('vitals') ? box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>') : ''}
     ${shown('findings') ? box('findings', 'Findings', draft.findings.length ? esc(draft.findings.join(', ')) : '<span class="muted">–</span>') : ''}
     ${shown('diagnosis') ? box('diagnosis', 'Diagnosis', draft.diagnosis ? esc(draft.diagnosis) : '<span class="muted">–</span>') : ''}
-    ${shown('tests') ? box('tests', 'Tests', list(draft.tests, (t) => `<li>${esc(t)}</li>`, '–'), { extra: draft.tests.length ? ' <button type="button" class="btn-link" data-print-doc="lab" title="Lab order">🖨</button>' : '' }) : ''}
-    ${shown('advice') ? box('advice', 'Advice', list(draft.advice, (a) => `<li>${a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`}</li>`, '–')) : ''}
+    ${shown('tests') ? box('tests', 'Tests', inline(draft.tests, esc, '–'), { extra: draft.tests.length ? ' <button type="button" class="btn-link" data-print-doc="lab" title="Lab order">🖨</button>' : '' }) : ''}
+    ${shown('advice') ? box('advice', 'Advice', inline(draft.advice, (a) => (a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`), '–')) : ''}
     ${shown('followUp') ? box('followUp', 'Follow-up', fu ? (fu.date ? esc(fmtDate(fu.date)) : '<span class="missing-text">Date?</span>') + (fu.days ? ` <span class="muted">(${esc(fu.days)} days)</span>` : '') : '<span class="muted">–</span>') : ''}
     ${addChips}
     ${draft.documents.length ? `<div class="draft-box wide"><div class="draft-label">Documents</div><div class="draft-body">${list(draft.documents, (d, i) => `<li>${esc(DOC_LABEL[d.kind] || d.kind)}${d.days ? `, ${esc(d.days)} day${d.days === 1 ? '' : 's'}` : ''}${d.from ? ` from ${esc(fmtDate(d.from, { short: true }))}` : ''}${d.reason ? `, ${esc(d.reason.toLowerCase())}` : ''}${d.kind === 'referral' ? ` to ${d.specialty ? esc(d.specialty) : '<span class="missing-text">which specialty?</span>'}` : ''}${['medical_certificate', 'fitness_certificate', 'referral'].includes(d.kind) ? ` <button type="button" class="btn-link" data-print-doc="${i}">${locked ? 'Print' : 'Preview'}</button>` : ''}${locked ? '' : ` <button type="button" class="btn-link" data-edit-doc="${i}">Edit</button> <button type="button" class="btn-link" data-remove-doc="${i}">Remove</button>`}</li>`, '')}</div></div>` : ''}
