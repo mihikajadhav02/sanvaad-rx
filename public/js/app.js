@@ -21,7 +21,7 @@ const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
-  trace: [], // the last lines, step by step (How it works)
+  trace: [], // the last lines, step by step (Settings › Under the hood)
   audio: { recorded: 0, transcribed: 0, dropped: 0, failed: 0 },
   rulesOnly: (() => { try { return localStorage.getItem('sanvaad.rulesOnly') === 'on'; } catch { return false; } })(),
   health: null,
@@ -800,7 +800,7 @@ function renderStatusChip() {
   const p = state.health.providers;
   const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : state.engine === 'unavailable' ? 'unavailable' : 'typing only';
   const ttsLabel = p.tts === 'openai' ? 'OpenAI (patient) + browser (readback)' : PROVIDER_LABEL[p.tts];
-  // The doctor sees one calm word; the engineering detail is in the tooltip (and "How it works").
+  // The doctor sees one calm word; the engineering detail is in the tooltip (and Settings › Under the hood).
   const full = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${ttsLabel}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
   chip.textContent = state.engineNote ? 'Voice problem' : state.engine === 'openai' || state.engine === 'browser' ? 'Voice ready' : 'Typing only';
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
@@ -2798,7 +2798,7 @@ document.addEventListener('keydown', (e) => {
 });
 try { if (localStorage.getItem('sanvaad.queueCollapsed') === '1') setQueueCollapsed(true); } catch {}
 
-// ---------------------------------------------------------------- How it works (build depth, live)
+// ---------------------------------------------------------------- How it works (Settings › Under the hood, live)
 function renderHowItWorks() {
   const h = state.health;
   const ai = h?.providers?.understanding === 'openai';
@@ -2847,11 +2847,9 @@ function setRulesOnly(on) {
   try { localStorage.setItem('sanvaad.rulesOnly', on ? 'on' : 'off'); } catch {}
   document.getElementById('rules-badge').hidden = !on;
 }
-document.getElementById('btn-how-works')?.addEventListener('click', () => {
-  renderHowItWorks();
-  document.getElementById('how-dialog').showModal();
-});
-document.getElementById('btn-how-close')?.addEventListener('click', () => document.getElementById('how-dialog').close());
+// Lives at the bottom of Settings, folded: doctors never need it; reviewers can open it.
+document.getElementById('how-details')?.addEventListener('toggle', (e) => { if (e.target.open) renderHowItWorks(); });
+document.getElementById('btn-settings')?.addEventListener('click', () => { if (document.getElementById('how-details')?.open) renderHowItWorks(); });
 setRulesOnly(state.rulesOnly);
 
 // ---------------------------------------------------------------- signature (Settings, optional)
