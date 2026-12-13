@@ -313,3 +313,90 @@ button, input, select, textarea { font-family: inherit; }
 .collapse-btn.ico-sidebar::before { width: 20px; height: 20px; }
 .collapse-btn.ico-sidebar:hover { color: var(--teal); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Settings: doctor things first; technical detail folded away. */
+.settings-advanced { margin-top: 0.8rem; border-top: 1px solid var(--line); padding-top: 0.6rem; }
+.settings-advanced > summary { cursor: pointer; font-weight: 600; color: var(--teal); padding: 0.3rem 0; }
+.hc-continue { margin-top: 0.5rem; }
+
+/* Phone: five tabs at the bottom (Queue, Visit, Card, Questions, More); the top bar is just the name. */
+:root { --i-more: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%222.2%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%225%22%20cy%3D%2212%22%20r%3D%221%22/%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221%22/%3E%3Ccircle%20cx%3D%2219%22%20cy%3D%2212%22%20r%3D%221%22/%3E%3C/svg%3E"); }
+.ico-more { --i: var(--i-more); }
+.more-sheet { display: none; }
+@media (max-width: 760px) {
+  .rail-nav { display: none; }
+  .mobile-tabs { grid-template-columns: repeat(5, 1fr); }
+  .mobile-tabs button { position: relative; }
+  .mobile-tabs .badge { position: absolute; top: 4px; left: 54%; font-size: 0.68rem; }
+  .more-sheet:not([hidden]) { display: grid; position: fixed; right: 0.6rem; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 45; background: #fff; border-radius: 14px;
+    box-shadow: 0 12px 32px -8px rgb(19 42 46 / 35%); padding: 0.35rem; min-width: 12rem; }
+  .more-sheet button { font: inherit; text-align: left; background: none; border: 0; border-radius: 10px; padding: 0.75rem 0.9rem; min-height: 46px; color: var(--ink); }
+  .more-sheet button:active, .more-sheet button:hover { background: var(--teal-soft); }
+}
+
+/* =====================================================================
+   Hierarchy pass. Loud: medicines + Approve (+ red alerts). Calm: the
+   rest of the prescription. Quiet: steps, timer, transcript, history.
+   ===================================================================== */
+/* Quiet: the step bar is a thin progress line with small labels. */
+.visit-steps li { font-size: 0.74rem; font-weight: 500; padding-top: 0.3rem; border-top-width: 2px; }
+.visit-steps li.current { font-weight: 600; }
+.consult-head { margin-bottom: 0.7rem; }
+.consult-name { font-size: 1.75rem; }
+
+/* Calm: a slim "call in progress" bar instead of a dark slab. */
+.live-bar { padding: 0.45rem 0.6rem 0.45rem 0.45rem; border-radius: 999px; gap: 0.7rem; margin-bottom: 0.5rem; }
+.live-bar .mic-btn { width: 46px; height: 46px; }
+.live-bar .mic-btn .mic-icon::before { width: 22px; height: 22px; }
+.live-bar .mic-row { gap: 0.7rem; }
+.live-bar .mic-status { font-size: 0.86rem; font-weight: 500; color: rgb(255 255 255 / 75%); display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+.live-bar .mic-level { height: 3px; margin: 0.2rem 0; max-width: 12rem; }
+.live-caption { font-size: 0.98rem; color: #fff; }
+.live-bar .timer { flex-direction: row; align-items: baseline; gap: 0.35rem; padding-right: 0.6rem; }
+.live-bar .timer-label { font-size: 0.72rem; }
+.live-bar .timer-value { font-size: 1.15rem; }
+#transcript-input { height: 42px; min-height: 42px; font-size: 0.93rem; margin-bottom: 0.7rem; }
+
+/* Calm: complaints, vitals, diagnosis… are plain text under a small label, no grey boxes. */
+.draft-grid { gap: 0.2rem 1.2rem; }
+.draft-box { background: transparent; padding: 0.55rem 0; border-radius: 0; }
+.draft-box.editable:hover { background: var(--field); border-radius: 10px; margin: 0 -0.5rem; padding: 0.55rem 0.5rem; }
+.draft-box.editing { background: #fff; padding: 0.6rem 0.7rem; border-radius: 12px; }
+.draft-label { font-size: 0.8rem; }
+
+/* Loud: the medicines are the prescription. */
+.draft-box.draft-meds { order: -1; border: 0; padding: 0.2rem 0 0.4rem; margin-bottom: 0.3rem; background: transparent; }
+.draft-box.draft-meds > .draft-label { display: none; }
+.meds th { font-size: 0.75rem; padding-bottom: 0.35rem; }
+.meds td { padding: 0.8rem 0.45rem; font-size: 1rem; }
+.meds tr.med-row > td { border-bottom: 1px solid #edf1f0; }
+.med-name { font-size: 1.06rem; font-weight: 650; }
+.med-name .brand { font-weight: 400; color: var(--muted); font-size: 0.92rem; }
+.meds td.num { font-size: 0.85rem; }
+.meds .soft-missing, .meds td.missing { color: #b45309; }
+.add-row .btn-link { font-weight: 600; }
+.add-chips { margin-top: 0.4rem; }
+.add-chip { font-size: 0.8rem; min-height: 30px; padding: 0.2rem 0.65rem; color: var(--muted); }
+.last-change { font-size: 0.86rem; padding: 0.35rem 0.7rem; background: transparent; color: var(--teal); }
+.approve-row .btn-lg { min-height: 52px; font-size: 1.08rem; padding: 0.7rem 2rem; }
+
+/* Quiet: the health card is one calm column; only allergies stand out. */
+.card-panel .hc-box { background: transparent; box-shadow: none; border-radius: 0; padding: 0.7rem 0; border-bottom: 1px solid #dde5e3; }
+.card-panel .hc-box.hc-alerts { background: #fff !important; border: 0; border-radius: 14px; padding: 0.75rem 0.9rem; box-shadow: inset 3px 0 0 var(--red), 0 1px 2px rgb(19 42 46 / 6%); margin-bottom: 0.3rem; }
+.card-panel .hc-box li { font-size: 0.93rem; }
+.tag { background: transparent; padding: 0; font-size: 0.78rem; color: var(--muted); }
+.tag-refill { color: #b45309; font-weight: 600; }
+.tag-ok { color: #15803d; }
+.hc-meta { line-height: 1.5; }
+
+/* Quiet: sample-visit link and transcript count. */
+#btn-play-sample { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+#btn-play-sample:hover { color: var(--teal); }
+@media (max-width: 760px) {
+  .meds tr.med-row > td { border-bottom: 0 !important; }
+  .visit-tabs { gap: 0.8rem; }
+  .visit-tabs button { font-size: 0.92rem; white-space: nowrap; }
+  .visit-tabs .rx-state { display: none; }
+  .more-menu > summary { white-space: nowrap; padding: 0.3rem 0.7rem; }
+  .live-bar { border-radius: 20px; }
+}

@@ -1406,6 +1406,10 @@ function wire() {
     const days = Number(v.days);
     state.chain = state.chain.then(() => handleText(`Pichli dawai continue karo, ${Number(days)} din`, 'doctor', null, 'button')).catch(showError);
   });
+  // "Continue these" on the health card: the same as More → Continue regular medicines.
+  $('#card').addEventListener('click', (e) => {
+    if (e.target.closest('[data-continue-meds]') && state.visit?.status !== 'approved') $('#btn-continue').click();
+  });
   $('#btn-new-patient').disabled = false;
   $('#btn-new-patient').title = 'Or say: “Naya patient, <name>, <age> saal”';
   $('#btn-new-patient').addEventListener('click', async () => {
@@ -1588,23 +1592,39 @@ function wire() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#more-menu')) $('#more-menu').open = false;
   });
-  $('#btn-documents').addEventListener('click', async () => {
+  // Documents: one entry per kind, each asking only what it needs (said by voice works too).
+  document.querySelectorAll('[data-doc]').forEach((btn) => btn.addEventListener('click', async () => {
     if (!state.visit) return;
+    $('#more-menu').open = false;
+    const kind = btn.dataset.doc;
+    const today = localToday();
+    const fields = kind === 'medical'
+      ? [{ name: 'days', label: 'Rest days', type: 'number', min: 1, max: 90, value: '2' }, { name: 'from', label: 'Leave starts on', type: 'date', value: today }]
+      : kind === 'fitness' ? [{ name: 'from', label: 'Fit to resume from', type: 'date', value: today }]
+        : [{ name: 'specialty', label: 'Refer to (specialty)', placeholder: 'e.g. Orthopaedic', maxlength: 40, full: true }];
     const v = await askForm({
-      title: 'Documents',
-      intro: 'Or say it: “Do din ka medical certificate banao”, “Orthopaedic la referral letter banva”, “Fitness certificate banao”.',
-      submit: 'Add',
-      fields: [
-        { name: 'kind', label: 'Document', type: 'select', options: [['medical', 'Medical certificate'], ['fitness', 'Fitness certificate'], ['referral', 'Referral letter']], value: 'medical', full: true },
-        { name: 'days', label: 'Rest days (certificate)', type: 'number', min: 1, max: 60, value: '2' },
-        { name: 'specialty', label: 'Refer to (specialty)', placeholder: 'e.g. Orthopaedic', maxlength: 40 },
-      ],
-      validate: (x) => (x.kind === 'referral' && !x.specialty.trim() ? ['specialty', 'Which specialty?'] : x.kind === 'medical' && !(Number(x.days) >= 1) ? ['days', 'How many days?'] : null),
+      title: { medical: 'Medical certificate', fitness: 'Fitness certificate', referral: 'Referral letter' }[kind],
+      intro: { medical: 'Or say: “3 din ka medical certificate, 10 tareekh se”.', fitness: 'Or say: “Fitness certificate banao”.', referral: 'Or say: “Orthopaedic la referral letter banva”.' }[kind],
+      submit: 'Add', fields,
+      validate: (x) => (kind === 'referral' && !x.specialty.trim() ? ['specialty', 'Which specialty?'] : kind === 'medical' && !(Number(x.days) >= 1) ? ['days', 'How many days?'] : null),
     });
     if (!v) return;
-    const text = v.kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : v.kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
-    state.chain = state.chain.then(() => handleText(text, 'doctor', null, 'button')).catch(showError);
-  });
+    const text = kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
+    state.chain = state.chain.then(async () => {
+      await handleText(text, 'doctor', null, 'button');
+      // A start date other than today: set it on the document just added (same as Edit).
+      if (v.from && v.from !== today) {
+        const docs = structuredClone(state.visit.draft.documents);
+        const i = docs.findLastIndex((d) => d.kind === (kind === 'medical' ? 'medical_certificate' : 'fitness_certificate'));
+        if (i >= 0) {
+          docs[i].from = v.from;
+          const r = await api.edit(state.visit.id, { op: 'set', field: 'documents', value: docs });
+          applyVisit(r.visit);
+          renderAll();
+        }
+      }
+    }).catch(showError);
+  }));
   $('#read-alerts').checked = state.readAlerts;
   $('#read-alerts').addEventListener('change', (e) => {
     state.readAlerts = e.target.checked;
@@ -1720,7 +1740,7 @@ async function loadVocabulary() {
 }
 function renderVocabulary() {
   $('#vocab-list').innerHTML = state.vocabulary.length
-    ? state.vocabulary.map((v) => `<li><strong>${esc(v.term)}</strong> = ${esc(v.generic)}${v.brand ? ' <span class="tag">brand</span>' : ''} <button type="button" class="btn-link" data-vocab-del="${esc(v.term)}">remove</button></li>`).join('')
+    ? state.vocabulary.map((v) => `<li><strong>${esc(v.term)}</strong> ${v.own ? '<span class="tag">my medicine</span>' : `= ${esc(v.generic)}`}${v.brand ? ' <span class="tag">brand</span>' : ''} <button type="button" class="btn-link" data-vocab-del="${esc(v.term)}">remove</button></li>`).join('')
     : '<li class="muted">None yet.</li>';
   $('#vocab-generic').innerHTML = state.drugs.map((d) => `<option value="${esc(d.generic)}">${esc(d.generic)}</option>`).join('');
 }
@@ -2867,4 +2887,30 @@ async function addOwnMedicine(name) {
   } catch (err) {
     showError(err);
   }
+}
+
+// Phone: Questions and More live in the bottom bar (thumb reach); More opens a small sheet.
+document.getElementById('mobile-tabs')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab-action]');
+  if (!b) return;
+  const sheet = document.getElementById('more-sheet');
+  if (b.dataset.tabAction === 'inbox') {
+    sheet.hidden = true;
+    document.getElementById('btn-inbox').click();
+  } else {
+    sheet.hidden = !sheet.hidden;
+    b.setAttribute('aria-expanded', String(!sheet.hidden));
+  }
+});
+document.getElementById('more-sheet')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sheet]');
+  if (!b) return;
+  e.currentTarget.hidden = true;
+  document.getElementById(b.dataset.sheet).click();
+});
+// Mirror the questions badge into the bottom bar.
+{
+  const src = document.getElementById('inbox-count');
+  const dst = document.getElementById('tab-inbox-count');
+  if (src && dst) new MutationObserver(() => { dst.textContent = src.textContent; dst.hidden = src.hidden; }).observe(src, { attributes: true, childList: true, characterData: true, subtree: true });
 }

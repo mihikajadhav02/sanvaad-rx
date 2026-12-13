@@ -92,7 +92,7 @@ function boxEditor(name, draft) {
   if (name === 'followUp') return `<input type="date" data-box-input value="${esc(draft.followUp?.date || '')}">${save}`;
   if (name === 'advice') return `<textarea data-box-input rows="3" placeholder="One per line">${esc(draft.advice.map((a) => a.text || a.original).join('\n'))}</textarea>${save}`;
   const val = name === 'diagnosis' ? draft.diagnosis || '' : name === 'findings' ? draft.findings.join(', ') : draft.tests.join(', ');
-  return `<input type="text" data-box-input value="${esc(val)}" placeholder="${name === 'diagnosis' ? 'Diagnosis' : 'Comma separated'}" ${name === 'tests' ? 'list="test-list"' : ''}>${save}`;
+  return `<input type="text" data-box-input value="${esc(val)}" placeholder="${{ diagnosis: 'e.g. Viral fever', tests: 'e.g. CBC, HbA1c, Lipid profile', findings: 'e.g. Throat congested, chest clear', advice: 'e.g. Plenty of water, rest' }[name] || 'Separate with commas'}" ${name === 'tests' ? 'list="test-list"' : ''}>${save}`;
 }
 
 export function renderDraft(draft, { flags = [], missing = {}, focusId = null, locked = false, editingMed = null, editingBox = null, drugs = [], other = {} } = {}) {

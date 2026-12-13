@@ -87,7 +87,7 @@ export function renderHealthCard(card) {
 
   return `${head}
     <div class="hc-box hc-alerts"><h3>Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}</div>
-    <div class="hc-box"><h3>Current medicines</h3>${list(meds, 'No regular medicines')}</div>
+    <div class="hc-box"><h3>Current medicines</h3>${list(meds, 'No regular medicines')}${(card.currentMeds || []).some((m) => !m.course) ? '<button type="button" class="btn btn-secondary btn-sm hc-continue" data-continue-meds>Continue these</button>' : ''}</div>
     ${pending.length ? `<div class="hc-box hc-pending"><h3>Pending</h3>${list(pending, '')}</div>` : ''}
     <div class="hc-box"><h3>Vitals trend</h3>${vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>'}</div>
     <details class="hc-more"><summary>Full history · ${visits.length} visit${visits.length === 1 ? '' : 's'}, background</summary>
