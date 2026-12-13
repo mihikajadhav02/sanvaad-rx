@@ -4,31 +4,28 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Sanvaad Rx</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Mukta:wght@400;500;600;700&display=swap" />
   <link rel="stylesheet" href="/css/app.css" />
+  <link rel="stylesheet" href="/css/theme.css" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#0f766e" />
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-any-192.png" />
 </head>
 <body>
-  <header class="app-header">
-    <div class="app-brand">
+  <header class="app-header rail">
+    <div class="app-brand" title="Sanvaad Rx">
       <span class="brand-mark" aria-hidden="true">℞</span>
-      <div class="brand-text">
-        <div class="brand-name">Sanvaad Rx</div>
-        <div class="brand-sub" id="clinic-line">Loading…</div>
-      </div>
+      <span class="brand-name">Sanvaad</span>
     </div>
-    <div class="header-right">
-      <div class="timer" id="timer" title="Starts when a patient opens, stops at approval">
-        <span class="timer-label">Rx timer</span>
-        <span class="timer-value" id="timer-value">--:--</span>
-      </div>
-      <div class="status-chip" id="status-chip" title="Active providers">Checking providers…</div>
-      <button class="btn btn-ghost btn-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">📨 Questions <span class="badge" id="inbox-count" hidden>0</span></button>
-      <button class="btn btn-ghost" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
-      <button class="btn btn-ghost" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
-    </div>
+    <nav class="header-right rail-nav" aria-label="App">
+      <button class="rail-btn ico-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">Questions <span class="badge" id="inbox-count" hidden>0</span></button>
+      <button class="rail-btn ico-help" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
+      <button class="rail-btn ico-settings" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
+    </nav>
+    <div class="status-chip" id="status-chip" title="Active providers">Checking…</div>
   </header>
 
   <div class="banner banner-demo" id="demo-banner" role="note" hidden>Demo: fictional data. Anyone with this link can see and reset it.</div>
@@ -42,24 +39,25 @@
 
   <main class="workspace">
     <aside class="panel queue-panel" aria-label="Today's queue">
+      <div class="clinic-line" id="clinic-line">Loading…</div>
       <div class="panel-head">
-        <h2>Today's queue</h2>
+        <h2>Today</h2>
         <span class="muted" id="queue-date"></span>
       </div>
       <ol class="queue" id="queue"></ol>
       <p class="play-hint" id="play-hint" role="status" hidden>Press ▶ to hear a full doctor–patient visit.</p>
       <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
         title="Or say: “Naya patient, &lt;name&gt;, &lt;age&gt; saal”">+ New patient</button>
-      <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">📊 Aaj ka summary</button>
+      <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">Aaj ka summary</button>
     </aside>
 
     <section class="panel consult-panel" aria-label="Consultation">
       <div id="consult-empty" class="empty-state">
-        <div class="empty-icon" aria-hidden="true">🩺</div>
+        <div class="empty-mark" aria-hidden="true">℞</div>
         <h2>No patient open</h2>
-        <p>Pick a patient from the queue, or tap the mic and say <strong>“Agla patient”</strong>.</p>
+        <p>Pick someone from the queue, or say <strong>“Agla patient”</strong>.</p>
         <button class="btn btn-primary btn-lg" id="btn-next" type="button">Open next patient</button>
-        <button class="btn btn-secondary btn-lg" id="btn-tour" type="button">🧭 Take a 2-minute tour</button>
+        <button class="btn btn-secondary btn-lg" id="btn-tour" type="button">Take a 2-minute tour</button>
         <div class="sample-list">
           <p class="small">No microphone? Watch a full visit, voice and all:</p>
           <div id="sample-buttons" class="sample-buttons"></div>
@@ -69,11 +67,11 @@
       <div id="demo-bar" class="demo-bar" hidden aria-live="polite"><span id="demo-text"></span><span id="ai-voice-label" class="ai-voice-label" hidden title="This voice is generated by AI (OpenAI text-to-speech)">AI-generated voice</span><button type="button" class="btn-link" id="btn-demo-stop">Stop</button></div>
       <div id="consult" hidden>
         <div class="consult-head">
-          <div>
-            <div class="consult-token" id="consult-token"></div>
+          <div class="who-block">
             <h2 class="consult-name" id="consult-name"></h2>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
+            <div class="consult-token" id="consult-token"></div>
           </div>
+          <button type="button" class="btn btn-quiet btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
           <div class="speaker-toggle" id="speaker-toggle" role="group" aria-label="Who is speaking">
             <button type="button" class="seg active" data-speaker="doctor">Doctor</button>
             <button type="button" class="seg" data-speaker="patient">Patient</button>
@@ -94,9 +92,10 @@
         </div>
         <div class="consent-banner" id="consent-banner" hidden></div>
 
+        <div class="live-bar" id="live-bar">
         <div class="mic-row">
           <button class="mic-btn" id="mic-btn" type="button" aria-label="Tap to listen, hold to talk" aria-pressed="false">
-            <span class="mic-icon" aria-hidden="true">🎙</span>
+            <span class="mic-icon ico-mic" aria-hidden="true"></span>
           </button>
           <div class="mic-meta">
             <div class="mic-status"><span class="rec-dot" id="rec-dot" aria-hidden="true"></span><span id="mic-status">Tap to listen · hold to talk (or hold Space)</span>
@@ -105,17 +104,34 @@
             <div class="mic-level" aria-hidden="true"><span id="mic-level-bar"></span></div>
             <div class="mic-hint" id="mic-hint" role="status" hidden></div>
             <div class="interim muted" id="interim" aria-live="polite"></div>
+            <div class="live-caption" id="live-caption"></div>
           </div>
         </div>
+        <div class="timer" id="timer" title="Time on this prescription: starts when the patient opens, stops at approval">
+          <span class="timer-label">Rx time</span>
+          <span class="timer-value" id="timer-value">--:--</span>
+        </div>
+        </div>
 
-        <label class="field-label" for="transcript-input">Transcript</label>
-        <div class="transcript" id="transcript" aria-live="polite"></div>
-        <textarea id="transcript-input" class="text-input" rows="2"
-          placeholder="Type or dictate here, then press Enter. Using Wispr Flow? Click here and dictate."></textarea>
+        <textarea id="transcript-input" class="text-input" rows="1" aria-label="Type a line"
+          placeholder="Type a line, or dictate with Wispr Flow, then press Enter"></textarea>
 
-        <div class="draft">
+        <div id="emergency-banner" class="emergency-banner" role="alert" hidden></div>
+        <div id="safety-pop" class="safety-pop" role="alert" hidden></div>
+        <div id="visit-questions" class="visit-questions" aria-live="polite" hidden></div>
+        <div id="drug-mentions" class="drug-mentions" aria-live="polite" hidden></div>
+
+        <div class="visit-tabs" role="tablist" aria-label="Visit view">
+          <button type="button" role="tab" data-vtab="rx" aria-selected="true">Prescription</button>
+          <button type="button" role="tab" data-vtab="transcript" aria-selected="false">Transcript <span class="count" id="transcript-count"></span></button>
+        </div>
+        <div class="transcript-wrap" data-vpanel="transcript" hidden>
+          <div class="transcript" id="transcript" aria-live="polite" aria-label="Transcript"></div>
+        </div>
+
+        <div class="draft" data-vpanel="rx">
           <div class="draft-head">
-            <h3>Prescription draft</h3>
+            <h3 class="rx-title"><span class="rx-mark" aria-hidden="true">℞</span> Draft</h3>
             <div class="draft-actions">
               <details class="more-menu" id="more-menu">
                 <summary class="btn btn-secondary btn-sm" aria-label="More actions">More ▾</summary>
@@ -136,11 +152,7 @@
           </div>
           <div id="approved-banner" class="approved-banner" hidden></div>
           <div id="amend-banner" class="amend-banner" role="status" hidden></div>
-          <div id="emergency-banner" class="emergency-banner" role="alert" hidden></div>
-          <div id="visit-questions" class="visit-questions" aria-live="polite" hidden></div>
           <div id="last-change" class="last-change" aria-live="polite" hidden></div>
-          <div id="safety-pop" class="safety-pop" role="alert" hidden></div>
-          <div id="drug-mentions" class="drug-mentions" aria-live="polite" hidden></div>
           <div id="draft"></div>
           <div class="approve-row" id="approve-row">
             <button type="button" class="btn btn-primary btn-lg" id="btn-approve">Approve</button>
@@ -170,6 +182,12 @@
         <div class="card-actions" id="card-actions" hidden><button type="button" class="btn btn-secondary btn-sm" id="btn-card-fhir" disabled title="FHIR R4 Bundle of this visit (confirmed version); structured for ABHA linking later">⬇ Export visit (FHIR)</button></div>
     </aside>
   </main>
+
+  <nav class="mobile-tabs" id="mobile-tabs" aria-label="Sections">
+    <button type="button" class="ico-users" data-tab="queue" aria-selected="true">Queue</button>
+    <button type="button" class="ico-rx" data-tab="visit" aria-selected="false">Visit</button>
+    <button type="button" class="ico-card" data-tab="card" aria-selected="false">Health card</button>
+  </nav>
 
   <dialog id="print-dialog" class="dialog dialog-wide" aria-labelledby="print-title">
     <div class="dialog-inner">

@@ -765,11 +765,13 @@ function renderStatusChip() {
   const p = state.health.providers;
   const voice = state.engine === 'openai' ? 'OpenAI' : state.engine === 'browser' ? 'browser' : state.engine === 'unavailable' ? 'unavailable' : 'typing only';
   const ttsLabel = p.tts === 'openai' ? 'OpenAI (patient) + browser (readback)' : PROVIDER_LABEL[p.tts];
-  chip.textContent = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${ttsLabel}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
+  // The doctor sees one calm word; the engineering detail is in the tooltip (and "How it works").
+  const full = `Voice: ${voice}${state.engineNote ? ` (${state.engineNote})` : ''} · Understanding: ${PROVIDER_LABEL[p.understanding]} · TTS: ${ttsLabel}${state.health.keys.OPENAI_API_KEY === 'set' ? '' : ' · OpenAI key not set'}`;
+  chip.textContent = state.engineNote ? 'Voice problem' : state.engine === 'openai' || state.engine === 'browser' ? 'Voice ready' : 'Typing only';
   chip.className = `status-chip ${state.engineNote ? 'status-bad' : state.engine === 'openai' ? 'status-ok' : 'status-local'}`;
   const keySet = state.health.keys.OPENAI_API_KEY === 'set';
   chip.title = [
-    chip.textContent,
+    full,
     `Speech-to-text live: ${voice}${state.health.models && state.engine === 'openai' ? ` (${state.health.models.stt})` : ''}.`,
     keySet ? 'OpenAI key set.' : 'OpenAI key not set.',
   ].join(' ');
@@ -781,7 +783,10 @@ function renderStatusChip() {
 
 function renderHeader() {
   const d = state.doctor;
-  if (d) $('#clinic-line').textContent = `${d.name}, ${d.qualifications} · Reg. ${d.registrationNo} · ${d.clinic.name}`;
+  if (!d) return;
+  const el = $('#clinic-line');
+  el.innerHTML = `<strong>${esc(d.name)}</strong><span>${esc(d.clinic.name)}</span>`;
+  el.title = `${d.name}, ${d.qualifications} · Reg. ${d.registrationNo} · ${d.clinic.name}`;
 }
 
 function renderQueue() {
@@ -825,6 +830,10 @@ function renderAll() {
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
+  if ((p?.id || null) !== renderAll.lastPatient) {
+    renderAll.lastPatient = p?.id || null;
+    setTab(p ? 'visit' : 'queue');
+  }
   if (!p) {
     $('#timer-value').textContent = '--:--';
     $('#timer').classList.remove('running');
@@ -899,6 +908,12 @@ function renderTranscript() {
         .join('')
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
+  // The live bar shows the last line heard, like a caption; the full conversation is one tab away.
+  const last = [...lines].reverse().find((l) => !l.undone);
+  const cap = $('#live-caption');
+  if (cap) cap.innerHTML = last ? `<span class="cap-who">${last.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(last.text)}` : '';
+  const cnt = $('#transcript-count');
+  if (cnt) cnt.textContent = lines.length ? String(lines.length) : '';
 }
 
 function renderDraftView() {
@@ -920,7 +935,10 @@ function renderDraftView() {
   $('#btn-documents').disabled = locked;
   $('#btn-approve').title = v.canApprove ? (v.auto ? 'Approve: short readback, then the confirm card (or say “prescription theek hai”)' : 'Approve (or say “theek hai”)') : 'Resolve the red / yellow items first';
   $('#approve-row').hidden = locked && !v.amending;
-  $('#approve-hint').textContent = locked ? '' : v.canApprove ? '' : 'Fix the red items first.';
+  const nRed = v.flags.filter((f) => f.blocking && f.severity === 'red').length;
+  const nFill = v.flags.filter((f) => f.blocking && f.severity !== 'red').length;
+  $('#approve-hint').textContent = locked ? '' : v.canApprove ? (v.draft.medicines.length ? 'Ready to approve' : '') : [nRed && `${nRed} must-fix`, nFill && `${nFill} to fill in`].filter(Boolean).join(' · ');
+  $('#approve-hint').className = `small approve-hint ${v.canApprove ? 'ok' : 'blocked'}`;
   $('#btn-lab-photo').disabled = locked;
   // After confirmation: one clear "Hand to patient" panel.
   $('#handoff').hidden = !(locked && v.confirmedAt);
@@ -1653,6 +1671,13 @@ function handleEditClick(e) {
   const replay = t.closest('[data-replay]');
   if (replay) {
     say(replay.dataset.replay);
+    return true;
+  }
+  const addBox = t.closest('[data-add-box]');
+  if (addBox && state.visit?.status !== 'approved') {
+    state.editingBox = addBox.dataset.addBox;
+    renderDraftView();
+    $(`#draft [data-edit-box="${state.editingBox}"] input, #draft [data-edit-box="${state.editingBox}"] textarea`)?.focus();
     return true;
   }
   const boxEl = t.closest('[data-edit-box]');
@@ -2537,3 +2562,27 @@ async function init() {
 init().catch(showError);
 // Installable (app shell cached, network first). Not on the test hook pages.
 if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('debug')) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// ---------------------------------------------------------------- phone layout: Queue · Visit · Card tabs
+function setTab(tab) {
+  document.body.dataset.tab = tab;
+  document.querySelectorAll('#mobile-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+}
+document.getElementById('mobile-tabs')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  setTab(b.dataset.tab);
+  window.scrollTo({ top: 0 });
+});
+// Prescription | Transcript tabs (the prescription is the default view).
+function setVisitTab(tab) {
+  document.querySelectorAll('[data-vtab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.vtab === tab)));
+  document.querySelectorAll('[data-vpanel]').forEach((p) => { p.hidden = p.dataset.vpanel !== tab; });
+  if (tab === 'transcript') { const t = document.getElementById('transcript'); t.scrollTop = t.scrollHeight; }
+}
+document.querySelector('.visit-tabs')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-vtab]');
+  if (b) setVisitTab(b.dataset.vtab);
+});
+document.getElementById('live-caption')?.addEventListener('click', () => setVisitTab('transcript'));
+if (!document.body.dataset.tab) setTab('queue');

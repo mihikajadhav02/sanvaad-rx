@@ -1,8 +1,8 @@
 // Service worker: caches the app shell only, so the workspace and the patient page open quickly and
 // can be installed. Network first (a redeploy is never served stale); the cache is only a fallback.
 // Never cached: /api (patient data, voice), /print and /p/<visit> pages' data. No offline promises.
-const CACHE = 'sanvaad-shell-v1';
-const SHELL = ['/', '/patient.html', '/css/app.css', '/css/patient.css', '/manifest.webmanifest', '/icons/icon-any-192.png', '/icons/icon-any-512.png'];
+const CACHE = 'sanvaad-shell-v2';
+const SHELL = ['/', '/patient.html', '/css/app.css', '/css/theme.css', '/css/patient.css', '/manifest.webmanifest', '/icons/icon-any-192.png', '/icons/icon-any-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

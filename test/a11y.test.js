@@ -16,7 +16,9 @@ const flags = [
 test('draft: rows and boxes are keyboard buttons with labels; every flag starts with a word', () => {
   const html = renderDraft(draft, { flags });
   assert.match(html, /<tr class="med-row[^"]*" data-med-id="m1" tabindex="0" role="button" aria-expanded="false" aria-label="Edit Amoxicillin \(must fix\)"/);
-  assert.match(html, /data-edit-box="vitals" title="Tap to edit" tabindex="0" role="button" aria-label="Edit [^"]+"/);
+  // Empty sections are "+ Vitals" chips (real buttons); a filled section is a keyboard button with a label.
+  assert.match(html, /<button type="button" class="add-chip" data-add-box="vitals">\+ Vitals<\/button>/);
+  assert.match(renderDraft({ ...draft, diagnosis: 'Viral fever' }, { flags }), /data-edit-box="diagnosis" title="Tap to edit" tabindex="0" role="button" aria-label="Edit [^"]+"/);
   for (const w of ['⛔ Must fix:', '⚠ Check:', '✎ Fill in:']) assert.ok(html.includes(w), w);
   // Locked (confirmed): not editable, so not announced as buttons.
   assert.doesNotMatch(renderDraft(draft, { flags, locked: true }), /role="button"/);

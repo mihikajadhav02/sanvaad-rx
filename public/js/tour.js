@@ -40,7 +40,7 @@ const STEPS = [
       $('[data-consent="yes"]')?.click();
       await sleep(600);
     },
-    target: '#transcript',
+    target: '#live-bar',
   },
   {
     target: '.med-row.row-red', title: '3 · Safety flag',

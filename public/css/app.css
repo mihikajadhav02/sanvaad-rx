@@ -469,3 +469,120 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
 .flag-fold > summary::-webkit-details-marker { display: none; }
 .flag-fold[open] > summary { margin-bottom: 0.2rem; }
 .sp-amber { font-size: 0.82rem; color: #8a5a00; margin-top: 0.35rem; }
+
+/* =========================================================================
+   Declutter pass (13 Dec): calmer surfaces, one accent, red only for must-fix.
+   ========================================================================= */
+:root { --surface-2: #f7f9f9; }
+.panel { border-color: #e6ebec; box-shadow: 0 1px 2px rgb(16 24 40 / 4%); }
+.status-chip { font-weight: 600; padding: 0.25rem 0.7rem 0.25rem 0.55rem; }
+.status-chip::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor; margin-right: 0.4rem; vertical-align: 1px; opacity: 0.8; }
+.status-ok { color: var(--green); } .status-local { color: var(--accent); }
+
+/* Prescription draft: borderless sections on a soft surface; medicines stand out. */
+.draft-box { border: 0; background: var(--surface-2); min-height: 0; padding: 0.6rem 0.75rem; }
+.draft-box.editable:hover { background: #eef6f5; border: 0; }
+.draft-box.editing { background: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.draft-box.draft-meds { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.draft-label { font-size: 0.72rem; letter-spacing: 0.05em; }
+.add-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; grid-column: 1 / -1; }
+.add-chip { font: inherit; font-size: 0.85rem; border: 1px dashed #c9d4d6; background: transparent; color: var(--muted); border-radius: 999px; padding: 0.3rem 0.75rem; min-height: 34px; cursor: pointer; }
+.add-chip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+/* Live strip: transcript shows the last few lines; the full one on demand. */
+.transcript-wrap { position: relative; margin-bottom: 0.5rem; }
+.transcript { max-height: 6.2em; min-height: 0; overflow: auto; }
+.transcript.expanded { max-height: 45vh; }
+.transcript-more { font-size: 0.8rem; margin-top: 0.15rem; }
+#transcript-input { min-height: 40px; resize: vertical; font-size: 0.95rem; }
+
+/* Approve is always reachable and says what it is waiting for. */
+.approve-row { position: sticky; bottom: -1rem; z-index: 5; background: linear-gradient(to bottom, rgb(255 255 255 / 0%), #fff 30%); padding: 0.9rem 0 1rem; margin-top: 0.4rem; }
+.approve-hint.blocked { color: var(--red); font-weight: 600; }
+.approve-hint.ok { color: var(--green); font-weight: 600; }
+
+/* Health card: shorter; history folded. */
+.hc-box h3 { text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.05em; color: var(--muted); }
+.hc-alerts h3 { color: var(--red); }
+.hc-more { margin-top: 0.5rem; }
+.hc-more > summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 0.9rem; padding: 0.4rem 0; }
+
+/* Queue: lighter. Sample visits play from the middle panel / welcome, not from every row. */
+.queue .q-play { display: none; }
+.queue-item { grid-template-columns: 36px 1fr auto; grid-template-rows: auto; min-height: 50px; padding: 0.45rem 0.55rem; border-color: transparent; background: var(--surface-2); }
+.token { grid-row: auto; width: 32px; height: 32px; background: #fff; }
+.queue-item .chip { align-self: center; }
+.queue-item.active { border-color: var(--accent); }
+
+.mobile-tabs { display: none; }
+
+/* ---------------------------- phone ---------------------------- */
+@media (max-width: 760px) {
+  body { font-size: 15.5px; }
+  .app-header { flex-wrap: nowrap; padding: 0.45rem 0.7rem; }
+  .brand-mark { width: 32px; height: 32px; font-size: 1.1rem; }
+  .brand-name { font-size: 1rem; }
+  .header-right { flex-wrap: nowrap; gap: 0.3rem; }
+  .timer-label { display: none; }
+  .timer-value { font-size: 1rem; }
+  .header-right .btn { min-height: 38px; padding: 0.3rem 0.55rem; font-size: 0.85rem; }
+  .banner { padding: 0.4rem 0.8rem; font-size: 0.82rem; }
+
+  .workspace { display: block; padding: 0.6rem 0.6rem 5.5rem; height: auto !important; }
+  .panel { border-radius: 14px; padding: 0.85rem; overflow: visible; }
+  body[data-tab="queue"] .consult-panel, body[data-tab="queue"] .card-panel,
+  body[data-tab="visit"] .queue-panel, body[data-tab="visit"] .card-panel,
+  body[data-tab="card"] .queue-panel, body[data-tab="card"] .consult-panel { display: none; }
+
+  .mobile-tabs { display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    background: #fff; border-top: 1px solid var(--line); padding: 0.2rem 0.3rem calc(0.2rem + env(safe-area-inset-bottom)); }
+  .mobile-tabs button { font: inherit; font-size: 0.75rem; font-weight: 600; color: var(--muted); background: none; border: 0; padding: 0.35rem 0; min-height: 52px;
+    display: flex; flex-direction: column; align-items: center; gap: 0.1rem; border-radius: 10px; }
+  .mobile-tabs button span { font-size: 1.2rem; filter: grayscale(1); opacity: 0.7; }
+  .mobile-tabs button[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); }
+  .mobile-tabs button[aria-selected="true"] span { filter: none; opacity: 1; }
+
+  /* Visit: the mic lives in the thumb zone, just above the tabs. */
+  body[data-tab="visit"] #consult:not([hidden]) .mic-row { position: fixed; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 30; margin: 0;
+    background: #fff; border-top: 1px solid var(--line); padding: 0.5rem 0.8rem; gap: 0.7rem; box-shadow: 0 -4px 14px rgb(16 24 40 / 6%); }
+  body[data-tab="visit"] #consult:not([hidden]) ~ * , body[data-tab="visit"] .workspace { padding-bottom: 12rem; }
+  .mic-btn { width: 58px; height: 58px; flex-shrink: 0; }
+  .mic-meta { min-width: 0; font-size: 0.85rem; }
+  .consult-head { flex-wrap: wrap; gap: 0.5rem; }
+  .consult-name { font-size: 1.25rem; }
+  .consent-panel { grid-template-columns: 1fr; }
+  .consent-actions { flex-wrap: wrap; }
+  .consent-actions .btn { flex: 1; }
+  .draft-grid { grid-template-columns: 1fr; }
+  .approve-row { position: static; background: none; padding: 0.6rem 0 0; }
+  .approve-row .btn-lg { width: 100%; }
+  .approve-row { flex-direction: column; align-items: stretch; gap: 0.3rem; }
+  /* Medicines as stacked cards instead of a 6-column table: name on line 1, dose · when · days · food on line 2. */
+  .meds thead { display: none; }
+  .meds tr.med-row { display: flex; flex-wrap: wrap; align-items: baseline; padding: 0.5rem 0 0.4rem; border-bottom: 1px solid var(--line); }
+  .meds tr.med-row > td { border: 0; padding: 0.05rem 0.15rem; }
+  .meds tr.med-row > td:nth-child(1) { width: 1.4rem; }
+  .meds tr.med-row > td:nth-child(2) { flex: 1 1 calc(100% - 4.2rem); min-width: 0; }
+  .meds tr.med-row > td:nth-child(7) { order: 1; width: 2.5rem; text-align: right; }
+  .meds tr.med-row > td:nth-child(n+3):nth-child(-n+6) { order: 2; font-size: 0.9rem; padding-right: 0.7rem; }
+  .meds tr.med-row > td:nth-child(3) { margin-left: 1.55rem; }
+  .meds tr.med-row > td:nth-child(n+3):nth-child(-n+6):not(:empty)::after { content: ''; }
+  .meds tr.flag-row, .meds tr.add-row, .meds tr.med-edit { display: block; }
+  .meds tr.flag-row > td, .meds tr.add-row > td, .meds tr.med-edit > td { display: block; border: 0; padding: 0.2rem 0; }
+  .meds tr.flag-row > td:first-child, .meds tr.add-row > td:first-child, .meds tr.med-edit > td:first-child { display: none; }
+  .me-grid { grid-template-columns: 1fr 1fr !important; }
+  .safety-pop { position: sticky; top: 0.4rem; z-index: 20; }
+  .handoff-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
+}
+
+@media (max-width: 760px) {
+  .brand-name { white-space: nowrap; }
+  .flag { flex-wrap: wrap; }
+  .flag-msg { flex: 1 1 calc(100% - 2rem); }
+  .flag .btn-link { margin-left: 1.4rem; }
+}
+/* Queue: only notable statuses get a chip, so names have room. */
+.queue-item .chip-waiting { display: none; }
+/* "Try it myself" pulse: the per-patient ▶ buttons appear only while the welcome points at them. */
+body.welcome-pulse .queue .q-play { display: revert; }
+.queue-item.active .chip-in_consultation { display: none; }

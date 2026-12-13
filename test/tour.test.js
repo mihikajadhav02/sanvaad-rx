@@ -8,5 +8,5 @@ test('tour steps: queue -> visit -> safety flag -> confirm -> patient view -> he
   assert.equal(TOUR_STEPS.length, 7);
   const order = [/queue/i, /visit/i, /safety flag/i, /confirm/i, /patient/i, /health card/i, /aaj ka summary/i];
   TOUR_STEPS.forEach((t, i) => assert.match(t, order[i], t));
-  assert.match(fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), /id="btn-tour"[^>]*>🧭 Take a 2-minute tour</);
+  assert.match(fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8'), /id="btn-tour"[^>]*>Take a 2-minute tour</);
 });

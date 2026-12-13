@@ -86,10 +86,12 @@ export function renderHealthCard(card) {
   ];
 
   return `${head}
-    <div class="hc-box hc-alerts"><h3>1 · Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}</div>
-    <div class="hc-box"><h3>2 · Current medicines</h3>${list(meds, 'No regular medicines')}</div>
-    <div class="hc-box"><h3>3 · Vitals trend</h3>${vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>'}</div>
-    <div class="hc-box"><h3>4 · Recent visits</h3>${list(visits, 'No previous visits')}</div>
-    <div class="hc-box hc-pending"><h3>5 · Pending</h3>${list(pending, 'Nothing pending')}</div>
-    <div class="hc-box"><h3>6 · Background</h3>${list(background, 'No background recorded')}</div>`;
+    <div class="hc-box hc-alerts"><h3>Alerts</h3>${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}</div>
+    <div class="hc-box"><h3>Current medicines</h3>${list(meds, 'No regular medicines')}</div>
+    ${pending.length ? `<div class="hc-box hc-pending"><h3>Pending</h3>${list(pending, '')}</div>` : ''}
+    <div class="hc-box"><h3>Vitals trend</h3>${vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>'}</div>
+    <details class="hc-more"><summary>Full history · ${visits.length} visit${visits.length === 1 ? '' : 's'}, background</summary>
+      <div class="hc-box"><h3>Recent visits</h3>${list(visits, 'No previous visits')}</div>
+      <div class="hc-box"><h3>Background</h3>${list(background, 'No background recorded')}</div>
+    </details>`;
 }

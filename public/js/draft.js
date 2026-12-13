@@ -149,22 +149,31 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
       <div class="draft-label">${label}${extra}${(draft.editedFields || []).includes(name) ? ' <span class="edited-chip" title="Edited by hand: automatic updates never change it">edited by doctor</span>' : ''}${locked || editingBox === name ? '' : ' <span class="edit-hint" aria-hidden="true">✎</span>'}</div>
       <div class="draft-body">${editingBox === name && !locked ? boxEditor(name, draft) : body}</div></div>`;
 
+  // Decluttered: a section shows only once it has something (or is being edited); empty ones are
+  // one row of small "+ Vitals / + Diagnosis…" chips. Medicines come straight after complaints.
+  const filled = { vitals: vitals.length > 0, findings: draft.findings.length > 0, diagnosis: Boolean(draft.diagnosis), tests: draft.tests.length > 0, advice: draft.advice.length > 0, followUp: Boolean(fu) };
+  const shown = (k) => filled[k] || editingBox === k;
+  const ADD_LABEL = { vitals: 'Vitals', findings: 'Findings', diagnosis: 'Diagnosis', tests: 'Tests', advice: 'Advice', followUp: 'Follow-up' };
+  const empties = locked ? [] : Object.keys(ADD_LABEL).filter((k) => !shown(k));
+  const addChips = empties.length ? `<div class="add-chips wide" aria-label="Add a section">${empties.map((k) => `<button type="button" class="add-chip" data-add-box="${k}">+ ${ADD_LABEL[k]}</button>`).join('')}</div>` : '';
+
   return `
   <div class="draft-grid">
-    <div class="draft-box wide" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>
-    ${box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>')}
-    ${box('findings', 'Findings', draft.findings.length ? esc(draft.findings.join(', ')) : '<span class="muted">–</span>')}
-    ${box('diagnosis', 'Diagnosis', draft.diagnosis ? esc(draft.diagnosis) : '<span class="missing-text">Not stated</span>')}
-    <div class="draft-box wide" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
+    ${draft.complaints.length ? `<div class="draft-box wide" data-box="complaints"><div class="draft-label">Complaints</div><div class="draft-body">${complaints}</div></div>` : ''}
+    <div class="draft-box wide draft-meds" data-box="medicines"><div class="draft-label">Medicines</div><div class="draft-body">
       ${draft.medicines.length || !locked
         ? `<table class="meds"><thead><tr><th></th><th>Medicine</th><th>Dose</th><th>When</th><th>Days</th><th>Food</th><th></th></tr></thead><tbody>${rows}${addRow}</tbody></table>`
         : ''}
-      ${!draft.medicines.length ? '<div class="muted small">No medicines yet. Say “Paracetamol 650 teen baar paanch din”, or tap “+ Add medicine”.</div>' : ''}
+      ${!draft.medicines.length && !locked ? '<div class="muted small">Say “Paracetamol 650 teen baar paanch din”, or tap “+ Add medicine”.</div>' : ''}
       ${flagsFolded(general)}
     </div></div>
-    ${box('tests', 'Tests', list(draft.tests, (t) => `<li>${esc(t)}</li>`, '–'), { extra: draft.tests.length ? ' <button type="button" class="btn-link" data-print-doc="lab" title="Lab order">🖨</button>' : '' })}
-    ${box('advice', 'Advice', list(draft.advice, (a) => `<li>${a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`}</li>`, '–'))}
-    ${box('followUp', 'Follow-up', fu ? (fu.date ? esc(fmtDate(fu.date)) : '<span class="missing-text">Date?</span>') + (fu.days ? ` <span class="muted">(${esc(fu.days)} days)</span>` : '') : '<span class="muted">–</span>')}
+    ${shown('vitals') ? box('vitals', 'Vitals', vitals.length ? vitals.join(' · ') : '<span class="muted">–</span>') : ''}
+    ${shown('findings') ? box('findings', 'Findings', draft.findings.length ? esc(draft.findings.join(', ')) : '<span class="muted">–</span>') : ''}
+    ${shown('diagnosis') ? box('diagnosis', 'Diagnosis', draft.diagnosis ? esc(draft.diagnosis) : '<span class="muted">–</span>') : ''}
+    ${shown('tests') ? box('tests', 'Tests', list(draft.tests, (t) => `<li>${esc(t)}</li>`, '–'), { extra: draft.tests.length ? ' <button type="button" class="btn-link" data-print-doc="lab" title="Lab order">🖨</button>' : '' }) : ''}
+    ${shown('advice') ? box('advice', 'Advice', list(draft.advice, (a) => `<li>${a.text ? esc(a.text) : `<span class="muted">“${esc(a.original)}”</span>`}</li>`, '–')) : ''}
+    ${shown('followUp') ? box('followUp', 'Follow-up', fu ? (fu.date ? esc(fmtDate(fu.date)) : '<span class="missing-text">Date?</span>') + (fu.days ? ` <span class="muted">(${esc(fu.days)} days)</span>` : '') : '<span class="muted">–</span>') : ''}
+    ${addChips}
     ${draft.documents.length ? `<div class="draft-box wide"><div class="draft-label">Documents</div><div class="draft-body">${list(draft.documents, (d, i) => `<li>${['medical_certificate', 'fitness_certificate', 'referral'].includes(d.kind) ? `<button type="button" class="btn-link" data-print-doc="${i}">🖨</button> ` : ''}${esc(DOC_LABEL[d.kind] || d.kind)}${d.days ? `, ${esc(d.days)} days` : ''}${d.reason ? `, ${esc(d.reason.toLowerCase())}` : ''}${d.kind === 'referral' ? ` to ${d.specialty ? esc(d.specialty) : '<span class="missing-text">which specialty?</span>'}` : ''}</li>`, '')}</div></div>` : ''}
     ${draft.notes.length ? `<div class="draft-box wide"><div class="draft-label">Not understood (kept as notes)</div><div class="draft-body">${list(draft.notes, (n) => `<li class="muted">${esc(n)}</li>`, '')}</div></div>` : ''}
   </div>`;
