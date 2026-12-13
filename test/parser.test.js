@@ -236,3 +236,16 @@ test('consent: speech-to-text writing "हो" as "Oh." is a yes, only as the wh
   for (const t of ['Nahi.', 'nako']) assert.equal(parseConsentReply(t), 'no', t);
   for (const t of ['Oh, I have fever', 'Who is the doctor', 'Paracetamol 500']) assert.equal(parseConsentReply(t), null, t);
 });
+
+test('"X ki jagah Y" / "X ऐवजी Y" / "instead of X give Y" swap the medicine, never keep X twice', async () => {
+  const { applyActions, emptyDraft } = await import('../server/draft.js');
+  const seed = JSON.parse(fs.readFileSync(new URL('../demo-data/seed.json', import.meta.url), 'utf8'));
+  const patient = seed.patients.find((p) => p.id === 'p-irfan');
+  for (const line of ['Domperidone ki jagah Ondansetron 4 mg do baar teen din', 'Domperidone ke badle Ondansetron 4 mg', 'Domperidone ऐवजी Ondansetron 4 mg', 'instead of Domperidone give Ondansetron 4 mg twice a day']) {
+    let draft = emptyDraft(patient);
+    const ctx = { patient, templates: seed.templates, today: '2026-12-13', mode: 'dictation' };
+    ({ draft } = applyActions(draft, parseDoctor('Acidity template lagao', { templates: seed.templates }), ctx));
+    ({ draft } = applyActions(draft, parseDoctor(line, { templates: seed.templates }), ctx));
+    assert.deepEqual(draft.medicines.map((m) => m.generic), ['Pantoprazole', 'Ondansetron'], line);
+  }
+});

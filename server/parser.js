@@ -923,7 +923,22 @@ function unknownMedicineLead(text) {
   return { name, end: m[0].length, form: m[3] || (/^\s*([A-Za-z]+)/.exec(m[0])?.[1]?.match(new RegExp(`^${FORM_WORD}$`, 'i')) ? /^\s*([A-Za-z]+)/.exec(m[0])[1] : null) };
 }
 
+/**
+ * "Domperidone ki jagah Ondansetron 4 mg", "X ke badle Y", "X ऐवजी Y", "instead of X give Y": a swap.
+ * Rewritten to the form the parser already reads as one ("X nahi, Y"), so X is replaced, not kept twice.
+ */
+const INSTEAD = '(?:ki\\s+jagah|ke\\s+jagah|ki\\s+jaga|ke\\s+badle|ke\\s+badley|ke\\s+bajaye|chya\\s+aivaji|chya\\s+aiwaji|aivaji|aiwaji|की\\s+जगह|के\\s+बदले|च्या\\s+ऐवजी|ऐवजी|in\\s+place\\s+of)';
+export function rewriteInstead(text) {
+  let t = String(text ?? '');
+  // "instead of X (give|use|de do|do) Y" -> "X nahi, Y"
+  t = t.replace(/\binstead\s+of\s+(.+?)\s*(?:,\s*|\s+)(?:give|use|start|prescribe|de\s+do|do|dijiye|dya)\s+/iu, '$1 nahi, ');
+  // "X ki jagah Y" -> "X nahi, Y"
+  t = t.replace(new RegExp(`\\s+${INSTEAD}\\s+`, 'iu'), ' nahi, ');
+  return t;
+}
+
 export function parseDoctor(text, ctx = {}) {
+  text = rewriteInstead(text);
   let acts = parseDoctorLine(text, ctx);
   const t = String(text ?? '');
   // An unknown medicine name never edits another medicine: it is added, marked unclear (red, must confirm).
