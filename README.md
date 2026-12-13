@@ -15,6 +15,75 @@ How the code fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 This is a prototype, and a drafting aid only: the doctor checks and signs every prescription. All patients, numbers and records in this repo are fictional.
 
+## Why I built this
+
+I went to Pune and sat with doctors there. Many of them have already moved off handwriting: they pick medicines from drop-downs in prescription software, print the result and hand it to the patient. Their patients come from the city and from the villages around it.
+
+The printout fixes one problem, legibility. It leaves three others:
+
+- **It still takes the doctor's time.** Clicking through drop-downs and typing during a two-minute consult is slower than writing, and the doctor is looking at the screen, not at the patient.
+- **It isn't in the patient's language.** The print is the same English sheet for everyone. There is no Marathi or Hindi line, and nothing a patient who can't read English can follow.
+- **So the patient still doesn't understand it.** Most walk out not knowing what to take and when, and depend on whoever is at the chemist's counter to explain it.
+
+That is why voice fits here. The doctor and patient are already talking, in Marathi, Hindi or Hinglish. Sanvaad Rx turns that conversation into the prescription, so the doctor types nothing, and it gives the patient the same prescription spoken and written in their own language.
+
+One GP in Aurangabad has also tried the prototype; what they said and what changed is under [What changed after doctor feedback](#what-changed-after-doctor-feedback-12-december).
+
+## The problem in numbers
+
+| | | Source |
+|---|---|---|
+| **~2 minutes** | average primary-care consultation in India | Irving et al., BMJ Open 2017 (review of 67 countries) |
+| **17.6%** (about 1 in 6) | handwritten prescriptions illegible in an audit at a rural tertiary hospital in Western Maharashtra | Australasian Medical Journal, 2011 |
+| **37%** | of OPD patients understood their prescription poorly; only 20% understood it fully. Patients asked for prescriptions in their own language, with pictures | Das, Kotal and Chatterjee, Indian J Pharmacol 2025;57:83-9 (380 patients, Kolkata) |
+
+Each figure is from one study, so treat it as an indication, not a national rate.
+
+## Who it is for, and how big that is
+
+- **The doctor (pays):** private general physicians and polyclinic doctors, starting in Pune and Mumbai, who speak Marathi or Hinglish with English drug names.
+- **The patient (benefits):** often elderly, often unable to read an English slip, with a son or daughter who manages the medicines.
+
+| | | Source |
+|---|---|---|
+| **13.86 lakh** | registered allopathic doctors in India | NMC data, Rajya Sabha reply, 18 March 2025 |
+| **1.43 lakh** | doctors with a renewed registration in Maharashtra, of about 2.1 lakh registered | Maharashtra Medical Council (Free Press Journal, May 2026) |
+| **43%** | of ailments in India are treated by private doctors and clinics | MoSPI, NSS 75th round (2017-18) |
+| **50 → 1,000** | 50 pilot clinics in Pune and Mumbai, then 1,000 paying doctors (0.7% of Maharashtra's active doctors) | our target |
+
+## How doctors solve this today
+
+| Today | What it does | What it leaves out |
+|---|---|---|
+| Handwriting | Free and fast for the doctor | Illegible, no history, no safety check |
+| Drop-down prescription software with a printout | Legible | Typing time, English only, no explanation for the patient |
+| EkaScribe (Eka Care) | Ambient scribe, 10+ languages, about ₹1,499–1,999 a month | Output is built for the doctor |
+| HealthPlix HALO | Prescription from the conversation, inside an EMR, about ₹12,000 a year | Needs the whole EMR |
+| Augnito | Dictation and scribe for hospital groups | Built for large hospitals |
+| **Sanvaad Rx** | Voice visit, safety rules in plain code, spoken explanation for the patient, health card | |
+
+Competitor prices are from vendor pages in November 2026 and change. "Leaves out" means not their main feature, not proof that it is absent. HealthPlix reports 14,000+ doctors (self-reported), which is about 1% of India's doctors.
+
+## Pricing (planned, not charged today)
+
+| Plan | Price | What it includes |
+|---|---|---|
+| **Free** | ₹0 | Browser speech and the rules parser, printed prescriptions, up to 20 visits a day |
+| **Pro**, per doctor | ₹2,499 a month | Best-quality voice in Marathi, Hindi and English, health cards, templates, documents, WhatsApp explanations |
+| **Clinic** | ₹5,999 a month | Up to 3 doctors plus the front desk, a shared queue and the day summary |
+
+- Revenue is the subscription only. Doctors never earn from pharmacy orders, and patient data is never sold.
+- AI cost for a busy doctor (60 patients a day, every AI feature on) is about ₹40–50 a day, from OpenAI and Sarvam AI pricing pages in November 2026. That is our estimate.
+- 1,000 doctors on Pro is about ₹3 crore a year. The prices are untested; the pilot is where they get tested.
+
+## What we don't know yet
+
+- How accurate it is in a real, noisy OPD. The eval sentences are written, not recorded in a clinic.
+- Whether doctors will pay ₹2,499 a month.
+- Whether patients open the phone page and take their medicines correctly.
+- Whether the patient-facing Marathi is right; it still needs native-speaker review.
+- How regulators would classify it. Today it is a drafting aid that the doctor signs.
+
 ## Screenshots
 
 | | |
@@ -43,7 +112,7 @@ No `.env` file or key is needed: without a key the app uses browser speech (Chro
 ### Tests and the accuracy eval
 
 ```sh
-npm test                           # 318 tests in 48 files under test/, no key needed (node:test)
+npm test                           # 381 tests in 60 files under test/, no key needed (node:test)
 npm run eval                       # accuracy eval, rules parser, both sets; exits 1 if any wrong drug is saved
 npm run eval -- --set main         # main set only (eval/cases.json)
 npm run eval -- --set heldout      # held-out set only (test/eval/heldout.json)
@@ -65,7 +134,7 @@ N=30 npm run test:repeat           # run the whole suite N times to catch flaky 
 
 ## A visit, step by step
 
-The visit bar shows the steps **Consent → Talk → Review → Hand over**.
+A visit goes **Consent → Talk → Review → Hand over**.
 
 1. **Consent.** The app asks aloud in the patient's language (for a child, the family member who gives consent). Nothing is live until consent; a "no" switches to doctor-only dictation.
 2. **Talk.** With **Automatic speakers (beta)**, the default, the mic stays on for the consultation and each line is labelled doctor or patient from its words. Every label is a one-tap flip. With a key, one AI call re-checks the labels of the whole conversation after each pause, and a relabelled line is marked "(AI)". Settings can turn automatic speakers off, which brings back a Doctor / Patient toggle.
