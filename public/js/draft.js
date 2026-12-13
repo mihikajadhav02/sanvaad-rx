@@ -133,7 +133,7 @@ export function renderDraft(draft, { flags = [], missing = {}, focusId = null, l
         ${cell(esc(m.dose || (m.form === 'syrup' ? '' : '1')), miss.includes('dose in ml'))}
         ${cell(esc(m.frequency), miss.includes('frequency'))}
         ${cell(m.durationDays != null ? `${esc(m.durationDays)} days` : m.frequency === 'SOS' ? 'as needed' : '', miss.includes('duration'))}
-        <td class="${m.food ? '' : 'soft-missing'}">${m.food ? esc(FOOD[m.food] || m.food) : 'food?'}</td>
+        <td class="${m.food || locked ? '' : 'soft-missing'}">${m.food ? esc(FOOD[m.food] || m.food) : locked ? '<span class="muted">—</span>' : 'food?'}</td>
         <td>${locked ? '' : `<button type="button" class="row-remove" data-remove-id="${esc(m.id)}" aria-label="Remove ${esc(m.generic)}" title="Remove">✕</button>`}</td>
       </tr>
       ${editing ? medEditor(m, drugOf(m.generic), { other }) : ''}

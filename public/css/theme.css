@@ -405,3 +405,19 @@ button, input, select, textarea { font-family: inherit; }
 .flag.shown-above > :not(.flag-see) { display: none; }
 .flag.shown-above .flag-see { display: inline; color: var(--red); font-weight: 600; font-size: 0.86rem; }
 .meds tr.med-row > td:nth-child(n+3):nth-child(-n+6) { white-space: nowrap; }
+
+/* Hand-over stage: what to do next comes first; the approved prescription sits below it. */
+#consult[data-stage="handover"] .draft[data-vpanel="rx"]:not([hidden]) { display: flex; flex-direction: column; }
+#consult[data-stage="handover"] #approved-banner { order: 1; }
+#consult[data-stage="handover"] #handoff { order: 2; margin: 0 0 1.2rem; }
+#consult[data-stage="handover"] #amend-banner, #consult[data-stage="handover"] #last-change { order: 3; }
+#consult[data-stage="handover"] #draft { order: 4; }
+#consult[data-stage="handover"] #approve-row { order: 5; }
+/* Nothing left to dictate once approved: the typing box steps back (Amend brings it back). */
+#consult[data-stage="handover"] #transcript-input { display: none; }
+@media (min-width: 801px) {
+  #consult[data-stage="handover"] .live-bar { padding: 0.45rem 0.9rem; }
+  #consult[data-stage="handover"] .live-bar .mic-btn { width: 44px; height: 44px; }
+  #consult[data-stage="handover"] .live-bar .mic-btn .mic-icon::before { width: 20px; height: 20px; }
+}
+.approve-row { background: linear-gradient(to bottom, rgb(255 255 255 / 0%), #fff 1rem); }

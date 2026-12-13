@@ -68,6 +68,8 @@ const HONORIFIC = /(?:^|\s)\p{L}+[-\s](?:ji|tai|bhai|bai|kaka|kaku|mavshi|dada|d
 // Getting on with the examination: "chala, tapasu ya", "let me check", "dekhte hain".
 const EXAM_INTENT = /(?:tapasu|tapasto|tapaste|tapasun|तपासू|तपासतो|check kar(?:te|ta|ti|u)|let me (?:check|examine|see)|dekhte hain|dekh leta|dekh lete)/iu;
 
+const THIRD_PERSON = /(?:^|[\s,])(?:the\s+)?(?:patient|pt|pesh?ant|marij|mareez|rugn|पेशंट|मरीज़?|रुग्ण)(?:\s*(?:ko|ne|ka|ki|ke|la|ne|has|had|is|was|complains|c\/o|को|ने|का|की|ला|ने))?(?=[\s,.!।:]|$)/iu;
+
 export function classifySpeaker(text, { rulesActions = [], previous = null, patientName = null } = {}) {
   const t = normalize(String(text || ''));
   const drugs = [...new Set(findDrugMentions(t, { fuzzy: false }).map((m) => m.drug?.generic || m.generic).filter(Boolean))];
@@ -102,6 +104,11 @@ export function classifySpeaker(text, { rulesActions = [], previous = null, pati
   if (addresses) {
     doc += 4;
     why.push('addresses the patient');
+  }
+  // Dictation about the patient in the third person ("Patient ko teen din se bukhar hai", "pt has fever").
+  if (THIRD_PERSON.test(t)) {
+    doc += 4;
+    why.push('dictating about the patient');
   }
   if (EXAM_INTENT.test(t)) {
     doc += 2;
@@ -298,3 +305,5 @@ export function patientOp(line) {
 }
 
 export { parseDoctor };
+/** The doctor dictating about the patient in the third person ("Patient ko teen din se bukhar hai"). */
+export const isAboutPatient = (text) => THIRD_PERSON.test(normalize(String(text || '')));

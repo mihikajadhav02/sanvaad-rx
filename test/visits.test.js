@@ -543,3 +543,13 @@ test('consent: a question in reply ("recording to nahi hogi na?") is never read 
   const ok = await post(`/visits/${a.visit.id}/consent`, { text: 'ho chalel', source: 'voice' });
   assert.equal(ok.visit.consent.answer, 'yes');
 });
+
+test('doctor dictates the complaint in the third person: it lands in Complaints and the patient language stays', async () => {
+  const a = await post('/visits/open/p-ramesh', { fresh: true });
+  const id = a.visit.id;
+  await post(`/visits/${id}/consent`, { answer: 'yes' });
+  const r = await post(`/visits/${id}/utterance`, { text: 'Patient ko teen din se bukhar aur khansi hai.' });
+  assert.ok(r.visit.draft.complaints.some((c) => /fever/i.test(c.en || '') && /cough/i.test(c.en || '')), JSON.stringify(r.visit.draft.complaints));
+  assert.equal(r.languageChanged, undefined); // the doctor's Hinglish does not switch a Marathi patient to Hindi
+  assert.equal(r.line.speaker, 'doctor');
+});

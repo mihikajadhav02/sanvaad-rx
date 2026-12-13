@@ -2005,8 +2005,11 @@ async function openConfirmFromServer(pendingAction = null) {
 }
 
 function closeConfirm() {
+  const wasConfirmed = state.confirm.confirmed;
   state.confirm = { open: false, card: null, pendingAction: null, confirmed: false };
   if ($('#confirm-dialog').open) $('#confirm-dialog').close();
+  // Approved: the next step (hand to the patient) is what the doctor needs to see.
+  if (wasConfirmed && !$('#handoff').hidden) $('#handoff').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function renderConfirm() {
@@ -2017,7 +2020,7 @@ function renderConfirm() {
     <div class="cc-patient">${esc(card.patient.name)} <span class="muted small">${esc(sexAge)}</span></div>
     <div class="cc-allergy ${card.allergies.length ? '' : 'none'}">${card.allergies.length ? `ALLERGIES: ${esc(card.allergies.join(', '))}` : 'No known allergies'}</div>
     ${card.medicines.length ? `<table class="cc-meds"><thead><tr><th>Medicine</th><th>When</th><th>Days</th><th>Food</th></tr></thead><tbody>
-      ${card.medicines.map((m) => `<tr><td><strong>${esc(m.name)}</strong>${m.dose ? ` · ${esc(m.dose)}` : ''}</td><td>${esc(m.frequency || '?')}<div class="muted small">${esc(m.when || '')}</div></td><td>${m.days != null ? esc(m.days) : '?'}</td><td>${esc(m.food || '—')}</td></tr>`).join('')}
+      ${card.medicines.map((m) => `<tr><td><strong>${esc(m.name)}</strong>${m.dose ? ` · ${esc(m.dose)}` : ''}</td><td>${esc(m.frequency || '?')}<div class="muted small">${esc(m.when || '')}</div></td><td>${m.days != null ? esc(m.days) : /SOS/i.test(m.frequency || '') ? 'as needed' : '?'}</td><td>${esc(m.food || '—')}</td></tr>`).join('')}
     </tbody></table>` : state.visit?.draft.documents.length ? '' : '<div class="cc-row muted">No medicines.</div>'}
     ${(state.visit?.draft.documents || []).length ? `<div class="cc-row"><span class="cc-k">Documents</span>${esc(visitPapers(state.visit).filter((p) => p.key !== 'rx' && p.key !== 'lab').map((p) => `${p.label}${p.detail ? `, ${p.detail}` : ''}`).join(' · '))}</div>` : ''}
     ${card.tests.length ? `<div class="cc-row"><span class="cc-k">Tests</span>${esc(card.tests.join(', '))}</div>` : ''}
@@ -2046,7 +2049,7 @@ function renderConfirm() {
   $('#confirm-family').hidden = !rx;
   if (!rx) qr.hidden = true;
   $('#act-print').textContent = rx || !first ? 'Print' : `Print ${first.label.toLowerCase()}`;
-  $('#confirm-title').textContent = confirmed ? (rx ? 'Print, PDF or WhatsApp' : 'Print') : 'Confirm before printing';
+  $('#confirm-title').textContent = confirmed ? (rx ? 'Print, PDF or WhatsApp' : 'Print') : 'Read back and confirm';
 }
 
 /** Answer the open card by voice/typing/tap. Returns { spoken } if handled, or null if it was an edit. */

@@ -36,7 +36,7 @@ import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
 import { hasOpenAIKey, providerStatus, config } from './config.js';
 import { transcribe } from './providers/openai-stt.js';
-import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp, patientComplaint } from './conversation.js';
+import { classifySpeaker, isBareAck, portableActions, rebuildDraft, changedKeys, patientOp, patientComplaint, isAboutPatient } from './conversation.js';
 import { labelSpeakers } from './providers/openai-llm.js';
 
 const MAX_HISTORY = 30;
@@ -425,6 +425,20 @@ export function visitsRouter(store) {
       } else if (changes.length) {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
         s.draft = result.draft;
+      }
+      // "Patient ko teen din se bukhar hai": the doctor dictating the complaint goes into Complaints.
+      if (isAboutPatient(line.text)) {
+        const complaint = patientComplaint(line.text);
+        if (complaint.symptoms?.length) {
+          if (s.auto) {
+            s.ops.push({ ...patientOp(line), complaint });
+            rebuild(s, p);
+          } else {
+            if (!changes.length) s.history.push({ lineId: line.id, draftBefore: s.draft });
+            s.draft = addComplaint(s.draft, complaint);
+          }
+          changes = [...changes, { kind: 'complaint', text: complaint.summaryEn || complaint.symptoms.join(', ') }];
+        }
       }
       const after = checkSafety(s.draft, p);
       rememberFlags(s, after);
