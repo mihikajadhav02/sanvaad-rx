@@ -37,7 +37,7 @@ export function pharmacyMessage({ shop, draft, patient, doctor, date, pdfUrl = n
 }
 
 // ---- online pharmacies: search links the patient may use (their choice; no cart, no prices here) ----
-// Search URL patterns, one place to fix them if a site changes. Not checked from the server.
+// Search URL patterns, one place to fix them if a site changes. All three open the site's search (checked 13 Dec 2026).
 export const ONLINE_PHARMACIES = [
   { id: '1mg', name: 'Tata 1mg', search: (q) => `https://www.1mg.com/search/all?name=${encodeURIComponent(q)}` },
   { id: 'pharmeasy', name: 'PharmEasy', search: (q) => `https://pharmeasy.in/search/all?name=${encodeURIComponent(q)}` },
@@ -57,13 +57,16 @@ const ONLINE_HEAD = {
   en: (n) => `Find your medicines on ${n} (buying online is your choice):`,
 };
 
-/** One WhatsApp text per online pharmacy: every medicine of the prescription as a search link. */
-export function onlineMessages(draft, lang = 'en') {
+/**
+ * One block per online pharmacy: every medicine of the prescription with a link. `resolved` (from
+ * resolveLinks in pharmacy-lookup.js) gives product pages where found; otherwise the search link.
+ */
+export function onlineMessages(draft, lang = 'en', resolved = null) {
   const head = ONLINE_HEAD[lang] || ONLINE_HEAD.en;
   return ONLINE_PHARMACIES.map((ph) => ({
     id: ph.id,
     name: ph.name,
-    text: [head(ph.name), ...draft.medicines.map((m) => `💊 ${searchTerm(m)}: ${ph.search(searchTerm(m))}`)].join('\n'),
+    text: [head(ph.name), ...draft.medicines.map((m) => `💊 ${searchTerm(m)}: ${resolved?.[m.id]?.[ph.id]?.url || ph.search(searchTerm(m))}`)].join('\n'),
   }));
 }
 

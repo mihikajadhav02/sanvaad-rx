@@ -253,7 +253,9 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.equal((await (await fetch(`${base}/api/visits/${id}`)).json()).visit.pharmacy.name, 'Karve Road Chemists');
   const share2 = await (await fetch(`${base}/api/visits/${id}/share`)).json();
   // Search links on 1mg, PharmEasy and Apollo 24/7 ride in the same message: one tap sends everything.
-  for (const site of ['www.1mg.com/search/all?name=', 'pharmeasy.in/search/all?name=', 'www.apollopharmacy.in/search-medicines/']) assert.ok(share2.message.includes(`💊 Niftran 100 mg: https://${site}Niftran%20100%20mg`), site);
+  for (const site of ['www.1mg.com/search/all?name=', 'www.apollopharmacy.in/search-medicines/']) assert.ok(share2.message.includes(`💊 Niftran 100 mg: https://${site}Niftran%20100%20mg`), site);
+  // PharmEasy: the product page from the saved table (demo-data/pharmacy-links.json), not a search.
+  assert.match(share2.message, /💊 Niftran 100 mg: https:\/\/pharmeasy\.in\/online-medicine-order\/niftran-100[a-z0-9-]+\n/);
   assert.ok(share2.message.indexOf('Tata 1mg') < share2.message.indexOf('PharmEasy') && share2.message.indexOf('PharmEasy') < share2.message.indexOf('Apollo 24/7'));
   assert.equal('online' in share2, false);
   assert.equal(share2.pharmacy.name, 'Karve Road Chemists');

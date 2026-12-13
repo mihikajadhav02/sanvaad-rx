@@ -24,7 +24,8 @@ import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
-import { parsePharmacyChoice, pharmaciesFor, PHARMACY_TEXT, orderSent, findPharmacy, pharmacyMessage, onlineMessages } from './pharmacy.js';
+import { parsePharmacyChoice, pharmaciesFor, PHARMACY_TEXT, orderSent, findPharmacy, pharmacyMessage, onlineMessages, ONLINE_PHARMACIES, searchTerm } from './pharmacy.js';
+import { resolveLinks } from './pharmacy-lookup.js';
 import { computeDaySummary, daySummarySpeech, computeHome } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
@@ -1413,7 +1414,9 @@ export function visitsRouter(store) {
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = patientLink(req, s.id); // same link as the QR code
     // Search links on 1mg, PharmEasy and Apollo 24/7 go in the same message: one tap sends everything.
-    const online = published(s).medicines.length ? onlineMessages(published(s), lang) : [];
+    // Product pages where found (saved table, then a quick live lookup), else the site's search link.
+    const meds = published(s).medicines;
+    const online = meds.length ? onlineMessages(published(s), lang, await resolveLinks(meds, ONLINE_PHARMACIES, searchTerm)) : [];
     const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), pharmacy: s.pharmacy?.name || null, online });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;

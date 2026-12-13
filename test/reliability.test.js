@@ -60,7 +60,7 @@ let serverLog = '';
 before(async () => {
   assert.notEqual(PORT, 3000, 'never run the reliability suite on port 3000');
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-reliability-'));
-  const env = { ...process.env, DATA_DIR: dataDir, SANVAAD_SKIP_DOTENV: '1', PORT: String(PORT) };
+  const env = { ...process.env, DATA_DIR: dataDir, SANVAAD_SKIP_DOTENV: '1', PORT: String(PORT), PHARMACY_LIVE_LOOKUP: 'off' };
   delete env.OPENAI_API_KEY;
   proc = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
   proc.stdout.on('data', (d) => { serverLog += d; });
