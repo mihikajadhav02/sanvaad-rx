@@ -334,9 +334,9 @@ function setInterim(t) {
 // A short yes / no while consent is still open ("Ho. Yes.", "हो", "haan ji", "nahi"): it answers the
 // consent question, however it arrived. Before, it only did when the question had been read aloud first,
 // so with no speaking voice (or a tap on the mic) the answer became a doctor line and consent stayed open.
-const CONSENT_WORD = /(^|[\s.,!])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!])/iu;
+const CONSENT_WORD = /(^|[\s.,!।])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!।])/iu;
 // Speech-to-text often writes a short Marathi "हो" as "Oh." / "O" / "Hoe": as the whole reply, that is a yes.
-const MISHEARD_HO = /^(?:oh|o|hoe|hoo|who|hoh|ohh)(?:[\s.,!]+(?:oh|o|hoe|hoo|who|hoh|ohh))*[\s.,!]*$/i;
+const MISHEARD_HO = /^(?:oh|o|hoe|hoo|who|hoh|ohh)(?:[\s.,!।]+(?:oh|o|hoe|hoo|who|hoh|ohh))*[\s.,!।]*$/i;
 const looksLikeConsentReply = (text) => MISHEARD_HO.test(text.trim()) || (text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim()));
 
 async function handleText(text, speaker, timing, source) {
