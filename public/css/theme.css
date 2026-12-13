@@ -783,12 +783,13 @@ body.history-shown .hp-action { background: #fff; color: var(--teal); border: 1p
 .who-block { flex: 1 1 100%; min-width: 0; }
 body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
 
-/* History gets its own colour (indigo): teal is for actions, red for allergies, amber for checks. */
-:root { --hist: #4338ca; --hist-deep: #3730a3; --hist-soft: #eef2ff; --hist-line: #c7d2fe; }
+/* History in the deck's saffron (#e7a23c, the Rx card's top bar and the arrows on the slides):
+   teal is for actions, red for allergies, saffron for the patient's past. Deep green text on saffron reads well. */
+:root { --hist: #e7a23c; --hist-deep: #d48f26; --hist-ink: #0e3c39; --hist-text: #8a5a10; --hist-soft: #fdf4e3; --hist-line: #f1d39f; }
 .history-peek { background: var(--hist-soft); border-color: var(--hist-line); }
-.history-peek:hover { background: #e0e7ff; border-color: var(--hist); }
-.history-peek:focus-visible { outline-color: #a5b4fc; }
-.hp-icon { background: var(--hist); }
-.hp-action { background: var(--hist); }
+.history-peek:hover { background: #fbe9c8; border-color: var(--hist); }
+.history-peek:focus-visible { outline-color: #f1c47a; }
+.hp-icon { background: var(--hist); color: var(--hist-ink); }
+.hp-action { background: var(--hist); color: var(--hist-ink); }
 .history-peek:hover .hp-action { background: var(--hist-deep); }
-body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { color: var(--hist); border-color: var(--hist-line); }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--hist-text); border-color: var(--hist-line); }
