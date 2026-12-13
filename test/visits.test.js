@@ -177,7 +177,7 @@ test('patient summary, new patient, STT without key, latency metrics', async () 
   assert.equal(m.under2s, 50);
 });
 
-test('patient explanation, teach-back (retry once), TTS without key, patient view page', async () => {
+test('patient explanation (no teach-back), TTS without key, patient view page', async () => {
   const a = await post('/visits/open/p-ramesh', { fresh: true });
   const id = a.visit.id;
   await post(`/visits/${id}/utterance`, { text: 'Dolo 650 teen vela paach divas jevnanantar. Azithromycin 500 roz ek vela teen divas. Paach divsanni follow-up.' });
@@ -187,22 +187,16 @@ test('patient explanation, teach-back (retry once), TTS without key, patient vie
   assert.match(ex.fullText, /^तुमची औषधं: /);
   assert.match(ex.fullText, /तुमची नेहमीची औषधं पण चालू ठेवा\./);
   assert.match(ex.fullText, /डिसेंबरला पुन्हा दाखवायला या\./);
-  assert.equal(ex.teachback.question, 'मी नीट समजावलं का, हे पाहण्यासाठी: अझिथ्रोमायसिन ही गोळी दिवसातून किती वेळा घ्यायची?');
-  assert.equal(ex.teachback.sampleAnswer, 'दिवसातून एक वेळा.');
+  assert.equal('teachback' in ex, false);
+  assert.equal('teachbackResult' in ex, false);
   assert.equal(ex.tts, 'browser');
   const hi = await (await fetch(`${base}/api/visits/${id}/explain?lang=hi`)).json();
   assert.match(hi.items[1].text, /^अज़िथ्रोमाइसिन: सुबह एक गोली/);
 
-  const wrong = await post(`/visits/${id}/teachback`, { text: 'तीन वेळा', source: 'voice' });
-  assert.equal(wrong.passed, false);
-  assert.equal(wrong.retry, true);
-  assert.match(wrong.say, /^काही हरकत नाही\. परत एकदा ऐका\. अझिथ्रोमायसिन/);
-  const right = await post(`/visits/${id}/teachback`, { text: 'दिवसातून एकदा', source: 'voice' });
-  assert.equal(right.passed, true);
-  assert.equal(right.say, 'बरोबर! दिवसातून एक वेळा.');
+  // The teach-back endpoint is gone.
+  assert.equal((await post(`/visits/${id}/teachback`, { text: 'दिवसातून एकदा' })).status, 404);
   const v = await (await fetch(`${base}/api/visits/${id}`)).json();
-  assert.equal(v.visit.teachback.attempts.length, 2);
-  assert.equal(v.visit.teachback.passed, true);
+  assert.equal('teachback' in v.visit, false);
 
   const tts = await post('/tts', { text: 'नमस्कार', lang: 'mr' });
   assert.equal(tts.status, 503);
@@ -230,28 +224,49 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.match(share.message, /^Hello Priya, your prescription from Dr\. Anjali Deshpande \(\d+ [A-Z][a-z]+\):/);
   assert.match(share.message, /💊 Nitrofurantoin, known as Niftran: in the morning and at night one capsule each time, after food, for five days\./);
   assert.match(share.message, new RegExp(`See your prescription, play the voice note and download the PDF: http://127\\.0\\.0\\.1:\\d+/p/${id}$`, 'm'));
-  assert.match(share.message, new RegExp(`Your medicines cost about ₹\\d+ \\(generic, demo estimate\\)\\. Order online: http://127\\.0\\.0\\.1:\\d+/cart/${id}$`));
-  // Pre-filled cart, order online, and the chemist's view moving the order along.
-  const cart = await (await fetch(`${base}/api/visits/${id}/cart`)).json();
-  assert.equal(cart.items[0].generic, 'Nitrofurantoin');
-  assert.ok(cart.totalGeneric > 0 && cart.totalBrand > cart.totalGeneric && cart.demo);
-  const ord = await (await fetch(`${base}/api/visits/${id}/pharmacy/order`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pharmacyId: 'online', choice: 'brand' }) })).json();
-  assert.equal(ord.order.pharmacy, 'Online pharmacy (demo)');
-  assert.equal(ord.order.choice, 'brand');
-  const inbox = await (await fetch(`${base}/api/pharmacy/online/orders`)).json();
-  assert.equal(inbox.orders[0].status, 'received');
-  assert.equal(inbox.orders[0].patient, 'Priya S.');
-  const st = await fetch(`${base}/api/pharmacy/orders/${ord.order.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ready' }) });
-  assert.equal((await st.json()).order.status, 'ready');
-  assert.equal((await fetch(`${base}/api/pharmacy/orders/${ord.order.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'lost' }) })).status, 400);
-  assert.equal((await (await fetch(`${base}/api/visits/${id}/orders`)).json()).orders[0].status, 'ready');
-  // A nearby chemist the patient picks: the prescription goes to them as a WhatsApp message, first name + initial only.
-  const local = await post(`/visits/${id}/pharmacy/order`, { pharmacyId: 'ph-1', pincode: '411038' });
-  assert.match(local.chemist.url, /^https:\/\/wa\.me\/919000000071\?text=/);
-  assert.match(local.chemist.text, /^New prescription for Priya S\. \(Sanvaad Rx, demo\):\n• Nitrofurantoin/);
-  assert.match(local.chemist.text, /Mark it ready here: http:\/\/127\.0\.0\.1:\d+\/pharmacy\/ph-1$/);
-  assert.ok(!/Sharma|\+91 90000 00061/.test(local.chemist.text));
-  assert.equal((await (await fetch(`${base}/api/pharmacy/ph-1/orders`)).json()).orders[0].patient, 'Priya S.');
+  assert.doesNotMatch(share.message, /₹|\/cart\/|Order online|kept ready/);
+  assert.equal(share.pharmacy, null);
+  // No cart, no prices, no chemist pages: the old routes are gone.
+  for (const url of [`/api/visits/${id}/cart`, `/api/visits/${id}/orders`, '/api/pharmacy/ph-1/orders', `/cart/${id}`, '/pharmacy/ph-1', '/cart.html', '/pharmacy.html']) assert.equal((await fetch(`${base}${url}`)).status, 404, url);
+  for (const [url, body] of [[`/visits/${id}/pharmacy/order`, { pharmacyId: 'ph-1' }], ['/pharmacy/pincode', { text: '411038' }]]) assert.equal((await post(url, body)).status, 404, url);
+  // "Dawai mangwa do" is a question like any other now: no pincode flow.
+  const dawai = await post(`/visits/${id}/question`, { text: 'Dawai mangwa do' });
+  assert.notEqual(dawai.intent, 'pharmacy');
+
+  // "Medicines from which shop?": the patient names it, the clinic records it; the shop gets a wa.me link.
+  const names = await (await fetch(`${base}/api/pharmacies`)).json();
+  assert.deepEqual(names.pharmacies.map((x) => x.name), ['Jan Aushadhi Kendra, Kothrud (demo)', 'Karve Road Chemists (demo)', 'Shree Medical (demo)'], 'A to Z, names only');
+  assert.ok(names.pharmacies.every((x) => Object.keys(x).join() === 'id,name'));
+  assert.equal((await post(`/visits/${id}/pharmacy`, {})).status, 400);
+  assert.equal((await post(`/visits/${id}/pharmacy`, { name: '   ' })).status, 400);
+  assert.equal((await post(`/visits/${id}/pharmacy`, { name: 'Apollo', phone: '12' })).status, 400);
+  const shop = await post(`/visits/${id}/pharmacy`, { name: 'Karve Road Chemists' });
+  assert.equal(shop.status, 200);
+  assert.equal(shop.pharmacy.name, 'Karve Road Chemists');
+  assert.equal(shop.pharmacy.phone, '+91 90000 00072', 'a known shop fills in its number');
+  assert.match(shop.pharmacy.wa.url, /^https:\/\/wa\.me\/919000000072\?text=Prescription%20for%20Priya%20S\./);
+  assert.match(shop.pharmacy.wa.text, /^Prescription for Priya S\. from Dr\. Anjali Deshpande \(\d+ [A-Z][a-z]+ \d{4}\)\. Please keep these ready:\n1\. NITROFURANTOIN 100 mg \(Niftran\) · 1 capsule · 1-0-1 \(morning, night\) · 5 days · After food$/);
+  assert.doesNotMatch(shop.pharmacy.wa.text, /₹|Sharma|\+91 90000 00061|generic|capsules\b/i);
+  // The visit carries it (the clinic screen shows "Send to <shop>"); the patient's message gets one line.
+  assert.equal((await (await fetch(`${base}/api/visits/${id}`)).json()).visit.pharmacy.name, 'Karve Road Chemists');
+  const share2 = await (await fetch(`${base}/api/visits/${id}/share`)).json();
+  assert.equal(share2.pharmacy.name, 'Karve Road Chemists');
+  assert.equal(share2.message.split('\n').filter((l) => /Karve/.test(l)).join(), '🏪 Medicines being kept ready at Karve Road Chemists.');
+  const shareMr = await (await fetch(`${base}/api/visits/${id}/share?lang=mr`)).json();
+  assert.ok(shareMr.message.includes('🏪 औषधं Karve Road Chemists येथे तयार ठेवली जात आहेत.'));
+  // A shop the clinic does not know: its number as given, or none (WhatsApp then asks which chat).
+  const other = await post(`/visits/${id}/pharmacy`, { name: 'Apollo Pharmacy, Paud Road', phone: '98220 12345' });
+  assert.match(other.pharmacy.wa.url, /^https:\/\/wa\.me\/919822012345\?text=/);
+  const none = await post(`/visits/${id}/pharmacy`, { name: 'Apollo Pharmacy, Paud Road' });
+  assert.equal(none.pharmacy.phone, null);
+  assert.match(none.pharmacy.wa.url, /^https:\/\/wa\.me\/\?text=/);
+  const day = await (await fetch(`${base}/api/day-summary`)).json();
+  assert.ok(day.summary.toPharmacy >= 1);
+  assert.ok(day.summary.visits.some((x) => x.pharmacy === 'Apollo Pharmacy, Paud Road'));
+  // Before confirmation the shop cannot be recorded.
+  const b2 = await post('/visits/open/p-ramesh', { fresh: true });
+  await post(`/visits/${b2.visit.id}/utterance`, { text: 'Dolo 650 teen vela paach divas' });
+  assert.equal((await post(`/visits/${b2.visit.id}/pharmacy`, { name: 'Shree Medical' })).status, 409);
   assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
   assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key
@@ -381,20 +396,20 @@ test('Group B: "patient pregnant hai" by voice; dropdown on the card; red flag r
   assert.equal(un.card.alerts.canBePregnant, true);
 });
 
-test('Group C: after-care endpoint, refill reorder by "haan", plays and follow-ups in the day summary', async () => {
+test('Group C: after-care endpoint, refill re-order (kept for later), plays and follow-ups in the day summary', async () => {
   const a = await post('/visits/open/p-ramesh', { fresh: true });
   const id = a.visit.id;
   await post(`/visits/${id}/utterance`, { text: 'Azithromycin 500 roz ek vela teen divas' });
   const ac = await (await fetch(`${base}/api/visits/${id}/aftercare`)).json();
   assert.equal(ac.lang, 'mr');
   assert.ok(ac.refills.every((x) => x.estimated));
-  assert.match(ac.refills[0].say, /(दिवसांत संपेल|संपली आहे)\. पुन्हा मागवायची का\?/); // depends on today vs the demo dates
+  assert.match(ac.refills[0].say, /(दिवसांत संपेल|संपली आहे)\.$/); // depends on today vs the demo dates
   assert.equal(ac.schedule[0].label, 'सकाळी');
   assert.match(ac.reminder, /^Ramesh, आजची औषधं\./);
   // Health card shows the run-out tag on regular medicines.
   const card = (await (await fetch(`${base}/api/patients/p-ramesh`)).json()).card;
   assert.equal(typeof card.currentMeds.find((m) => m.generic === 'Metformin').refill.daysLeft, 'number'); // run-out tag present (value depends on today)
-  // Refill order through the pharmacy demo (Sunita's last visit was in August: her medicines have run out).
+  // Refill re-order, left as it was for later work (Sunita's last visit was in August: her medicines have run out).
   const o = await post('/patients/p-sunita/refill-order', { text: 'pehla', pincode: '411038', lang: 'mr' });
   assert.equal(o.order.kind, 'refill');
   assert.deepEqual(o.order.items.map((x) => x.generic), ['Levothyroxine', 'Vitamin D3']);

@@ -43,9 +43,9 @@ export function refillStatus(p, today, { alertDays = 14 } = {}) {
 }
 
 export const REFILL_TEXT = {
-  mr: (r) => `${medName(r.generic, 'mr')} ${r.daysLeft <= 0 ? 'संपली आहे' : `${numWord(r.daysLeft, 'mr')} दिवसांत संपेल`}. पुन्हा मागवायची का? "हो" म्हणा.`, // for native-speaker review
-  hi: (r) => `${medName(r.generic, 'hi')} ${r.daysLeft <= 0 ? 'ख़त्म हो गई है' : `${numWord(r.daysLeft, 'hi')} दिन में ख़त्म होगी`}। दोबारा मंगवाएं? "हाँ" बोलिए।`,
-  en: (r) => `${r.generic} ${r.daysLeft <= 0 ? 'has run out' : `runs out in ${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'}`}. Reorder? Say "yes".`,
+  mr: (r) => `${medName(r.generic, 'mr')} ${r.daysLeft <= 0 ? 'संपली आहे' : `${numWord(r.daysLeft, 'mr')} दिवसांत संपेल`}.`, // for native-speaker review
+  hi: (r) => `${medName(r.generic, 'hi')} ${r.daysLeft <= 0 ? 'ख़त्म हो गई है' : `${numWord(r.daysLeft, 'hi')} दिन में ख़त्म होगी`}।`,
+  en: (r) => `${r.generic} ${r.daysLeft <= 0 ? 'has run out' : `runs out in ${r.daysLeft} day${r.daysLeft === 1 ? '' : 's'}`}.`,
 };
 
 /** Medicines active today: this visit's medicines plus regular ones not in it. */

@@ -1,4 +1,4 @@
-// Patient page, pre-filled cart and the chemist's page on real phone widths (360, 390) and a tablet
+// The patient page on real phone widths (360, 390) and a tablet
 // (768), in Marathi, Hindi and English, with normal and large text, in a real browser (Playwright).
 // For each: no sideways scroll, nothing sticking out, no button text cut off, every button named,
 // thumb-sized buttons on phones, no console errors, no failed or third-party requests; a screenshot of each.
@@ -77,9 +77,8 @@ before(async () => {
   assert.deepEqual(d.visit.draft.medicines.map((m) => m.generic), ['Paracetamol', 'Azithromycin', 'Pantoprazole']);
   const ok = await post(`/visits/${visitId}/confirm`, { answer: 'yes' });
   assert.equal(ok.visit.status, 'approved');
-  // Orders so the cost card shows a status and the chemist's page has something to show.
-  assert.equal((await post(`/visits/${visitId}/pharmacy/order`, { pharmacyId: 'online', choice: 'generic' })).status, 200);
-  assert.equal((await post(`/visits/${visitId}/pharmacy/order`, { pharmacyId: 'ph-1' })).status, 200);
+  // The shop Irfan named, so his WhatsApp message carries the "kept ready at" line.
+  assert.equal((await post(`/visits/${visitId}/pharmacy`, { name: 'Shree Medical' })).status, 200);
   console.log(`# screenshots: ${shotDir}`);
 });
 after(async () => {
@@ -89,8 +88,6 @@ after(async () => {
 
 const PAGES = {
   patient: { url: (lang) => `/p/${visitId}?lang=${lang}`, ready: '#pv-meds .med' },
-  cart: { url: (lang) => `/cart/${visitId}?lang=${lang}`, ready: '#items .row' },
-  pharmacy: { url: (lang) => `/pharmacy/ph-1?lang=${lang}`, ready: '.order' },
 };
 
 /** A phone-like context that records console errors, page errors, failed and third-party requests. */
@@ -156,7 +153,7 @@ async function checkLanguage(width, lang, big) {
       const where = `${name} @${width}px ${lang}${big ? ' large text' : ''}`;
       await page.goto(`${base}${p.url(lang)}`, { waitUntil: 'load' });
       await page.waitForSelector(p.ready, { timeout: 10000 });
-      if (name === 'patient') await page.waitForSelector('#pv-cost-status:not(:empty)', { timeout: 10000 });
+      await page.waitForSelector('#pv-share-links .pv-wa', { timeout: 10000 });
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.lang), lang, `${where}: page language`);
       assert.equal(await page.evaluate(() => document.documentElement.classList.contains('big-text')), big, `${where}: large text`);
@@ -177,7 +174,7 @@ async function checkLanguage(width, lang, big) {
 // One test per width; the three languages (normal and large text) run side by side to keep the
 // file inside the suite's per-file time limit.
 for (const width of WIDTHS) {
-  test(`${width}px: patient, cart and pharmacy pages fit, are named and error-free in mr, hi, en (normal and large text)`, { skip }, async () => {
+  test(`${width}px: the patient page fits, is named and error-free in mr, hi, en (normal and large text)`, { skip }, async () => {
     const runs = LANGS.flatMap((lang) => [false, true].map((big) => checkLanguage(width, lang, big)));
     const results = await Promise.allSettled(runs);
     const failed = results.filter((r) => r.status === 'rejected');
@@ -206,54 +203,16 @@ test('patient page on a phone: header keeps A+ beside the name, languages below;
   }
 });
 
-test('cart: opens in the patient’s language, generic/brand switch, order placed in that language, link back', { skip }, async () => {
+test('patient page: no teach-back, no cost box, no pharmacy picker; the WhatsApp message names the shop', { skip }, async () => {
   const { ctx, page, problems } = await openPage(390);
   try {
-    await page.goto(`${base}/cart/${visitId}`); // no ?lang: Irfan's language is Hindi
-    await page.waitForSelector('#items .row');
-    assert.equal(await page.evaluate(() => document.documentElement.lang), 'hi');
-    assert.match(await page.textContent('#items'), /15 गोलियां/);
-    const generic = await page.textContent('#total');
-    await page.click('[data-choice="brand"]');
-    assert.equal(await page.getAttribute('[data-choice="brand"]', 'aria-pressed'), 'true');
-    assert.notEqual(await page.textContent('#total'), generic);
-    await page.click('[data-lang="mr"]');
-    assert.match(page.url(), /\?lang=mr$/);
-    assert.equal(await page.getAttribute('#back', 'href'), `/p/${visitId}?lang=mr`);
-    await page.click('#order');
-    await page.waitForSelector('#ok:not([hidden])');
-    assert.match(await page.textContent('#ok'), /^✓ ऑर्डर दिली \(डेमो\)/);
-    assert.equal(await page.isDisabled('#order'), true);
-    assert.deepEqual(problems, []);
-  } finally {
-    await ctx.close();
-  }
-});
-
-test('pharmacy page: status buttons move the order along, language remembered, focus kept across refresh', { skip }, async () => {
-  const { ctx, page, problems } = await openPage(360);
-  try {
-    await page.clock.install();
-    await page.goto(`${base}/pharmacy/ph-1`);
-    await page.waitForSelector('.order');
-    await page.click('[data-lang="mr"]');
-    assert.equal(await page.textContent('.order [data-status="received"]'), 'नवीन');
-    assert.equal(await page.getAttribute('.order [data-status="received"]', 'aria-pressed'), 'true', 'a new order starts at "New"');
-    await page.click('.order [data-status="ready"]');
-    await page.waitForFunction(() => document.querySelector('.order [data-status="ready"]')?.getAttribute('aria-pressed') === 'true');
-    const orders = await (await fetch(`${base}/api/pharmacy/ph-1/orders`)).json();
-    assert.equal(orders.orders[0].status, 'ready');
-    await page.focus('.order [data-status="collected"]');
-    const focusedOrder = await page.getAttribute('.order', 'data-id');
-    // A new order arrives while the chemist is on a button: the list changes, the focus stays.
-    const before = await page.locator('.order').count();
-    assert.equal((await post(`/visits/${visitId}/pharmacy/order`, { pharmacyId: 'ph-1' })).status, 200);
-    await page.clock.runFor(5100); // one refresh cycle
-    await page.waitForFunction((n) => document.querySelectorAll('.order').length === n + 1, before);
-    assert.deepEqual(await page.evaluate(() => [document.activeElement?.dataset.status, document.activeElement?.closest('.order')?.dataset.id]), ['collected', focusedOrder], 'polling does not steal focus');
-    await page.goto(`${base}/pharmacy/ph-1`);
-    await page.waitForSelector('.order');
-    assert.equal(await page.evaluate(() => document.documentElement.lang), 'mr', 'language remembered on this phone');
+    await page.goto(`${base}/p/${visitId}?lang=hi`);
+    await page.waitForSelector('#pv-share-links .pv-wa');
+    for (const sel of ['#pv-tb', '#pv-cost', '#pv-pharm', '#pv-pin', '[data-refill-go]', 'a[href*="/cart/"]']) assert.equal(await page.locator(sel).count(), 0, sel);
+    const body = await page.textContent('body');
+    assert.doesNotMatch(body, /समझ आया\?|₹|पिनकोड/);
+    const msg = await page.textContent('#pv-share-msg');
+    assert.ok(msg.includes('🏪 दवाइयां Shree Medical पर तैयार रखी जा रही हैं।'), msg);
     assert.deepEqual(problems, []);
   } finally {
     await ctx.close();

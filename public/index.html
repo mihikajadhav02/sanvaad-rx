@@ -147,7 +147,7 @@
                   <button type="button" class="more-item" id="btn-undo" role="menuitem" title="Undo the last change (or say “Undo karo”)" disabled>Undo last change</button>
                   <div class="more-group">Preview</div>
                   <button type="button" class="more-item" id="btn-print" role="menuitem" title="Print karo">Print preview</button>
-                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language, then teach-back">What the patient sees</button>
+                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language">What the patient sees</button>
                 </div>
               </details>
               <input type="file" id="lab-photo-input" accept="image/*" capture="environment" hidden>
@@ -181,6 +181,24 @@
             </div>
             <div class="handoff-qr" id="handoff-qr-box" hidden></div>
             <div id="handoff-docs"></div>
+            <div class="paper shop" id="handoff-shop" hidden>
+              <form class="shop-form" id="shop-form">
+                <label class="paper-name" for="shop-name">Medicines from which shop? <span class="paper-detail">Ask the patient and note the shop they name.</span></label>
+                <div class="handoff-row">
+                  <input id="shop-name" class="shop-input" list="shop-list" maxlength="80" autocomplete="off" placeholder="Shop the patient names">
+                  <input id="shop-phone" class="shop-input shop-phone" inputmode="tel" maxlength="20" autocomplete="off" placeholder="Shop’s WhatsApp (if not known)" aria-label="Shop’s WhatsApp number, if not known">
+                  <button type="submit" class="btn btn-secondary" id="shop-save">Save</button>
+                </div>
+                <datalist id="shop-list"></datalist>
+              </form>
+              <div class="shop-done" id="shop-done" hidden>
+                <div class="paper-name">Medicines from <span id="shop-label"></span> <span class="paper-detail">named by the patient</span></div>
+                <div class="handoff-row">
+                  <a class="btn btn-secondary" id="shop-send" target="_blank" rel="noopener">Send to the shop</a>
+                  <button type="button" class="btn btn-ghost" id="shop-change">Change</button>
+                </div>
+              </div>
+            </div>
             <div class="handoff-final">
               <button type="button" class="btn btn-primary btn-lg btn-explain" id="handoff-explain">Explain to the patient</button>
               <button type="button" class="btn btn-secondary btn-lg" id="handoff-next">Next patient</button>
@@ -426,7 +444,7 @@
           <li><strong>Audio is deleted right after processing; only the transcript is kept.</strong> With automatic speakers the whole consultation is listened to after consent: each stretch of speech is held in memory only while it is transcribed, then discarded. It is never written to disk. Audio goes to OpenAI (when the key is set) or to Google (Chrome's built-in speech) for transcription. A production deployment would use an India-hosted provider with a signed data-processing agreement.</li>
           <li>Speaker labels (doctor / patient) are worked out from the words in the transcript, never from a voice print.</li>
           <li>Patient records stay in this computer's local store. Every read and write is logged below.</li>
-          <li>No data is sold or shared. The pharmacy step only sends the medicine list to the pharmacy the patient chose.</li>
+          <li>No data is sold or shared. The prescription goes only to the medical shop the patient names, when the clinic taps Send.</li>
           <li>All demo data is fictional.</li>
         </ul>
         <button class="btn btn-secondary" type="button" id="btn-export" disabled>Export current patient's record (JSON)</button>
