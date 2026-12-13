@@ -1236,7 +1236,8 @@ function renderTranscript() {
     : '<div class="muted small">Nothing said yet.</div>';
   el.scrollTop = el.scrollHeight;
   // The live bar shows the last line heard, like a caption; the full conversation is one tab away.
-  const last = [...lines].reverse().find((l) => !l.undone);
+  // Hand edits ("✎ edited Azithromycin: food") are not something heard: they stay out of the caption.
+  const last = [...lines].reverse().find((l) => !l.undone && l.source !== 'manual');
   const cap = $('#live-caption');
   if (cap) cap.innerHTML = last ? `<span class="cap-who">${last.speaker === 'doctor' ? 'Doctor' : 'Patient'}</span> ${esc(last.text)}` : '';
   const cnt = $('#transcript-count');

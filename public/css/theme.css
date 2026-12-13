@@ -664,8 +664,8 @@ body.history-shown .consult-alerts { display: none; } /* the full alerts box is 
   body.has-patient:not(.history-shown) .workspace { grid-template-columns: 268px minmax(0, 1fr); }
   body.queue-collapsed.has-patient:not(.history-shown) .workspace { grid-template-columns: 76px minmax(0, 1fr); }
   body.has-patient:not(.history-shown) .consult-panel { margin-right: 0.9rem; }
-  /* A prescription pad, not a spreadsheet: one readable column, centred. */
-  #consult { max-width: 880px; margin: 0 auto; }
+  /* A prescription pad, not a spreadsheet: centred, with the medicines and a side column for the rest. */
+  #consult { max-width: 1220px; margin: 0 auto; }
 }
 @media (max-width: 760px) { .card-close, .history-btn { display: none; } }
 
@@ -697,3 +697,21 @@ body.history-shown .consult-alerts { display: none; } /* the full alerts box is 
 .complaint-lines > div + div { margin-top: 0.15rem; }
 @media (prefers-reduced-motion: reduce) { .hc-fold > summary::after { transition: none; } }
 .consent-mark { font-size: 0.78rem; font-weight: 600; color: var(--teal); cursor: help; }
+
+/* Draft: medicines on the left; complaints, vitals, diagnosis, tests, advice and follow-up beside them.
+   Decided by the draft's own width, so it stays one column on a phone or with History open. */
+#draft { container-type: inline-size; }
+.draft-split { display: grid; grid-template-columns: minmax(0, 1fr); }
+@container (min-width: 900px) {
+  .draft-split { grid-template-columns: minmax(0, 1fr) minmax(240px, 290px); gap: 1.8rem; align-items: start; }
+  .draft-side { border-left: 1px solid var(--line); padding-left: 1.3rem; align-content: start; }
+  .draft-side .draft-box:not(.draft-meds):not(.wide) { display: block; padding: 0.5rem 0; }
+  .draft-side .draft-box:not(.draft-meds):not(.wide) > .draft-label { margin: 0 0 0.15rem; font-size: 0.78rem; }
+  .draft-side .draft-box.editable:not(.draft-meds):not(.wide):hover { margin: 0 -0.5rem; padding: 0.5rem 0.5rem; }
+  .draft-side .draft-box:first-child { padding-top: 0.15rem; }
+  .draft-side .add-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.5rem; }
+}
+
+/* Under the patient's name: no token / language / allergy line (allergies raise an alert on the
+   medicine itself, and the full list is under History). */
+.consult-token { display: none !important; }
