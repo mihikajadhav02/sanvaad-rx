@@ -768,3 +768,17 @@ button.home-tile:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px
 .hp-action { color: var(--teal); font-weight: 600; white-space: nowrap; }
 .hp-action::after { content: " ›"; }
 body.history-shown .hp-action::after { content: ""; }
+
+/* History preview, louder: a tinted strip with the clock in a circle and a real button on the right. */
+.history-peek { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem; width: 100%; margin: 0.55rem 0 0.2rem; padding: 0.5rem 0.55rem 0.5rem 0.6rem;
+  border: 1px solid #cfe5e0; border-radius: 14px; background: var(--teal-soft); color: var(--ink); font-size: 0.95rem; }
+.hp-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--teal); color: #fff; }
+.hp-icon::before { width: 17px !important; height: 17px !important; }
+  -webkit-mask: none; mask: none; background-image: none; }
+.history-peek:hover { background: #d4eae5; border-color: var(--teal); color: var(--ink); }
+.hp-text { flex: 1; min-width: 0; font-weight: 500; }
+.hp-action { flex: none; padding: 0.4rem 0.9rem; border-radius: 10px; background: var(--teal); color: #fff; font-size: 0.9rem; }
+.history-peek:hover .hp-action { background: var(--teal-deep); }
+body.history-shown .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
+.who-block { flex: 1 1 100%; min-width: 0; }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
