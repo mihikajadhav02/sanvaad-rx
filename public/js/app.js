@@ -1334,6 +1334,11 @@ function wire() {
     if (btn) openPatient(btn.dataset.id).catch(showError);
   });
   $('#btn-next').addEventListener('click', () => openNext().catch(showError));
+  $('#btn-home').addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // let a new-tab click through
+    e.preventDefault();
+    if (state.patient) closePatient();
+  });
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-lab-photo').addEventListener('click', () => {
     if (state.health?.keys.OPENAI_API_KEY !== 'set') return toast('OpenAI key not set: reading report photos needs the key. Type the values in Vitals instead.', true);
