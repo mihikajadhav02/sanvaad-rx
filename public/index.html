@@ -134,20 +134,20 @@
               <details class="more-menu" id="more-menu">
                 <summary class="btn btn-secondary btn-sm" aria-label="More actions">More ▾</summary>
                 <div class="more-list" role="menu">
-                  <div class="more-group">Add to the prescription</div>
-                  <label class="more-item" for="template-select">Template
+                  <div class="more-group">Add</div>
+                  <label class="more-item more-select" for="template-select">Template
                     <select id="template-select" aria-label="Apply a template"><option value="">Choose…</option></select></label>
                   <button type="button" class="more-item" id="btn-continue" role="menuitem" title="Pichli dawai continue karo">Continue regular medicines</button>
+                  <button type="button" class="more-item" id="btn-lab-photo" role="menuitem" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo">Lab report photo</button>
+                  <div class="more-group">Documents</div>
                   <button type="button" class="more-item" id="btn-documents" role="menuitem" data-doc="medical">Medical certificate</button>
                   <button type="button" class="more-item" role="menuitem" data-doc="fitness">Fitness certificate</button>
                   <button type="button" class="more-item" role="menuitem" data-doc="referral">Referral letter</button>
-                  <button type="button" class="more-item" id="btn-lab-photo" role="menuitem" title="Read BP, sugar, HbA1c, TSH, lipids from a report photo (OpenAI key needed)">Values from a lab report photo</button>
-                  <div class="more-group">Check</div>
-                  <button type="button" class="more-item" id="btn-readback" role="menuitem">Read the prescription aloud</button>
+                  <div class="more-group">This prescription</div>
+                  <button type="button" class="more-item" id="btn-readback" role="menuitem">Read aloud</button>
                   <button type="button" class="more-item" id="btn-undo" role="menuitem" title="Undo the last change (or say “Undo karo”)" disabled>Undo last change</button>
-                  <div class="more-group">Preview</div>
                   <button type="button" class="more-item" id="btn-print" role="menuitem" title="Print karo">Print preview</button>
-                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language, then teach-back">What the patient sees</button>
+                  <button type="button" class="more-item" id="btn-patient-view" role="menuitem" title="Explain to the patient in their language">Patient's view</button>
                 </div>
               </details>
               <input type="file" id="lab-photo-input" accept="image/*" capture="environment" hidden>
