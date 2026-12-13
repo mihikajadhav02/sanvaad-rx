@@ -630,3 +630,12 @@ button.hl-item:hover { background: var(--field); }
 .find-item.past .find-when { color: var(--muted); font-weight: 500; }
 .find-empty { padding: 0.8rem 0.75rem; }
 @media (max-width: 760px) { .find-dialog { margin-top: 0.8rem; } } /* stays clear of the on-screen keyboard */
+
+/* Bar groups: places (Home · Find patient · Questions) | rarely used (? · Settings) | the main action. */
+.rail-sep { display: none; }
+@media (min-width: 761px) {
+  .rail-sep { display: block; width: 1px; height: 22px; background: var(--line); margin: 0 0.25rem; }
+  .rail-sep + .rail-next { margin-left: 0.1rem; }
+  /* The labelled Home button goes home; on a wide screen the ℞ is just the logo and the voice-status dot. */
+  .rail .app-brand { pointer-events: none; cursor: default; }
+}

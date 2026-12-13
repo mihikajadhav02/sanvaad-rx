@@ -3241,3 +3241,13 @@ document.getElementById('more-sheet')?.addEventListener('click', (e) => {
     openFind();
   });
 }
+
+// Wide screen: the ℞ is only the logo (Home is the labelled button next to it), so keep it out of the Tab order.
+// On a phone the ℞ in the top bar is still the way home.
+{
+  const brand = document.getElementById('btn-home');
+  const wide = matchMedia('(min-width: 761px)');
+  const sync = () => (wide.matches ? brand?.setAttribute('tabindex', '-1') : brand?.removeAttribute('tabindex'));
+  sync();
+  wide.addEventListener('change', sync);
+}
