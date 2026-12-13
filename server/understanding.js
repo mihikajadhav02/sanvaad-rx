@@ -246,6 +246,13 @@ export function splitAiEdits(u, draft, ruleActions, apply) {
     const a = aiMeds.find((x) => x.id === m.id) || null;
     const r = ruleMeds.find((x) => x.id === m.id) || null;
     if (sig(a) === sig(m) || sig(a) === sig(r)) continue; // the AI left it alone, or the literal reading agrees
+    // A medicine missing from the AI's version is only a "remove" if the AI explicitly said remove THAT medicine.
+    // (A reply that simply did not mention it, or rebuilt the list, must never turn into "Remove X" chips.)
+    if (!a) {
+      const named = (x) => String(x || '').toLowerCase() === m.generic.toLowerCase();
+      const saidRemove = u.actions.some((x) => x.type === 'remove_med' && (x.medId === m.id || named(x.generic) || named(x.target) || named(x.med?.generic)));
+      if (!saidRemove) continue;
+    }
     const { id, ...fields } = a || {};
     suggestions.push({
       medId: m.id, generic: m.generic, before: medSummary(m), after: a ? medSummary(a) : null,

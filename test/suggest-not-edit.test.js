@@ -50,3 +50,17 @@ test('rules-only understanding (no key) and new medicines are never held back', 
   const ai = { understanding: 'openai', actions: [{ type: 'add_med', med: { ...para, generic: 'Cetirizine', strengthValue: 10, strength: '10 mg', frequency: '0-0-1', durationDays: 5 } }] };
   assert.equal(splitAiEdits(ai, base, [], apply).suggestions.length, 0);
 });
+
+test('a medicine the AI simply did not mention is never offered as "Remove X"', async () => {
+  const { splitAiEdits } = await import('../server/understanding.js');
+  const draft = { medicines: [
+    { id: 'm1', generic: 'Amoxicillin', strength: '500 mg', frequency: '1-1-1', durationDays: 5 },
+    { id: 'm2', generic: 'Paracetamol', strength: '650 mg', frequency: '1-1-1', durationDays: 5 },
+  ] };
+  // The AI rebuilt the list with only Paracetamol removed... and Amoxicillin dropped by accident.
+  const apply = (d, acts) => ({ medicines: acts.some((x) => x.type === 'wipe') ? [] : d.medicines.filter((m) => !acts.some((x) => x.type === 'remove_med' && x.medId === m.id)) });
+  const u = { understanding: 'openai', actions: [{ type: 'wipe' }, { type: 'remove_med', medId: 'm2', generic: 'Paracetamol' }] };
+  const rules = [{ type: 'remove_med', medId: 'm2', generic: 'Paracetamol' }];
+  const { suggestions } = splitAiEdits(u, draft, rules, apply);
+  assert.ok(!suggestions.some((x) => x.generic === 'Amoxicillin'), JSON.stringify(suggestions));
+});
