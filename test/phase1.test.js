@@ -27,7 +27,7 @@ after(async () => {
 test('store seeds from demo-data/seed.json on first start', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sanvaad-seed-'));
   const s = createStore({ dataDir: dir });
-  assert.equal(Object.keys(s.db.patients).length, 6);
+  assert.equal(Object.keys(s.db.patients).length, 8); // 6 in today's queue + 2 past patients
   assert.deepEqual(s.db.queue.order, ['p-ramesh', 'p-aarav', 'p-irfan', 'p-kamala', 'p-sunita', 'p-priya']);
   assert.equal(s.db.queue.tokens['p-priya'], 16);
   assert.equal(s.db.queue.nextToken, 17);
@@ -229,4 +229,20 @@ test('demo banner shows on shared links only', async () => {
   for (const h of ['sanvaad-rx.up.railway.app', 'rx.example.in', '192.168.1.20']) assert.equal(isLocalHost(h), false, h);
   const html = await (await fetch(`${base}/`)).text();
   assert.match(html, /Demo: fictional data\. Anyone with this link can see and reset it\./);
+});
+
+test('find patient: searches everyone on record by name, phone or token, not just today', async () => {
+  const get = async (q) => (await (await fetch(`${base}/api/patients?q=${encodeURIComponent(q)}`)).json()).patients;
+  const all = await get('');
+  assert.equal(all.length, 8);
+  assert.ok(all.slice(0, 6).every((p) => p.inQueue), 'today\'s queue first');
+  const vikas = await get('vik');
+  assert.deepEqual(vikas.map((p) => p.id), ['p-vikas']);
+  assert.equal(vikas[0].inQueue, false);
+  assert.equal(vikas[0].lastVisit, '2026-10-08');
+  assert.deepEqual((await get('more')).map((p) => p.id), ['p-vikas'], 'surname');
+  assert.deepEqual((await get('00081')).map((p) => p.id), ['p-shalini'], 'phone digits');
+  assert.deepEqual((await get('14')).map((p) => p.id), ['p-kamala'], 'token');
+  assert.deepEqual(await get('zzz'), []);
+  assert.equal(all[0].allergies, undefined, 'no clinical detail in search results');
 });

@@ -21,6 +21,7 @@ export const api = {
   health: () => request('GET', '/api/health'),
   state: () => request('GET', '/api/state'),
   patient: (id) => request('GET', `/api/patients/${encodeURIComponent(id)}`),
+  findPatients: (q) => request('GET', `/api/patients?q=${encodeURIComponent(q)}`),
   openPatient: (id) => request('POST', `/api/queue/${encodeURIComponent(id)}/open`),
   removeFromQueue: (id) => request('POST', `/api/queue/${encodeURIComponent(id)}/remove`),
   accessLog: () => request('GET', '/api/access-log?limit=200'),

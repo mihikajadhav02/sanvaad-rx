@@ -57,6 +57,27 @@ export function createApp({ store = createStore() } = {}) {
     });
   });
 
+  // Find patient: everyone on record (not just today's queue), by name, phone or token.
+  // Returns names and summary fields only; opening a patient is what reads the record.
+  api.get('/patients', (req, res) => {
+    const { db } = store;
+    const q = String(req.query.q || '').trim().toLowerCase().slice(0, 60);
+    const digits = q.replace(/\D/g, '');
+    const all = Object.values(db.patients).map((p) => {
+      const last = (p.visits || []).map((v) => v.date).filter(Boolean).sort().pop() || null;
+      return {
+        id: p.id, name: p.name, age: p.age ?? null, sex: p.sex ?? null, language: p.language ?? 'en',
+        phone: p.phone ?? null, lastVisit: last, token: db.queue.tokens[p.id] ?? null,
+        inQueue: db.queue.order.includes(p.id), status: db.queue.status[p.id] || null,
+      };
+    });
+    const hit = (x) => !q || x.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || x.name.toLowerCase().includes(q)
+      || (digits.length >= 3 && (x.phone || '').replace(/\D/g, '').includes(digits))
+      || (digits && /^\d+$/.test(q) && String(x.token) === q);
+    const out = all.filter(hit).sort((a, b) => Number(b.inQueue) - Number(a.inQueue) || a.name.localeCompare(b.name)).slice(0, 20);
+    res.json({ patients: out, total: all.length });
+  });
+
   api.get('/patients/:id', (req, res) => {
     const p = store.readPatient(req.params.id, 'read health card');
     if (!p) return res.status(404).json({ error: 'patient not found' });

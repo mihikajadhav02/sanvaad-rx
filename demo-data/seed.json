@@ -331,6 +331,25 @@
       }
     }
   ],
+  "pastPatients": [
+    {
+      "id": "p-vikas", "name": "Vikas More", "age": 45, "sex": "M", "phone": "+91 90000 00071", "bloodGroup": "O+",
+      "language": "mr", "languages": ["Marathi", "Hindi"], "abha": "not linked", "city": "Pune",
+      "family": [], "allergies": [], "chronic": [], "currentMeds": [],
+      "vitals": [{ "date": "2026-10-08", "bp": "138/88", "weightKg": 82 }],
+      "visits": [{ "date": "2026-10-08", "complaint": "Lower back pain after lifting", "treatment": "Paracetamol 650 mg SOS 5 days, back exercises" }],
+      "pending": [], "voiceReplies": [], "background": { "surgeries": [], "family": [], "lifestyle": [] }
+    },
+    {
+      "id": "p-shalini", "name": "Shalini Gokhale", "age": 61, "sex": "F", "phone": "+91 90000 00081", "bloodGroup": "A+",
+      "language": "mr", "languages": ["Marathi", "English"], "abha": "not linked", "city": "Pune",
+      "family": [], "allergies": [{ "name": "Sulfa drugs", "reaction": "Rash", "since": "2018" }],
+      "chronic": [{ "name": "Osteoarthritis (knees)", "since": "2022" }], "currentMeds": [],
+      "vitals": [{ "date": "2026-11-02", "bp": "126/80", "weightKg": 64 }],
+      "visits": [{ "date": "2026-11-02", "complaint": "Knee pain, worse on stairs", "treatment": "Calcium + Vitamin D3, physiotherapy" }],
+      "pending": [], "voiceReplies": [], "background": { "surgeries": [], "family": [], "lifestyle": [] }
+    }
+  ],
   "pharmacies": [
     { "id": "ph-1", "name": "Shree Medical (demo)", "phone": "+91 90000 00071", "pincode": "411038", "distanceKm": 0.4, "delivery": true, "etaMinutes": 30 },
     { "id": "ph-2", "name": "Karve Road Chemists (demo)", "phone": "+91 90000 00072", "pincode": "411038", "distanceKm": 0.9, "delivery": true, "etaMinutes": 45 },

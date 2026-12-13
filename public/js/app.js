@@ -996,6 +996,17 @@ function renderQueue() {
       </li>`,
     )
     .join('');
+  renderRailNext();
+}
+
+/** The one coloured button in the bottom bar: who is next. */
+function renderRailNext() {
+  const b = document.getElementById('btn-rail-next');
+  if (!b) return;
+  const n = state.queue.find((q) => q.status === 'waiting');
+  b.disabled = !n;
+  b.innerHTML = n ? `Next patient <span class="rail-next-token">${esc(n.token)}</span>` : 'Queue done';
+  b.title = n ? `Open token ${n.token}, ${n.name}. Or say “Agla patient”.` : 'Everyone on today’s list has been seen. Say “Aaj ka summary” for the day.';
 }
 
 // ---------------------------------------------------------------- remove from today's list
@@ -1580,6 +1591,7 @@ function wire() {
     e.preventDefault();
     goHome();
   });
+  $('#btn-rail-next').addEventListener('click', () => aglaPatient().catch(showError));
   $('#btn-voice-retry').addEventListener('click', () => retryVoice().catch(showError));
   $('#btn-lab-photo').addEventListener('click', () => {
     if (state.health?.keys.OPENAI_API_KEY !== 'set') return toast('OpenAI key not set: reading report photos needs the key. Type the values in Vitals instead.', true);
@@ -3245,4 +3257,65 @@ document.getElementById('more-sheet')?.addEventListener('click', (e) => {
   const src = document.getElementById('inbox-count');
   const dst = document.getElementById('tab-inbox-count');
   if (src && dst) new MutationObserver(() => { dst.textContent = src.textContent; dst.hidden = src.hidden; }).observe(src, { attributes: true, childList: true, characterData: true, subtree: true });
+}
+
+// ---------------------------------------------------------------- Find patient (everyone on record, not only today)
+{
+  const dlg = document.getElementById('find-dialog');
+  const input = document.getElementById('find-input');
+  const list = document.getElementById('find-results');
+  let seq = 0;
+  let timer = null;
+  let results = [];
+  const when = (p) => (p.inQueue
+    ? `Today · token ${esc(p.token)} · ${esc(STATUS_LABEL[p.status] || p.status || '')}`
+    : p.lastVisit ? `Last visit ${esc(fmtDate(p.lastVisit))}` : 'No visits yet');
+  async function search() {
+    const mine = ++seq;
+    const r = await api.findPatients(input.value.trim());
+    if (mine !== seq) return; // a newer search replaced this one
+    results = r.patients;
+    list.innerHTML = results.length
+      ? results.map((p, i) => `<li role="option" aria-selected="${i === 0}"><button type="button" class="find-item${p.inQueue ? '' : ' past'}" data-find="${esc(p.id)}">
+          <span class="find-name">${esc(p.name)}</span>
+          <span class="find-sub">${esc(p.age ?? '')} ${esc(p.sex ?? '')} · ${esc(LANG_LABEL[p.language] || p.language)}${p.phone ? ` · ${esc(p.phone)}` : ''}</span>
+          <span class="find-when">${when(p)}</span>
+        </button></li>`).join('')
+      : `<li class="find-empty muted small">No one matches “${esc(input.value.trim())}”. Use + New patient to add them.</li>`;
+  }
+  async function pick(id) {
+    dlg.close();
+    await openPatient(id);
+  }
+  function openFind() {
+    input.value = '';
+    dlg.showModal();
+    input.focus();
+    search().catch(showError);
+  }
+  input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search().catch(showError), 120); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && results[0]) { e.preventDefault(); pick(results[0].id).catch(showError); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); list.querySelector('button')?.focus(); }
+  });
+  list.addEventListener('keydown', (e) => {
+    const items = [...list.querySelectorAll('button')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' && i < items.length - 1) { e.preventDefault(); items[i + 1].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); (i > 0 ? items[i - 1] : input).focus(); }
+  });
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-find]');
+    if (b) pick(b.dataset.find).catch(showError);
+  });
+  document.getElementById('btn-find')?.addEventListener('click', openFind);
+  document.getElementById('btn-find-q')?.addEventListener('click', openFind);
+  document.getElementById('btn-find-close')?.addEventListener('click', () => dlg.close());
+  // "/" opens Find from anywhere, as in most search boxes (not while typing or with a dialog open).
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    openFind();
+  });
 }

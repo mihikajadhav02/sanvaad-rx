@@ -16,6 +16,9 @@ The doctor says **"Agla patient"** to move through the queue. Each patient shows
 | 15 | **Sunita Deshmukh**, 42 F, hypothyroid | Marathi | **"Pichli dawai continue karo"** repeats her medicines for 3 months in one sentence; **lab order by voice** (TSH, Vitamin D); fastest visit on the timer |
 | 16 | **Priya Sharma**, 29 F | English / Hinglish | **UTI template**; patient asks **"khaane se pehle ya baad?"** and gets an answer only from her prescription; asked **"Medicines from which shop?"** she names Karve Road Chemists; the clinic notes it and taps Send: the shop gets her medicines exactly as prescribed, and her WhatsApp says they are being kept ready there |
 
+## Past patients (not in today's queue)
+Two patients from earlier visits, to try **Find patient** (bottom bar, or `/`): **Vikas More**, 45 M, Marathi, back pain on 8 Oct; **Shalini Gokhale**, 61 F, Marathi, sulfa allergy, knee osteoarthritis, seen 2 Nov. Opening either adds them to today's list as token 17 onward.
+
 ## End of the day
 After token 16 the doctor says **"Aaj ka summary"**: 6 patients seen, 1 allergy caught, 2 safety warnings, 1 certificate, 1 referral, 2 lab orders, average prescription time, and overdue follow-ups (Ramesh's HbA1c, Kamala's lipid profile).
 

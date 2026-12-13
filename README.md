@@ -73,6 +73,8 @@ The visit bar shows the steps **Consent → Talk → Review → Hand over**.
 4. **Approve → confirm.** **Approve** opens a confirmation card with a one-line spoken summary. Nothing prints, downloads or sends until it is confirmed, and the server refuses to print, make a PDF or share an unconfirmed visit.
 5. **Hand over.** Print, PDF (made on the server with pdfkit, with Noto Sans Devanagari embedded), WhatsApp, a QR code to the patient's page `/p/<visitId>`, **Medicines from which shop?** (the patient names it; see [Pharmacy](#pharmacy)), and **Explain to patient**: the explanation in the patient's language, built from fixed templates, never free AI text.
 
+**The bottom bar** is a small pill: ℞ (its dot shows voice status; hover for details), **Find patient**, Questions, ? (how to use), Settings, and one coloured **Next patient** button showing the next token (same as saying "Agla patient"). **Find patient** (or press `/`) searches everyone on record by name, phone or token, not only today's list; on a phone it sits at the top of the Queue tab. Opening someone from an earlier day adds them to today's list.
+
 **Under the hood** (folded at the bottom of Settings) shows which steps are ours and which use an API, how each line of the visit was understood, and a **Rules only** switch that keeps the AI out of understanding.
 
 ## What changed after doctor feedback (12 December)

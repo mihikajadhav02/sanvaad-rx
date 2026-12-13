@@ -590,3 +590,53 @@ button.hl-item:hover { background: var(--field); }
 .queue-menu .qm-actions { display: flex; gap: 0.5rem; }
 .queue-menu .qm-remove { background: var(--red); color: #fff; border: 0; }
 .queue-menu .qm-remove:hover { filter: brightness(0.93); }
+
+/* ---------- bottom bar: a compact pill in the middle, not a strip across the screen ----------
+   ℞ (with a status dot) · Find patient · Questions · ? · Settings · [Next patient] */
+:root { --i-search: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.9%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2211%22%20cy%3D%2211%22%20r%3D%226.5%22/%3E%3Cpath%20d%3D%22M16%2016l4.5%204.5%22/%3E%3C/svg%3E"); }
+.ico-search { --i: var(--i-search); }
+.rail-next { display: none; }
+@media (min-width: 761px) {
+  .app-header.rail { justify-self: center; width: auto; position: relative; gap: 0.35rem; margin: 0.45rem 0 0.6rem; padding: 0.3rem 0.35rem 0.3rem 0.45rem;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--paper); box-shadow: 0 6px 22px rgb(14 60 56 / 10%), 0 1px 3px rgb(14 60 56 / 8%); }
+  .rail .app-brand { min-width: 0; padding-right: 0.35rem; margin-right: 0.1rem; border-right: 1px solid var(--line); }
+  .rail .brand-name { display: none; }
+  .rail-nav { flex: none; max-width: none; margin: 0; gap: 0.15rem; align-items: center; }
+  .rail-btn { flex-direction: row; min-width: 0; gap: 0.4rem; padding: 0.5rem 0.85rem; border-radius: 999px; font-size: 0.86rem; color: var(--ink); white-space: nowrap; }
+  .rail-btn::before { width: 19px; height: 19px; color: var(--muted); }
+  .rail-btn:hover::before { color: var(--teal); }
+  .rail-btn .badge { position: static; margin-left: -0.1rem; }
+  .rail-btn .badge[hidden] { display: none; }
+  #btn-how-to { font-size: 0; gap: 0; padding: 0.5rem 0.6rem; }
+  /* The one coloured thing in the bar: who is next. */
+  .rail-next { display: inline-flex; align-items: center; gap: 0.45rem; margin-left: 0.3rem; padding: 0.5rem 0.6rem 0.5rem 1.05rem; border: 0; border-radius: 999px;
+    background: var(--teal); color: #fff; font: inherit; font-size: 0.9rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .rail-next:hover:not(:disabled) { background: var(--teal-deep); }
+  .rail-next:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+  .rail-next:disabled { background: var(--field); color: var(--muted); cursor: default; padding-right: 1.05rem; }
+  .rail-next-token { background: rgb(255 255 255 / 20%); border-radius: 999px; padding: 0.05rem 0.5rem; font-variant-numeric: tabular-nums; font-size: 0.82rem; }
+  /* Voice status: a dot on the ℞, details on hover (the full text is the chip's title). */
+  .rail .status-chip { position: absolute; left: calc(0.45rem + 25px); top: 0.25rem; min-width: 0; width: 12px; height: 12px; padding: 0; font-size: 0; overflow: hidden;
+    border-radius: 50%; background: var(--paper); display: grid; place-items: center; cursor: help; }
+  .rail .status-chip::before { width: 8px; height: 8px; margin: 0; opacity: 1; }
+}
+
+/* Find patient: a search-looking button at the top of the queue (phone), and the dialog. */
+.find-field { display: flex; align-items: center; gap: 0.55rem; width: 100%; margin: 0 0 0.7rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--paper); color: var(--muted); font: inherit; font-size: 0.95rem; text-align: left; cursor: text; }
+.find-field::before { width: 19px; height: 19px; }
+@media (min-width: 761px) { .find-field { display: none; } } /* the bar's Find patient does this on a wide screen */
+.find-dialog { width: min(520px, calc(100vw - 1.5rem)); }
+.find-input { width: 100%; font: inherit; font-size: 1.05rem; padding: 0.7rem 0.9rem; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
+.find-input:focus { outline: 2px solid var(--teal); outline-offset: 0; background: #fff; }
+#find-note { margin: 0.45rem 0 0.6rem; }
+.find-results { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; max-height: min(55vh, 420px); overflow: auto; }
+.find-item { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name when" "sub when"; align-items: center; gap: 0.05rem 0.8rem; width: 100%; text-align: left;
+  padding: 0.6rem 0.75rem; border: 0; border-radius: 10px; background: transparent; font: inherit; cursor: pointer; color: var(--ink); }
+.find-item:hover, .find-item:focus-visible { background: var(--teal-soft); outline: none; }
+.find-name { grid-area: name; font-weight: 600; }
+.find-sub { grid-area: sub; font-size: 0.84rem; color: var(--muted); }
+.find-when { grid-area: when; font-size: 0.8rem; color: var(--teal); font-weight: 600; text-align: right; }
+.find-item.past .find-when { color: var(--muted); font-weight: 500; }
+.find-empty { padding: 0.8rem 0.75rem; }
+@media (max-width: 760px) { .find-dialog { margin-top: 0.8rem; } } /* stays clear of the on-screen keyboard */

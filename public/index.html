@@ -22,9 +22,11 @@
     </a>
     <nav class="header-right rail-nav" aria-label="App">
       <button class="rail-btn ico-home" id="btn-nav-home" type="button" title="Home: today's queue, what needs you, and the day so far">Home</button>
+      <button class="rail-btn ico-search" id="btn-find" type="button" aria-haspopup="dialog" title="Find any patient on record: name, phone or token ( / )">Find patient</button>
       <button class="rail-btn ico-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">Questions <span class="badge" id="inbox-count" hidden>0</span></button>
       <button class="rail-btn ico-help" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
       <button class="rail-btn ico-settings" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
+      <button class="rail-next" id="btn-rail-next" type="button" title="Or say “Agla patient”">Next patient</button>
     </nav>
     <div class="status-chip" id="status-chip" title="Active providers">Checking…</div>
   </header>
@@ -46,11 +48,12 @@
         <span class="muted" id="queue-date"></span>
         <button type="button" class="collapse-btn ico-sidebar" id="btn-queue-collapse" aria-expanded="true" aria-controls="queue" title="Collapse the patient list ( [ )"><span class="sr-only">Collapse the patient list</span></button>
       </div>
+      <button type="button" class="find-field ico-search" id="btn-find-q" aria-haspopup="dialog">Find a patient: name, phone or token</button>
       <ol class="queue" id="queue"></ol>
       <p class="play-hint" id="play-hint" role="status" hidden>Press ▶ to hear a full doctor–patient visit.</p>
       <button class="btn btn-secondary btn-block" id="btn-new-patient" type="button" disabled
         title="Or say: “Naya patient, &lt;name&gt;, &lt;age&gt; saal”">+ New patient</button>
-      <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">Aaj ka summary</button>
+      <button class="btn btn-ghost btn-block" id="btn-day-summary" type="button" title="Or say “Aaj ka summary”" style="margin-top:0.4rem">Today's summary</button>
     </aside>
 
     <section class="panel consult-panel" aria-label="Consultation">
@@ -306,6 +309,18 @@
       </div>
       <p class="small muted">Questions the prescription can't answer. Answer by typing, the 🎤, or say <em>"Jawab: …"</em>. The patient sees and hears your answer in their language on their page.</p>
       <div id="inbox-body"></div>
+    </div>
+  </dialog>
+
+  <dialog id="find-dialog" class="dialog dialog-narrow find-dialog" aria-labelledby="find-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="find-title">Find patient</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-find-close" aria-label="Close">✕</button>
+      </div>
+      <input type="search" id="find-input" class="find-input" placeholder="Name, phone or token" autocomplete="off" aria-controls="find-results" aria-describedby="find-note">
+      <p class="small muted" id="find-note">Everyone on record, not only today. Opening someone adds them to today's list.</p>
+      <ul class="find-results" id="find-results" role="listbox" aria-label="Patients"></ul>
     </div>
   </dialog>
 
