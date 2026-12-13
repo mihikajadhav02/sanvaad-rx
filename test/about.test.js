@@ -26,3 +26,11 @@ test('/about and /about/ serve the product page', async () => {
     assert.match(r.headers.get('content-type'), /image\/png/);
   }
 });
+
+test('the app and the product page link to each other', () => {
+  const app = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
+  assert.match(app, /<a class="app-brand" href="\/about"/);
+  const about = fs.readFileSync(new URL('../public/about/index.html', import.meta.url), 'utf8');
+  assert.match(about, /href="\/"/); // "Try it live" opens this server's app, not a hard-coded host
+  assert.doesNotMatch(about, /href="https:\/\/sanvaad-rx\.onrender\.com"/);
+});

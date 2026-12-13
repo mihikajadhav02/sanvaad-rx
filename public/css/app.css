@@ -33,7 +33,8 @@ h3 { font-size: 0.95rem; margin: 0 0 0.4rem; }
   display: flex; align-items: center; justify-content: space-between; gap: 1rem;
   padding: 0.6rem 1.2rem; background: var(--panel); border-bottom: 1px solid var(--line);
 }
-.app-brand { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+.app-brand { display: flex; align-items: center; gap: 0.7rem; min-width: 0; color: inherit; text-decoration: none; }
+.app-brand:hover .brand-name { text-decoration: underline; }
 .brand-text { min-width: 0; }
 .brand-mark {
   display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px;
