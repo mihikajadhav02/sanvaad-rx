@@ -469,3 +469,8 @@ button, input, select, textarea { font-family: inherit; }
 .more-list .more-item:disabled { color: var(--muted); opacity: 0.6; cursor: default; }
 .more-list .more-select { cursor: default; }
 .more-list .more-select select { font: inherit; font-size: 0.82rem; padding: 0.12rem 0.3rem; border: 1px solid var(--line); border-radius: 6px; max-width: 130px; background: #fff; }
+
+/* Undo sits at the right end of the Approve row, shown only while there is a change to undo. */
+#approve-row .btn-undo-inline { margin-left: auto; flex: none; font: inherit; font-size: 0.86rem; font-weight: 600; color: var(--teal-deep); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 0.3rem 0.85rem; cursor: pointer; }
+#approve-row .btn-undo-inline:hover { background: var(--teal-soft); }
+#approve-row .btn-undo-inline:disabled { display: none; }

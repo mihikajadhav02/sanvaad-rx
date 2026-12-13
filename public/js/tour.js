@@ -72,7 +72,7 @@ const STEPS = [
       await sleep(700);
       $('#confirm-dialog')?.close();
       await sleep(300);
-      $('#btn-patient-view')?.click();
+      $('#handoff-explain')?.click();
       await waitFor('#patient-dialog', { test: (el) => el?.open });
       await sleep(900);
     },
