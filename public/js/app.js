@@ -703,13 +703,15 @@ async function handleConsentAnswer(text, source) {
 }
 
 // ---------------------------------------------------------------- patients / queue
-async function openPatient(id, { fresh = false, autoConsent = true } = {}) {
+async function openPatient(id, { fresh = false, autoConsent = true, sample = false } = {}) {
+  // Opening a patient yourself stops a ▶ sample that is playing: its lines must never go into this visit.
+  if (!sample && demo.playing) demo.stop();
   if (state.seq) state.seq.interrupted = true;
   stopSpeaking();
   // A new patient has not said yes yet: never carry the mic over from the last one.
   state.wantListening = false;
   if (eng()?.active) stopListening();
-  const r = await api.openVisit(id, { fresh });
+  const r = await api.openVisit(id, { fresh, sample });
   state.alertPop = [];
   state.patient = r.patient;
   state.card = r.card;
@@ -928,7 +930,7 @@ async function createPatient(p) {
   if (!p?.name) return toast('Name not heard. Say: “Naya patient, <name>, <age> saal”.', true);
   const r = await api.newPatient(p);
   // During a sample visit the player asks for consent itself (once), right after this.
-  await openPatient(r.patient.id, { autoConsent: !state.playingId });
+  await openPatient(r.patient.id, { autoConsent: !state.playingId, sample: Boolean(state.playingId) }); // "Naya patient…" inside a ▶ sample is part of it
 }
 
 async function refreshState() {

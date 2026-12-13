@@ -193,7 +193,13 @@ export function visitsRouter(store) {
     const p = db().patients[req.params.patientId];
     if (!p) return res.status(404).json({ error: 'patient not found' });
     const fresh = Boolean(req.body?.fresh);
+    const sample = Boolean(req.body?.sample); // opened by a ▶ sample visit
     let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
+    // A sample visit is a show, not the patient's visit: opening the patient yourself never resumes it.
+    if (s && !sample && s.sample && !fresh) {
+      if (store.dropUnfinished(s, 'new visit')) delete db().sessions[s.id];
+      s = null;
+    }
     if (s && fresh) {
       // Sample playback starts from a clean visit; a confirmed one being amended is kept (amendment dropped).
       if (store.dropUnfinished(s, 'new visit')) delete db().sessions[s.id];
@@ -202,12 +208,12 @@ export function visitsRouter(store) {
     // A patient seen today (Done in the queue) opens today's confirmed prescription, so the clinic can
     // reprint, resend or amend it. A second visit the same day is asked for with { newVisit: true }.
     if (!s && !fresh && !req.body?.newVisit) {
-      s = Object.values(db().sessions).filter((x) => x.patientId === p.id && x.status === 'approved' && todayISO(new Date(x.approvedAt || x.startedAt)) === todayISO())
+      s = Object.values(db().sessions).filter((x) => x.patientId === p.id && x.status === 'approved' && !x.sample && todayISO(new Date(x.approvedAt || x.startedAt)) === todayISO())
         .sort((a, b) => String(b.approvedAt).localeCompare(String(a.approvedAt)))[0] || null;
     }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
       if (!s) {
-        s = { id: randomUUID(), patientId: p.id, status: 'active', startedAt: new Date().toISOString(), consent: null, transcript: [], draft: emptyDraft(p), history: [] };
+        s = { id: randomUUID(), patientId: p.id, status: 'active', startedAt: new Date().toISOString(), consent: null, transcript: [], draft: emptyDraft(p), history: [], ...(sample ? { sample: true } : {}) };
         d.sessions[s.id] = s;
       }
       if (d.queue.current && d.queue.current !== p.id && d.queue.status[d.queue.current] === 'in_consultation') d.queue.status[d.queue.current] = 'waiting';
@@ -215,7 +221,8 @@ export function visitsRouter(store) {
         d.queue.order.push(p.id);
         d.queue.tokens[p.id] = d.queue.nextToken++;
       }
-      if (d.queue.status[p.id] !== 'done') d.queue.status[p.id] = 'in_consultation';
+      // "Done" only counts for a real confirmed visit: after a sample the patient is seen fresh.
+      if (d.queue.status[p.id] !== 'done' || (s.status !== 'approved' && !sample)) d.queue.status[p.id] = 'in_consultation';
       d.queue.current = p.id;
     });
     res.json({ visit: view(s), patient: p, card: buildHealthCard(p) });

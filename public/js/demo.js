@@ -78,7 +78,7 @@ export function createDemoPlayer(ctx) {
         await r?.spoken;
         check();
       }
-      await ctx.openPatient(patient.id, { fresh: true, autoConsent: false });
+      await ctx.openPatient(patient.id, { fresh: true, autoConsent: false, sample: true });
       check();
 
       step('Consent', 'asked in the patient’s language');
