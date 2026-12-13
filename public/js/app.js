@@ -747,23 +747,18 @@ function renderHome() {
   const surname = h.doctor.name.split(/\s+/).filter(Boolean).at(-1);
   $('#home-greeting').textContent = surname ? `${greeting()}, Dr. ${surname}` : greeting();
   const day = new Date(`${h.date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'long' });
-  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, h.doctor.clinic].filter(Boolean).join(' · ');
-
-  const { total, done, waiting } = h.counts;
-  $('#home-progress').hidden = !total;
-  $('#home-progress-text').innerHTML = `<strong>${done}</strong> of ${total} seen · ${waiting} waiting`;
-  $('#home-progress-fill').style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+  const { total, done } = h.counts;
+  $('#home-sub').textContent = [`${day}, ${fmtDate(h.date)}`, total ? `${done} of ${total} seen` : ''].filter(Boolean).join(' · ');
 
   // Up next (or the patient still open from before)
   const n = h.hero;
   const play = $('#home-play');
   if (n) {
-    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : n.lastVisit ? `Last seen ${fmtDate(n.lastVisit.date, { short: true })}${n.lastVisit.complaint ? `: ${n.lastVisit.complaint}` : ''}` : ''].filter(Boolean);
-    const chips = [
-      ...n.allergies.map((a) => `<span class="hchip hchip-red" title="Allergy">Allergy: ${esc(a)}</span>`),
-      ...n.conditions.map((c) => `<span class="hchip">${esc(c)}</span>`),
-    ];
-    if (!n.allergies.length && !n.isNew) chips.unshift('<span class="hchip hchip-ok">No known allergies</span>');
+    // Only what the doctor must know before the patient sits down: who, and any allergy.
+    const facts = [n.age != null ? `${n.age} ${SEX_LABEL[n.sex] || ''}`.trim() : '', LANG_LABEL[n.language] || n.language, n.isNew ? 'New patient' : ''].filter(Boolean);
+    const allergy = n.allergies.length
+      ? `<span class="hchip hchip-red" title="Allergy">Allergy: ${n.allergies.map(esc).join(', ')}</span>`
+      : n.isNew ? '' : '<span class="hchip hchip-ok">No known allergies</span>';
     $('#home-next-card').innerHTML = `
       <div class="hn-kicker">${n.resume ? 'With you now' : 'Up next'}</div>
       <div class="hn-row">
@@ -772,12 +767,8 @@ function renderHome() {
           <div class="hn-name">${esc(n.name)}</div>
           <div class="hn-facts">${facts.map(esc).join(' · ')}</div>
         </div>
-      </div>
-      ${chips.length ? `<div class="hn-chips">${chips.join('')}</div>` : ''}
-      ${n.complaint || n.pending.length ? `<dl class="hn-notes">
-        ${n.complaint ? `<div><dt>Told us</dt><dd>${esc(n.complaint)}</dd></div>` : ''}
-        ${n.pending.length ? `<div><dt>Pending</dt><dd>${n.pending.map(esc).join('; ')}</dd></div>` : ''}
-      </dl>` : ''}`;
+        ${allergy ? `<div class="hn-allergy">${allergy}</div>` : ''}
+      </div>`;
     $('#btn-next').textContent = n.resume ? `Continue with ${n.name.split(' ')[0]}` : `Start visit · ${n.name.split(' ')[0]}`;
     $('#btn-next').dataset.id = n.id;
     play.hidden = !n.hasDemo;
@@ -791,52 +782,16 @@ function renderHome() {
     play.hidden = true;
     play.dataset.play = '';
   }
-  $('#home-then').innerHTML = h.then.length
-    ? `<li class="ht-label">After that</li>${h.then.map((q) => `<li><button type="button" class="ht-item" data-open="${esc(q.id)}"><span class="ht-token">${esc(q.token)}</span>${esc(q.name)}${q.isNew ? ' <span class="ht-new">new</span>' : ''}</button></li>`).join('')}${h.laterCount ? `<li class="ht-more">+${h.laterCount} more</li>` : ''}`
-    : '';
-
-  // Today so far
-  const st = h.stats;
-  const tile = (value, label, hint) => `<div class="hstat"><div class="hstat-value">${value ?? '<span class="muted">—</span>'}</div><div class="hstat-label">${label}</div>${hint ? `<div class="hstat-hint">${hint}</div>` : ''}</div>`;
-  $('#home-stats').innerHTML = [
-    tile(esc(st.seen), 'Patients seen'),
-    tile(st.avgRxMs != null ? esc(fmtDur(st.avgRxMs)) : null, 'Avg. Rx time', st.avgRxMs == null ? 'after the first approval' : ''),
-    tile(st.savedMinutes ? `~${esc(st.savedMinutes)}<small> min</small>` : null, 'Time saved', 'est. vs handwriting'),
-    tile(esc(st.safetyCatches), 'Safety catches', 'allergies and warnings'),
-  ].join('');
-
-  // Done today
-  $('#home-recent').innerHTML = h.recent.length
-    ? h.recent.map((v) => `<li><button type="button" class="hl-item" data-open="${esc(v.patientId)}">
-        <span class="hl-time">${esc(fmtClock(v.approvedAt))}</span>
-        <span class="hl-main"><span class="hl-title">${esc(v.patient)}${v.flagged ? ' <span class="hl-flag" title="A red safety flag was raised in this visit">flag caught</span>' : ''}</span>
-          <span class="hl-sub">${esc(v.diagnosis || v.medicines.join(', ') || 'Prescription confirmed')}</span></span>
-        ${v.ms != null ? `<span class="hl-meta" title="Time on this prescription">${esc(fmtDur(v.ms))}</span>` : ''}
-      </button></li>`).join('')
-    : '<li class="hl-empty">Approved prescriptions appear here, so you can reopen one in a tap.</li>';
-
-  // Needs you: patient questions first, then overdue, then due this week
-  const inQueue = new Set(state.queue.map((q) => q.id));
-  const needs = [
-    ...h.questions.map((q) => `<li><button type="button" class="hl-item" data-inbox>
-        <span class="hl-dot dot-blue" aria-hidden="true"></span>
-        <span class="hl-main"><span class="hl-title">${esc(q.patient)} asked</span><span class="hl-sub">“${esc(q.en || q.text)}”</span></span>
-        <span class="hl-meta">Answer</span></button></li>`),
-    ...h.due.map((d) => {
-      const tag = d.status === 'overdue' ? '<span class="hl-tag tag-red">Overdue</span>' : '<span class="hl-tag tag-amber">This week</span>';
-      const body = `<span class="hl-dot ${d.status === 'overdue' ? 'dot-red' : 'dot-amber'}" aria-hidden="true"></span>
-        <span class="hl-main"><span class="hl-title">${esc(d.patient)}</span><span class="hl-sub">${esc(d.text)}</span></span>${tag}`;
-      return inQueue.has(d.patientId) ? `<li><button type="button" class="hl-item" data-open="${esc(d.patientId)}">${body}</button></li>` : `<li><div class="hl-item">${body}</div></li>`;
-    }),
-  ];
-  $('#home-needs').innerHTML = needs.length ? needs.join('') : '<li class="hl-empty">All clear. Nothing is waiting on you.</li>';
-  $('#home-needs-count').hidden = !needs.length;
-  $('#home-needs-count').textContent = needs.length;
+  const nq = h.questions.length;
+  $('#home-q-count').hidden = !nq;
+  $('#home-q-count').textContent = nq;
+  $('#home-q-sub').textContent = nq ? `${nq} waiting for your answer` : 'None waiting';
 }
 
 function wireHome() {
   $('#btn-nav-home').addEventListener('click', () => goHome());
-  $('#home-summary').addEventListener('click', () => showDaySummary({ speak: false }).catch(showError));
+  $('#home-questions').addEventListener('click', () => $('#btn-inbox').click());
+  $('#home-settings').addEventListener('click', () => $('#btn-settings').click());
   $('#consult-empty').addEventListener('click', (e) => {
     const open = e.target.closest('[data-open]');
     if (open) return openPatient(open.dataset.open).catch(showError);
@@ -1066,7 +1021,9 @@ function renderTemplates() {
 }
 
 function renderSampleButtons() {
-  $('#sample-buttons').innerHTML = state.queue
+  const sampleButtons = document.getElementById('sample-buttons');
+  if (!sampleButtons) return; // the home screen no longer lists samples (the start card and ▶ in the queue do)
+  sampleButtons.innerHTML = state.queue
     .filter((q) => q.hasDemo)
     .map((q) => `<button type="button" class="btn btn-secondary btn-sm" data-play="${esc(q.id)}">▶ ${esc(q.token)} · ${esc(q.name.split(' ')[0])}</button>`)
     .join('');
@@ -1165,6 +1122,7 @@ function renderAll() {
   const token = state.queue.find((q) => q.id === p.id)?.token;
   $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[p.language] || p.language}`;
   renderConsultAlerts();
+  renderHistoryPeek();
   $('#consult-name').textContent = p.name;
   $('#card-empty').hidden = true;
   $('#card').hidden = false;
@@ -3117,6 +3075,19 @@ if (!document.body.dataset.tab) setTab('queue');
 
 // Patient history (the health card): a column you open with "History" ( ] ), hidden by default so the
 // prescription has the room. Allergies never hide: they sit as a red chip under the patient's name.
+/** The line under the patient's name: the last visit in a few words, and how many there are. */
+function renderHistoryPeek() {
+  const el = document.getElementById('history-peek-text');
+  if (!el) return;
+  const c = state.card;
+  const v = c?.recentVisits || [];
+  const meds = c?.currentMeds?.filter((m) => !m.course).length || 0;
+  const parts = v.length
+    ? [`Last visit ${fmtDate(v[0].date, { short: true })}${v[0].complaint ? `: ${v[0].complaint}` : ''}`, v.length > 1 ? `${v.length} past visits` : '']
+    : [c?.header?.isNew ? 'New patient' : 'No past visits recorded'];
+  if (meds) parts.push(`${meds} regular medicine${meds > 1 ? 's' : ''}`);
+  el.textContent = parts.filter(Boolean).join(' · ');
+}
 function renderConsultAlerts() {
   const a = state.card?.alerts?.allergies || [];
   $('#consult-alerts').innerHTML = a.length
@@ -3128,7 +3099,8 @@ function setHistoryShown(on, { remember = true } = {}) {
   const b = document.getElementById('btn-history');
   if (b) {
     b.setAttribute('aria-expanded', String(on));
-    b.textContent = on ? 'Hide history' : 'History';
+    const act = document.getElementById('history-peek-action');
+    if (act) act.textContent = on ? 'Hide history' : 'Show history';
   }
   if (remember) try { localStorage.setItem('sanvaad.historyShown', on ? '1' : '0'); } catch {}
 }
@@ -3355,4 +3327,14 @@ document.getElementById('more-sheet')?.addEventListener('click', (e) => {
     e.preventDefault();
     openFind();
   });
+}
+
+// Wide screen: the ℞ is only the logo (Home is the labelled button next to it), so keep it out of the Tab order.
+// On a phone the ℞ in the top bar is still the way home.
+{
+  const brand = document.getElementById('btn-home');
+  const wide = matchMedia('(min-width: 761px)');
+  const sync = () => (wide.matches ? brand?.setAttribute('tabindex', '-1') : brand?.removeAttribute('tabindex'));
+  sync();
+  wide.addEventListener('change', sync);
 }

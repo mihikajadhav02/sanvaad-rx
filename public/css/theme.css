@@ -715,3 +715,84 @@ body.history-shown .consult-alerts { display: none; } /* the full alerts box is 
 /* Under the patient's name: no token / language / allergy line (allergies raise an alert on the
    medicine itself, and the full list is under History). */
 .consult-token { display: none !important; }
+
+/* Bar groups: places (Home · Find patient · Questions) | rarely used (? · Settings) | the main action. */
+.rail-sep { display: none; }
+@media (min-width: 761px) {
+  .rail-sep { display: block; width: 1px; height: 22px; background: var(--line); margin: 0 0.25rem; }
+  .rail-sep + .rail-next { margin-left: 0.1rem; }
+  /* The labelled Home button goes home; on a wide screen the ℞ is just the logo and the voice-status dot. */
+  .rail .app-brand { pointer-events: none; cursor: default; }
+}
+
+/* Home, simplified: a greeting and who is next. Nothing else between patients. */
+.home { max-width: 760px; padding-top: 1.2rem; }
+.home-head { display: block; margin-bottom: 1.2rem; }
+.home-foot { margin: 1rem 0 0; text-align: center; }
+.home-foot .btn-link { color: var(--muted); font-size: 0.9rem; }
+.home-foot .btn-link:hover { color: var(--teal); }
+@media (min-width: 761px) { .home { padding-top: 8vh; } }
+
+/* Home: Up next, then three equal boxes underneath, all on one column width. */
+.home-next { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.4rem; flex-wrap: wrap; padding: 1.2rem 1.3rem; }
+.home-next-card { flex: 1 1 320px; min-width: 0; }
+.home-next .hn-row { flex-wrap: wrap; }
+.hn-allergy { flex-basis: 100%; padding-left: calc(52px + 0.9rem); }
+.hn-allergy .hchip { margin-top: 0.15rem; }
+.home-next > #btn-next { flex: none; border-radius: 12px; }
+.home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8rem; margin-top: 0.8rem; }
+.home-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-height: 118px; padding: 1rem 1.05rem; margin: 0;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--paper); font: inherit; color: var(--ink); text-align: left; }
+button.home-tile { cursor: pointer; }
+button.home-tile:hover { border-color: var(--teal); background: #fbfdfd; }
+button.home-tile:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
+.home-tile::before { width: 22px; height: 22px; color: var(--teal); margin-bottom: 0.35rem; }
+.tile-title { display: flex; align-items: center; gap: 0.4rem; font-size: 1rem; font-weight: 700; margin: 0; }
+.tile-sub { color: var(--muted); font-size: 0.88rem; }
+.tile-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: auto; }
+.home-tile-tour { background: var(--field); border-color: transparent; }
+.home-tile .badge[hidden] { display: none; }
+@media (max-width: 760px) {
+  .home-next > #btn-next { flex: 1 1 100%; }
+  .hn-allergy { padding-left: 0; }
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .home-tile-tour { grid-column: 1 / -1; min-height: 0; }
+}
+
+/* History: a line under the patient's name that previews what is inside, so it reads as something to open. */
+.history-peek { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.35rem 0.5rem; max-width: 100%; margin: 0.25rem 0 0 -0.45rem; padding: 0.3rem 0.65rem 0.3rem 0.45rem;
+  border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 0.92rem; color: var(--muted); text-align: left; cursor: pointer; }
+.history-peek::before { width: 17px; height: 17px; color: var(--teal); }
+.history-peek:hover { background: var(--teal-soft); color: var(--ink); }
+.history-peek:focus-visible { outline: 3px solid #5eead4; outline-offset: 1px; }
+.hp-action { color: var(--teal); font-weight: 600; white-space: nowrap; }
+.hp-action::after { content: " ›"; }
+body.history-shown .hp-action::after { content: ""; }
+
+/* History preview, louder: a tinted strip with the clock in a circle and a real button on the right. */
+.history-peek { display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem; width: 100%; margin: 0.55rem 0 0.2rem; padding: 0.5rem 0.55rem 0.5rem 0.6rem;
+  border: 1px solid #cfe5e0; border-radius: 14px; background: var(--teal-soft); color: var(--ink); font-size: 0.95rem; }
+.hp-icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--teal); color: #fff; }
+.hp-icon::before { width: 17px !important; height: 17px !important; }
+  -webkit-mask: none; mask: none; background-image: none; }
+.history-peek:hover { background: #d4eae5; border-color: var(--teal); color: var(--ink); }
+.hp-text { flex: 1; min-width: 0; font-weight: 500; }
+.hp-action { flex: none; padding: 0.4rem 0.9rem; border-radius: 10px; background: var(--teal); color: #fff; font-size: 0.9rem; }
+.history-peek:hover .hp-action { background: var(--teal-deep); }
+body.history-shown .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
+.who-block { flex: 1 1 100%; min-width: 0; }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: #fff; color: var(--teal); border: 1px solid #cfe5e0; }
+
+/* History: a quiet ink blue, so it reads as "the patient's past", not as an action (teal),
+   an allergy (red) or a warning (amber). Only as wide as its text, on white, so it is a label, not a banner. */
+:root { --hist: #34557f; --hist-deep: #27425f; --hist-soft: #eef3f9; --hist-line: #c9d6e6; }
+.history-peek { display: inline-flex; width: auto; max-width: 100%; gap: 0.65rem; padding: 0.35rem 0.4rem 0.35rem 0.4rem;
+  background: #fff; border-color: var(--hist-line); border-radius: 999px; box-shadow: 0 1px 2px rgb(30 50 80 / 6%); }
+.history-peek:hover { background: var(--hist-soft); border-color: var(--hist); }
+.history-peek:focus-visible { outline-color: #9db4d3; }
+.hp-icon { width: 28px; height: 28px; background: var(--hist); color: #fff; }
+.hp-icon::before { width: 15px !important; height: 15px !important; }
+.hp-text { flex: 0 1 auto; }
+.hp-action { padding: 0.32rem 0.85rem; border-radius: 999px; background: var(--hist); color: #fff; }
+.history-peek:hover .hp-action { background: var(--hist-deep); }
+body.history-shown .history-peek .hp-action, body.history-shown .history-peek:hover .hp-action { background: var(--hist-soft); color: var(--hist); border: 0; }
