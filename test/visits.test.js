@@ -245,6 +245,13 @@ test('question endpoint: answered after approval, otherwise sent to the doctor; 
   assert.equal((await st.json()).order.status, 'ready');
   assert.equal((await fetch(`${base}/api/pharmacy/orders/${ord.order.id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'lost' }) })).status, 400);
   assert.equal((await (await fetch(`${base}/api/visits/${id}/orders`)).json()).orders[0].status, 'ready');
+  // A nearby chemist the patient picks: the prescription goes to them as a WhatsApp message, first name + initial only.
+  const local = await post(`/visits/${id}/pharmacy/order`, { pharmacyId: 'ph-1', pincode: '411038' });
+  assert.match(local.chemist.url, /^https:\/\/wa\.me\/919000000071\?text=/);
+  assert.match(local.chemist.text, /^New prescription for Priya S\. \(Sanvaad Rx, demo\):\n• Nitrofurantoin/);
+  assert.match(local.chemist.text, /Mark it ready here: http:\/\/127\.0\.0\.1:\d+\/pharmacy\/ph-1$/);
+  assert.ok(!/Sharma|\+91 90000 00061/.test(local.chemist.text));
+  assert.equal((await (await fetch(`${base}/api/pharmacy/ph-1/orders`)).json()).orders[0].patient, 'Priya S.');
   assert.match(share.links[0].url, /^https:\/\/wa\.me\/919000000061\?text=Hello%20Priya/);
   assert.match(share.pdf.filename, /^Priya-Sharma-/);
   assert.equal(share.voiceNote, null); // no key

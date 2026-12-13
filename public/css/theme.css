@@ -421,3 +421,7 @@ button, input, select, textarea { font-family: inherit; }
   #consult[data-stage="handover"] .live-bar .mic-btn .mic-icon::before { width: 20px; height: 20px; }
 }
 .approve-row { background: linear-gradient(to bottom, rgb(255 255 255 / 0%), #fff 1rem); }
+
+/* Final product: nothing on the visit screen that is about the software rather than the patient.
+   (Engine labels, change logs, timers and demo links live in Settings › How it works.) */
+#last-change, .disclaimer, #timer, #latency, #rules-badge, #btn-play-sample { display: none !important; }

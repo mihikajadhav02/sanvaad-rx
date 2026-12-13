@@ -24,7 +24,7 @@ import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
-import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent, cartFor, ORDER_STATUS } from './pharmacy.js';
+import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent, cartFor, ORDER_STATUS, chemistMessage } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
@@ -1400,7 +1400,8 @@ export function visitsRouter(store) {
     store.logAccess('pharmacy order (demo)', p.id, ph.name);
     store.save();
     const sayOnline = { mr: 'ऑर्डर दिली (डेमो). उद्या औषधं घरी येतील.', hi: 'ऑर्डर हो गया (डेमो)। कल दवाइयां घर आ जाएंगी।', en: 'Order placed (demo). Your medicines arrive tomorrow.', hg: 'Order ho gaya (demo). Kal dawaiyan ghar aa jayengi.' };
-    res.json({ order, say: ph.id === 'online' ? sayOnline[lang] || sayOnline.en : orderSent(ph, lang) });
+    const chemist = ph.id === 'online' ? null : chemistMessage(ph, order, p.name, patientLink(req, s.id).replace(/\/p\/[\w-]+$/, `/pharmacy/${ph.id}`));
+    res.json({ order, say: ph.id === 'online' ? sayOnline[lang] || sayOnline.en : orderSent(ph, lang), chemist });
   });
 
   // ---- pre-filled cart (demo price estimates) and order status ----
@@ -1423,7 +1424,8 @@ export function visitsRouter(store) {
     const orders = (db().orders || []).filter((o) => o.pharmacyId === ph.id).slice().reverse().map((o) => {
       const pt = db().patients[o.patientId];
       const name = pt ? `${pt.name.split(' ')[0]} ${(pt.name.split(' ')[1] || '').slice(0, 1)}.`.trim() : 'Patient';
-      return { ...o, patient: name, status: ORDER_STATUS.includes(o.status) ? o.status : 'received' };
+      // Only what the chemist needs: never the visit id (it opens the patient's page) or the patient id.
+      return { id: o.id, at: o.at, items: o.items, choice: o.choice || null, pharmacy: o.pharmacy, patient: name, status: ORDER_STATUS.includes(o.status) ? o.status : 'received' };
     });
     res.json({ pharmacy: { id: ph.id, name: ph.name }, orders });
   });

@@ -437,6 +437,7 @@ async function handleText(text, speaker, timing, source) {
   line.hidden = false;
   if (u?.dropped?.length) toast(`Please confirm: ${u.dropped.join('; ')}`, true);
   if (r.lowConfidence) line.textContent = `Not heard clearly (${r.lowConfidence}): “${text}”. Phir se boliye. The draft is unchanged.`;
+  if (r.lowConfidence) toast(`Not heard clearly: “${text}”. Please say it again.`, true);
 
   // What to say back, in order: readback of this line, then command results.
   const sayParts = [];
@@ -1058,7 +1059,7 @@ function renderDraftView() {
     const tb = v.teachback;
     const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
     const vers = v.versions || [];
-    ab.innerHTML = `${esc(`✓ Confirmed in ${fmtElapsed(ms)}.${tbText}`)}
+    ab.innerHTML = `${esc(`✓ Approved.${tbText}`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
       ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }

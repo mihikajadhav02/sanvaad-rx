@@ -243,6 +243,14 @@ async function choosePharmacy(body) {
     document.querySelectorAll('.pv-ph').forEach((b) => b.classList.toggle('chosen', b.dataset.ph === r.order.pharmacyId));
     $('#pv-pharm-status').className = 'pv-pharm-status ok';
     $('#pv-pharm-status').textContent = `✅ ${r.say}`;
+    if (r.chemist?.url) {
+      const label = { mr: `${r.order.pharmacy} ला WhatsApp वर चिठ्ठी पाठवा`, hi: `${r.order.pharmacy} को WhatsApp पर पर्ची भेजें`, en: `Send the prescription to ${r.order.pharmacy} on WhatsApp` }[state.ex.lang] || '';
+      const a = document.createElement('a');
+      a.className = 'pv-cost-btn pv-chemist-wa'; a.href = r.chemist.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `🟢 ${label}`;
+      a.style.cssText = 'display:inline-block;margin-top:0.6rem;background:#25d366;border-color:#25d366;color:#06301a;line-height:1.3;';
+      $('#pv-pharm-status').append(document.createElement('br'), a);
+    }
+    loadCost();
     await speakPatient(r.say, p.lang, { ttsProvider: state.ex.tts });
     return r;
   } catch (e) {

@@ -114,3 +114,23 @@ export const STATUS_TEXT = {
   ready: { mr: 'औषधं तयार आहेत', hi: 'दवाइयां तैयार हैं', en: 'Ready for pickup' },
   collected: { mr: 'घेतली', hi: 'ले ली गईं', en: 'Collected' },
 };
+
+// Demo WhatsApp numbers for the seeded chemists (made up, like the patients' numbers).
+const DEMO_PHONE = { 'ph-1': '+91 90000 00071', 'ph-2': '+91 90000 00072', 'ph-3': '+91 90000 00073' };
+/**
+ * The prescription to the chemist the patient chose, as a WhatsApp message the patient sends
+ * (their choice, their phone). Only the first name + initial and the medicine list go to the chemist.
+ */
+export function chemistMessage(ph, order, patientName, viewUrl) {
+  const phone = String(ph.phone || DEMO_PHONE[ph.id] || '').replace(/\D/g, '');
+  if (!phone) return null;
+  const [first = 'Patient', last = ''] = String(patientName || '').split(/\s+/);
+  const lines = [
+    `New prescription for ${first}${last ? ` ${last[0]}.` : ''} (Sanvaad Rx, demo):`,
+    ...order.items.map((i) => `• ${i.generic}${i.strength ? ` ${i.strength}` : ''}${i.brand ? ` (${i.brand})` : ''} · ${i.quantity}`),
+    '',
+    `Mark it ready here: ${viewUrl}`,
+  ];
+  const text = lines.join('\n');
+  return { phone, text, url: `https://wa.me/${phone}?text=${encodeURIComponent(text)}` };
+}
