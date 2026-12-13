@@ -49,6 +49,8 @@ export function visitsRouter(store) {
   initUsage(store);
   const db = () => store.db;
   const ctxFor = (p) => ({ patient: p, templates: db().templates, today: todayISO() });
+  /** A past visit or an approved prescription: a medical record that must be kept. */
+  const hasRecord = (id) => Boolean(db().patients[id]?.visits?.length) || db().visits.some((v) => v.patientId === id);
   // While a confirmed prescription is being amended, patients (page, print, PDF, answers, WhatsApp)
   // keep seeing the last confirmed version; the doctor edits the draft.
   const published = (s) => (s.amending && s.versions?.length ? s.versions.at(-1).draft : s.draft);
@@ -1542,7 +1544,17 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(language) ? language : 'hi';
     const clean = String(name).trim().replace(/\s+/g, ' ').slice(0, 80);
     const existing = Object.values(db().patients).find((x) => x.name.toLowerCase() === clean.toLowerCase());
-    if (existing) return res.json({ patient: existing, created: false });
+    if (existing) {
+      // Taken off today's list earlier: adding them again puts them back with a new token.
+      if (!db().queue.order.includes(existing.id)) {
+        store.write('back in queue', existing.id, (d) => {
+          d.queue.order.push(existing.id);
+          d.queue.tokens[existing.id] = d.queue.nextToken++;
+          d.queue.status[existing.id] = 'waiting';
+        });
+      }
+      return res.json({ patient: existing, created: false });
+    }
     let id = `p-${clean.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'new'}`;
     while (db().patients[id]) id += '-2';
     const p = {
@@ -1558,6 +1570,26 @@ export function visitsRouter(store) {
       d.queue.status[id] = 'waiting';
     });
     res.status(201).json({ patient: p, created: true });
+  });
+
+  // Take a patient off today's list (right-click / long-press in the queue).
+  // Nothing approved, ever: the patient is deleted with any unfinished visit.
+  // Anyone with a past visit or an approved prescription is only hidden from today's list:
+  // their record stays, and adding them again by name brings them back.
+  r.post('/queue/:id/remove', (req, res) => {
+    const id = req.params.id;
+    const p = db().patients[id];
+    if (!p || !db().queue.order.includes(id)) return res.status(404).json({ error: 'patient not in today\'s list' });
+    const deleted = !hasRecord(id);
+    store.write(deleted ? 'delete patient' : 'remove from queue', id, (d) => {
+      d.queue.order = d.queue.order.filter((x) => x !== id);
+      delete d.queue.status[id];
+      delete d.queue.tokens[id];
+      if (d.queue.current === id) d.queue.current = null;
+      for (const s of Object.values(d.sessions)) if (s.patientId === id && s.status !== 'approved') delete d.sessions[s.id];
+      if (deleted) delete d.patients[id];
+    });
+    res.json({ ok: true, deleted });
   });
 
   // ---- speech-to-text (OpenAI). Audio is held in memory only for the request. ----

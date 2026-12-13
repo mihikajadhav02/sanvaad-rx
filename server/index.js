@@ -45,6 +45,8 @@ export function createApp({ store = createStore() } = {}) {
         isNew: Boolean(p?.isNew),
         hasDemo: Boolean(p?.demo),
         status: db.queue.status[id] || 'waiting',
+        // Removing a patient with a record only hides them; without one it deletes them.
+        hasRecord: Boolean(p?.visits?.length) || db.visits.some((v) => v.patientId === id),
       };
     });
     res.json({

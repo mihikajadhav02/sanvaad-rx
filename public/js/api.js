@@ -22,6 +22,7 @@ export const api = {
   state: () => request('GET', '/api/state'),
   patient: (id) => request('GET', `/api/patients/${encodeURIComponent(id)}`),
   openPatient: (id) => request('POST', `/api/queue/${encodeURIComponent(id)}/open`),
+  removeFromQueue: (id) => request('POST', `/api/queue/${encodeURIComponent(id)}/remove`),
   accessLog: () => request('GET', '/api/access-log?limit=200'),
   reset: () => request('POST', '/api/reset'),
   parse: (body) => request('POST', '/api/parse', body),

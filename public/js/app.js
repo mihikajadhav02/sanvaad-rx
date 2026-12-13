@@ -998,6 +998,57 @@ function renderQueue() {
     .join('');
 }
 
+// ---------------------------------------------------------------- remove from today's list
+// Never approved: the patient is deleted. Anyone with a record is only taken off today's list.
+const queueMenu = { el: null, suppressClick: false };
+function closeQueueMenu() {
+  queueMenu.el?.remove();
+  queueMenu.el = null;
+  document.removeEventListener('pointerdown', onQueueMenuOutside, true);
+  document.removeEventListener('keydown', onQueueMenuKey, true);
+  window.removeEventListener('resize', closeQueueMenu);
+}
+function onQueueMenuOutside(e) { if (!queueMenu.el?.contains(e.target)) closeQueueMenu(); }
+function onQueueMenuKey(e) { if (e.key === 'Escape') { e.preventDefault(); closeQueueMenu(); } }
+function openQueueMenu(id, x, y) {
+  const q = state.queue.find((x2) => x2.id === id);
+  if (!q) return;
+  closeQueueMenu();
+  const del = !q.hasRecord;
+  const el = document.createElement('div');
+  el.className = 'queue-menu';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', `Remove ${q.name}`);
+  el.innerHTML = `<div class="qm-name">${esc(q.name)} <span class="qm-token">${esc(q.token)}</span></div>
+    <p class="qm-text">${del
+      ? 'Delete this patient? Nothing was approved for them, so they are removed completely.'
+      : 'Take them off today’s list? Their record and prescriptions are kept. Add them again by name to bring them back.'}</p>
+    <div class="qm-actions">
+      <button type="button" class="btn btn-sm qm-remove">${del ? 'Delete patient' : 'Remove from list'}</button>
+      <button type="button" class="btn btn-secondary btn-sm qm-cancel">Cancel</button>
+    </div>`;
+  document.body.append(el);
+  const r = el.getBoundingClientRect();
+  el.style.left = `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`;
+  el.style.top = `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px`;
+  queueMenu.el = el;
+  el.querySelector('.qm-cancel').addEventListener('click', closeQueueMenu);
+  el.querySelector('.qm-remove').addEventListener('click', () => removeFromQueue(q).catch(showError));
+  el.querySelector('.qm-cancel').focus();
+  document.addEventListener('pointerdown', onQueueMenuOutside, true);
+  document.addEventListener('keydown', onQueueMenuKey, true);
+  window.addEventListener('resize', closeQueueMenu);
+}
+async function removeFromQueue(q) {
+  closeQueueMenu();
+  if (state.playingId === q.id) $(`[data-play="${q.id}"]`)?.click(); // stop its sample visit first
+  const r = await api.removeFromQueue(q.id);
+  if (state.patient?.id === q.id) closePatient();
+  await refreshState();
+  loadHome();
+  toast(r.deleted ? `${q.name} deleted.` : `${q.name} taken off today’s list. Their record is kept.`);
+}
+
 function renderTemplates() {
   const sel = $('#template-select');
   sel.innerHTML = `<option value="">Template…</option>${state.templates.map((t) => `<option value="${esc(t.trigger)}">${esc(t.name)}</option>`).join('')}`;
@@ -1179,6 +1230,8 @@ function renderTranscript() {
 
 function renderDraftView() {
   const v = state.visit;
+  // Every draft change can make Undo available (or not), not only a full redraw.
+  $('#btn-undo').disabled = !v?.canUndo;
   if (!v) return;
   const locked = v.status === 'approved';
   if (locked) {
@@ -1489,7 +1542,32 @@ async function pressEnd() {
 function wire() {
   $('#queue').addEventListener('click', (e) => {
     const btn = e.target.closest('.queue-item');
+    if (btn && queueMenu.suppressClick) { queueMenu.suppressClick = false; return; } // the end of a long-press
     if (btn) openPatient(btn.dataset.id).catch(showError);
+  });
+  // Remove a patient: right-click on a laptop, long-press on a phone.
+  $('#queue').addEventListener('contextmenu', (e) => {
+    const btn = e.target.closest('.queue-item');
+    if (!btn) return;
+    e.preventDefault();
+    openQueueMenu(btn.dataset.id, e.clientX, e.clientY);
+  });
+  $('#queue').addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('.queue-item');
+    if (!btn || e.pointerType === 'mouse') return;
+    const start = { x: e.clientX, y: e.clientY };
+    const cancel = () => { clearTimeout(timer); btn.removeEventListener('pointermove', move); };
+    const move = (m) => { if (Math.hypot(m.clientX - start.x, m.clientY - start.y) > 10) cancel(); };
+    const timer = setTimeout(() => {
+      cancel();
+      queueMenu.suppressClick = true;
+      navigator.vibrate?.(15);
+      openQueueMenu(btn.dataset.id, start.x, start.y);
+    }, 550);
+    btn.addEventListener('pointermove', move);
+    // Some phones send no click after a long-press: never let the flag swallow the next real tap.
+    btn.addEventListener('pointerup', () => { cancel(); if (queueMenu.suppressClick) setTimeout(() => { queueMenu.suppressClick = false; }, 400); }, { once: true });
+    btn.addEventListener('pointercancel', cancel, { once: true });
   });
   $('#btn-next').addEventListener('click', () => {
     const id = $('#btn-next').dataset.id;
