@@ -9,7 +9,8 @@
 Live demo: https://sanvaad-rx.onrender.com  
 Product page: https://sanvaad-rx.onrender.com/about  
 Demo video: https://youtu.be/DDIC7P8Ri2Q  
-Pitch deck: docs/Sanvaad-Rx-pitch-deck.pdf  
+Pitch deck: docs/Sanvaad-Rx-pitch-deck.pptx (finale, 13 Dec) · older PDF: docs/Sanvaad-Rx-pitch-deck.pdf  
+Demo script and Q&A prep: docs/PITCH-PREP.md  
 How the code fits together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
 This is a prototype, and a drafting aid only: the doctor checks and signs every prescription. All patients, numbers and records in this repo are fictional.
