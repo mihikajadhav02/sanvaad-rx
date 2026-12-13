@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { findPharmacy, pharmacyMessage, parsePharmacyChoice } from '../server/pharmacy.js';
+import { findPharmacy, pharmacyMessage, parsePharmacyChoice, searchTerm, onlineMessages, ONLINE_PHARMACIES } from '../server/pharmacy.js';
 import { shareMessage, READY_AT } from '../server/questions.js';
 import { dueDate, dueBy, computeDaySummary } from '../server/day.js';
 
@@ -40,6 +40,31 @@ test('the message to the shop: the medicines exactly as prescribed, brand names 
   assert.equal(m.url, `https://wa.me/919000000072?text=${encodeURIComponent(m.text)}`);
   // A shop with no number on record: WhatsApp opens and the clinic picks the shop's chat.
   assert.match(pharmacyMessage({ shop: { name: 'Apollo' }, draft: RX, patient: priya, doctor }).url, /^https:\/\/wa\.me\/\?text=/);
+});
+
+test('the shop\'s message links the prescription PDF when the server address is known', () => {
+  const m = pharmacyMessage({ shop: ph[1], draft: RX, patient: priya, doctor, pdfUrl: 'https://clinic.example/print/visit/v1/rx.pdf' });
+  assert.ok(m.text.endsWith('\n\nPrescription (PDF): https://clinic.example/print/visit/v1/rx.pdf'), m.text);
+});
+
+test('online pharmacies: one text each for 1mg, PharmEasy and Apollo 24/7, a search link per medicine, in the patient\'s language', () => {
+  assert.deepEqual(ONLINE_PHARMACIES.map((o) => o.name), ['Tata 1mg', 'PharmEasy', 'Apollo 24/7']);
+  assert.equal(searchTerm(RX.medicines[0]), 'Niftran 100 mg');
+  assert.equal(searchTerm(RX.medicines[1]), 'Dolo 650', 'a brand with its number is searched as said');
+  assert.equal(searchTerm({ generic: 'Cetirizine', strength: '10 mg' }), 'Cetirizine 10 mg');
+  assert.equal(searchTerm({ generic: 'Paracetamol', form: 'syrup', strength: '120 mg/5 ml' }), 'Paracetamol syrup 120 mg/5 ml');
+  const en = onlineMessages(RX, 'en');
+  assert.deepEqual(en.map((o) => o.id), ['1mg', 'pharmeasy', 'apollo']);
+  assert.equal(en[0].text, [
+    'Find your medicines on Tata 1mg (buying online is your choice):',
+    '💊 Niftran 100 mg: https://www.1mg.com/search/all?name=Niftran%20100%20mg',
+    '💊 Dolo 650: https://www.1mg.com/search/all?name=Dolo%20650',
+  ].join('\n'));
+  assert.match(en[1].text, /\n💊 Dolo 650: https:\/\/pharmeasy\.in\/search\/all\?name=Dolo%20650$/);
+  assert.match(en[2].text, /\n💊 Dolo 650: https:\/\/www\.apollopharmacy\.in\/search-medicines\/Dolo%20650$/);
+  assert.match(onlineMessages(RX, 'hi')[0].text, /^Tata 1mg पर अपनी दवाइयां खोजें/);
+  assert.match(onlineMessages(RX, 'mr')[2].text, /^Apollo 24\/7 वर तुमची औषधं शोधा/);
+  for (const o of en) assert.doesNotMatch(o.text, /₹|price|cart/i);
 });
 
 test('the patient\'s WhatsApp message: one line about the shop, in their language, and nothing about cost or ordering', () => {

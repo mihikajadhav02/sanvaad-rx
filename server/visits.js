@@ -24,13 +24,13 @@ import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
-import { parsePharmacyChoice, pharmaciesFor, PHARMACY_TEXT, orderSent, findPharmacy, pharmacyMessage } from './pharmacy.js';
+import { parsePharmacyChoice, pharmaciesFor, PHARMACY_TEXT, orderSent, findPharmacy, pharmacyMessage, onlineMessages } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech, computeHome } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
 import fs from 'node:fs';
 import { todayISO } from './store.js';
-import { patientLink } from './qr.js';
+import { patientLink, publicBase } from './qr.js';
 import { applyVisitToRecord, reviseVisitInRecord } from './record.js';
 import { visitBundle } from './fhir.js';
 import { refillStatus, REFILL_TEXT, activeMeds, reminderSchedule, reminderText, followUpAttendance } from './aftercare.js';
@@ -1343,10 +1343,12 @@ export function visitsRouter(store) {
 
   // ---- pharmacy: the patient names the shop, the clinic records it and sends it the prescription ----
   /** The wa.me link for the shop the patient named (medicines exactly as on the confirmed prescription). */
-  function shopFor(s) {
+  /** With a request, the message carries a link to the prescription PDF (the base URL comes from the request). */
+  function shopFor(s, req = null) {
     if (!s.pharmacy) return null;
     const p = db().patients[s.patientId];
-    const wa = pharmacyMessage({ shop: s.pharmacy, draft: published(s), patient: p, doctor: db().doctor, date: fmtDate(todayISO(new Date(s.approvedAt))) });
+    const pdfUrl = req ? `${publicBase(req)}/print/visit/${s.id}/rx.pdf` : null;
+    const wa = pharmacyMessage({ shop: s.pharmacy, draft: published(s), patient: p, doctor: db().doctor, date: fmtDate(todayISO(new Date(s.approvedAt))), pdfUrl });
     return { name: s.pharmacy.name, phone: s.pharmacy.phone || null, at: s.pharmacy.at, wa };
   }
   // Names only, A to Z: a typing aid for the shop the patient says, never a ranked suggestion.
@@ -1374,7 +1376,14 @@ export function visitsRouter(store) {
       const visit = db().visits.find((v) => v.id === s.id);
       if (visit) visit.pharmacy = entry;
     }, name);
-    res.json({ pharmacy: shopFor(s) });
+    res.json({ pharmacy: shopFor(s, req) });
+  });
+  // The shop's message with the PDF link (the visit view's copy has no link: it has no request to take the address from).
+  r.get('/visits/:id/pharmacy', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    if (!s.confirmedAt || s.amending) return res.status(409).json({ error: 'Confirm the prescription first.' });
+    res.json({ pharmacy: shopFor(s, req) });
   });
 
   // ---- end-of-day summary ----
@@ -1416,7 +1425,10 @@ export function visitsRouter(store) {
     }
     store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
     store.save();
-    res.json({ lang, message, links, voiceNote, pharmacy: shopFor(s), approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
+    // Search links on three online pharmacies, one WhatsApp text each, to the patient's own number.
+    const to = links[0] ? waPhone(links[0].phone) : '';
+    const online = published(s).medicines.length ? onlineMessages(published(s), lang).map((o) => ({ ...o, url: `https://wa.me/${to}?text=${encodeURIComponent(o.text)}` })) : [];
+    res.json({ lang, message, links, voiceNote, online, pharmacy: shopFor(s, req), approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----

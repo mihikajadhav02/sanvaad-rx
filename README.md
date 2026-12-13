@@ -128,11 +128,14 @@ If the patient answers with a question about recording ("recording to nahi hogi 
 
 ## Pharmacy
 
-One question and one WhatsApp message; no extra pages, no prices, no cart.
+One question on the clinic screen, a WhatsApp message to the shop, and optional search links for the patient. No extra pages, no prices kept, no cart.
 
 1. **"Medicines from which shop?"** After confirmation the **Hand to the patient** panel asks this. The **patient** names the shop and the clinic types it (known shops autocomplete, A to Z, never ranked). The doctor never chooses a pharmacy. For a shop the clinic doesn't know, it can add the shop's WhatsApp number. **Change** replaces it.
-2. **The shop's message.** **Send to <shop>** opens WhatsApp (`wa.me`) to the shop with the medicines **exactly as prescribed**, one line each as on the A4 print: `1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food`. Brand names stay; nothing is substituted, priced or counted. The patient appears as first name and last initial. With no number on record, WhatsApp opens and asks which chat. A person at the clinic presses Send: there is no automatic sending.
+2. **The shop's message.** **Send prescription to <shop>** opens WhatsApp (`wa.me`) to the shop with the medicines **exactly as prescribed**, one line each as on the A4 print: `1. NITROFURANTOIN 100 mg (Niftran) · 1 capsule · 1-0-1 (morning, night) · 5 days · After food`. Brand names stay; nothing is substituted, priced or counted. The patient appears as first name and last initial. With no number on record, WhatsApp opens and asks which chat. A person at the clinic presses Send: there is no automatic sending.
 3. **The patient's message** gets one line, in their language: *"Medicines being kept ready at <shop>."* (`READY_AT` in `server/questions.js`).
+4. **Buy online (the patient's choice).** The same panel has **Tata 1mg**, **PharmEasy** and **Apollo 24/7** buttons. Each opens WhatsApp to the patient with one text: a search link on that site for every medicine (the brand as prescribed, e.g. `Dolo 650`, else generic + strength). The patient adds to cart on the site themselves; no AI call, no API, no prices here. The URL patterns are in `ONLINE_PHARMACIES` (`server/pharmacy.js`); they could not be checked from the build sandbox, so tap each once.
+
+The shop's message ends with a link to the prescription PDF (`/print/visit/<id>/rx.pdf`, no login, like the patient's page): `Prescription (PDF): …`.
 
 The three seeded shops (`demo-data/seed.json`) have made-up WhatsApp numbers. The day summary counts prescriptions sent to a shop. Re-ordering a refill is being redesigned: the patient page shows the "running out" alert only, and the old `POST /api/patients/:id/refill-order` stays on the server for that work.
 

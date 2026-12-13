@@ -34,6 +34,7 @@ export const api = {
   confirmCard: (visitId) => request('GET', `/api/visits/${visitId}/confirm-card`),
   confirm: (visitId, body) => request('POST', `/api/visits/${visitId}/confirm`, body),
   pharmacies: () => request('GET', '/api/pharmacies'),
+  getPharmacy: (visitId) => request('GET', `/api/visits/${visitId}/pharmacy`),
   setPharmacy: (visitId, body) => request('POST', `/api/visits/${visitId}/pharmacy`, body),
   share: (visitId, lang) => request('GET', `/api/visits/${visitId}/share${lang ? `?lang=${lang}` : ''}`),
   daySummary: () => request('GET', '/api/day-summary'),

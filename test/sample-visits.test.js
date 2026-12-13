@@ -163,7 +163,8 @@ test('Priya names her medical shop; the clinic records it and sends the shop the
   const r = await post(`/visits/${id}/pharmacy`, { name: P.demo.namesShop });
   assert.equal(r.pharmacy.name, 'Karve Road Chemists');
   assert.equal(r.pharmacy.phone, '+91 90000 00072');
-  const lines = r.pharmacy.wa.text.split('\n').slice(1);
+  const lines = r.pharmacy.wa.text.split('\n').filter((l) => /^\d+\. /.test(l));
+  assert.match(r.pharmacy.wa.text, /\n\nPrescription \(PDF\): http:\/\/127\.0\.0\.1:\d+\/print\/visit\/[\w-]+\/rx\.pdf$/);
   const v = (await get(`/visits/${id}`)).visit;
   assert.equal(lines.length, v.draft.medicines.length);
   for (const [i, m] of v.draft.medicines.entries()) {

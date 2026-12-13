@@ -248,12 +248,13 @@ button, input, select, textarea { font-family: inherit; }
 .paper-detail { font-weight: 400; color: var(--muted); margin-left: 0.3rem; }
 .paper .handoff-row { margin: 0; gap: 0.4rem; }
 .paper .btn { min-height: 38px; padding: 0.35rem 0.85rem; }
-.paper.shop { display: block; }
+.paper.shop, .paper.online { display: block; }
+.paper.online .handoff-row { margin-top: 0.45rem; }
 .shop-form, .shop-done { display: grid; gap: 0.45rem; }
 .shop-input { flex: 1 1 12rem; min-width: 0; min-height: 38px; border: 1px solid #cfe5df; border-radius: 10px; padding: 0.35rem 0.7rem; font-size: 1rem; background: #fff; }
 .shop-input:focus { border-color: var(--teal); outline: none; box-shadow: 0 0 0 3px var(--teal-soft); }
 .shop-phone { flex-basis: 10rem; }
-#shop-send { background: #25d366; border-color: #25d366; color: #06301a; text-decoration: none; }
+#shop-send, .online-wa { background: #25d366; border-color: #25d366; color: #06301a; text-decoration: none; }
 @media (max-width: 760px) { .shop-form .handoff-row > * { grid-column: 1 / -1; } .shop-input { min-height: 44px; } }
 
 /* ---------- collapsible patient list; no empty card column ---------- */
