@@ -1385,11 +1385,9 @@ function wire() {
   $('#btn-day-summary').addEventListener('click', () => showDaySummary().catch(showError));
   $('#btn-day-close').addEventListener('click', () => $('#day-dialog').close());
   $('#btn-day-speak').addEventListener('click', () => lastDay && say(lastDay.speech));
-  $('#btn-print').addEventListener('click', () => openPrint('rx'));
   $('#print-dialog').addEventListener('close', () => {
     if (state.confirm.open && !$('#confirm-dialog').open) $('#confirm-dialog').showModal();
   });
-  $('#btn-patient-view').addEventListener('click', () => openPatientView());
   $('#btn-patient-close').addEventListener('click', () => closePatientView());
   $('#patient-dialog').addEventListener('close', () => {
     if ($('#patient-frame').src !== 'about:blank') closePatientView();
@@ -1529,11 +1527,6 @@ function wire() {
     } catch (err) {
       showError(err);
     }
-  });
-  $('#btn-readback').addEventListener('click', async () => {
-    if (!state.visit) return;
-    const r = await api.readback(state.visit.id).catch(showError);
-    if (r) runSequence(r.sequence, null);
   });
   $('#btn-approve').addEventListener('click', async () => {
     const card = await openConfirmFromServer().catch(showError);

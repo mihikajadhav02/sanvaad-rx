@@ -8,10 +8,12 @@ const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), '
 const app = fs.readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
 const section = (startId, endMarker) => html.slice(html.indexOf(startId), html.indexOf(endMarker, html.indexOf(startId)));
 
-test('draft head: only the More menu; Template, Continue, Undo, Lab report, Documents inside it', () => {
+test('draft head: only the More menu; Template, Continue, Lab report, Documents inside it; Undo in the Approve row', () => {
   const head = section('class="draft-actions"', '<div id="approved-banner"');
   const more = section('id="more-menu"', '</details>');
-  for (const id of ['template-select', 'btn-continue', 'btn-undo', 'btn-lab-photo', 'btn-documents']) assert.match(more, new RegExp(`id="${id}"`), id);
+  for (const id of ['template-select', 'btn-continue', 'btn-lab-photo', 'btn-documents']) assert.match(more, new RegExp(`id="${id}"`), id);
+  for (const id of ['btn-undo', 'btn-readback', 'btn-print', 'btn-patient-view']) assert.doesNotMatch(more, new RegExp(`id="${id}"`), `${id} not in More`);
+  assert.match(section('id="approve-row"', '</div>'), /id="btn-undo"/, 'Undo next to Approve');
   assert.doesNotMatch(head, /btn-primary/, 'no primary button up there');
   assert.doesNotMatch(html, /btn-move-last|Last line was the patient/, 'replaced by the label flip');
 });
