@@ -61,7 +61,7 @@ Routing: 11 clean line(s) used the rules result at once (median 4 ms, no network
 <!-- section:after -->
 ## After fixing real parser gaps
 
-_Run on 2026-11-30._
+_Run on 2026-12-13._
 
 <!-- engine:rules -->
 ### Rules parser (no key)
