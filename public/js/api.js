@@ -52,6 +52,7 @@ export const api = {
   utterance: (visitId, body) => request('POST', `/api/visits/${visitId}/utterance`, body),
   consent: (visitId, body) => request('POST', `/api/visits/${visitId}/consent`, body),
   override: (visitId, body) => request('POST', `/api/visits/${visitId}/override`, body),
+  suggestion: (visitId, sid, accept) => request('POST', `/api/visits/${visitId}/suggestions/${encodeURIComponent(sid)}`, { accept }),
   readback: (visitId) => request('POST', `/api/visits/${visitId}/readback`),
   approve: (visitId) => request('POST', `/api/visits/${visitId}/approve`),
   moveLast: (visitId) => request('POST', `/api/visits/${visitId}/move-last`),

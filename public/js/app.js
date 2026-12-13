@@ -819,12 +819,24 @@ function renderSampleButtons() {
     .join('');
 }
 
+/** AI suggestions: the AI read a change to a medicine you already prescribed. Nothing changes until you tap "Use". */
+function renderSuggestions() {
+  const box = $('#ai-suggestions');
+  const list = state.visit?.status === 'approved' ? [] : state.visit?.suggestions || [];
+  box.hidden = !list.length;
+  box.innerHTML = list.map((x) => `<div class="sug" data-sug="${esc(x.id)}">
+      <div class="sug-text"><span class="sug-tag">AI suggestion</span> ${x.after ? `Change ${esc(x.generic)} to <strong>${esc(x.after.startsWith(`${x.generic}, `) ? x.after.slice(x.generic.length + 2) : x.after)}</strong>` : `Remove <strong>${esc(x.generic)}</strong>`}<div class="sug-now">Now: ${esc(x.before)}</div></div>
+      <div class="sug-actions"><button type="button" class="btn btn-primary btn-sm" data-sug-accept>Use</button><button type="button" class="btn btn-secondary btn-sm" data-sug-dismiss>Keep mine</button></div>
+    </div>`).join('');
+}
+
 function renderAll() {
   const fhirOk = Boolean(state.visit && (state.visit.status === 'approved' || state.visit.amending));
   $('#btn-export-fhir').disabled = !fhirOk;
   $('#btn-card-fhir').disabled = !fhirOk;
   $('#card-actions').hidden = !state.patient;
   renderVisitQuestions();
+  renderSuggestions();
   renderEmergency();
   $('#btn-undo').disabled = !state.visit?.canUndo;
   const p = state.patient;
@@ -1426,6 +1438,19 @@ function wire() {
   $('#transcript').addEventListener('click', (e) => {
     const b = e.target.closest('[data-flip]');
     if (b) flipSpeaker(b.dataset.flip);
+  });
+  $('#ai-suggestions').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-sug-accept], [data-sug-dismiss]');
+    const row = e.target.closest('[data-sug]');
+    if (!b || !row || !state.visit) return;
+    try {
+      const r = await api.suggestion(state.visit.id, row.dataset.sug, b.hasAttribute('data-sug-accept'));
+      applyVisit(r.visit);
+      renderAll();
+      if (r.alerts?.length) onAlerts(r.alerts);
+    } catch (err) {
+      showError(err);
+    }
   });
   $('#drug-mentions').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-dm]');

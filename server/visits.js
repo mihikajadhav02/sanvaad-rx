@@ -18,7 +18,7 @@ import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
 import { validateLabValues, LAB_LABEL } from './labphoto.js';
-import { understandDoctorLine } from './understanding.js';
+import { understandDoctorLine, splitAiEdits } from './understanding.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
@@ -71,6 +71,7 @@ export function visitsRouter(store) {
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
       watch: s.watch || [],
+      suggestions: (s.suggestions || []).filter((x) => x.status === 'pending' && s.draft.medicines.some((m) => m.generic === x.generic)).map(({ id, generic, before, after }) => ({ id, generic, before, after })),
       canUndo: s.status !== 'approved' && (s.auto ? (s.ops || []).some((o) => !o.undone && o.kind !== 'base') : s.history.length > 0),
       auto: Boolean(s.auto),
       changed: s.lastChanged || [],
@@ -377,6 +378,17 @@ export function visitsRouter(store) {
       const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
       // OpenAI understanding for medicines when the key is set (validated), rules otherwise / as fallback.
       const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
+      // Suggest, don't edit: an AI change to a medicine already prescribed (that the literal reading does not make) waits for a tap.
+      {
+        const modeNow = s.auto ? (draftIn.medicines.length ? 'edit' : 'dictation') : mode === 'edit' ? 'edit' : 'dictation';
+        const split = splitAiEdits(u, draftIn, parseDoctor(line.text, ctxFor(p)), (d, acts) => applyActions(d, acts, { ...ctxFor(p), mode: modeNow }).draft);
+        if (split.suggestions.length) {
+          u.actions = split.actions;
+          const fresh = split.suggestions.map((x) => ({ ...x, id: randomUUID(), lineId: line.id, status: 'pending', at: new Date().toISOString() }));
+          s.suggestions = [...(s.suggestions || []).filter((x) => !(x.status === 'pending' && fresh.some((f) => f.generic === x.generic))), ...fresh];
+          extra.suggestions = fresh;
+        }
+      }
       // A conversation is full of questions and chatter: with automatic speakers, what is not
       // understood stays in the transcript instead of piling up as "not understood" notes.
       if (s.auto) u.actions = u.actions.filter((a) => a.type !== 'note');
@@ -739,6 +751,32 @@ export function visitsRouter(store) {
       s.draft.overrides = { ...s.draft.overrides, [flagId]: String(reason).trim().slice(0, 500) };
     }, flagId);
     res.json({ visit: view(s) });
+  });
+
+  // AI suggestion chips: "Use" applies the AI's version of that medicine; "Keep mine" dismisses it.
+  r.post('/visits/:id/suggestions/:sid', (req, res) => {
+    const s = getSession(req, res);
+    if (!s) return;
+    const p = db().patients[s.patientId];
+    const x = (s.suggestions || []).find((y) => y.id === req.params.sid);
+    if (!x || x.status !== 'pending') return res.status(404).json({ error: 'That suggestion is no longer open.' });
+    if (s.status === 'approved') return res.status(409).json({ error: 'The prescription is already approved.' });
+    const accept = req.body?.accept === true;
+    const med = s.draft.medicines.find((m) => m.id === x.medId) || [...s.draft.medicines].reverse().find((m) => m.generic === x.generic);
+    if (accept && !med) return res.status(409).json({ error: `${x.generic} is not in the prescription any more.` });
+    store.write(accept ? 'accept AI suggestion' : 'dismiss AI suggestion', p.id, () => {
+      x.status = accept ? 'accepted' : 'dismissed';
+      if (!accept) return;
+      const act = { ...x.action, medId: med.id };
+      if (s.auto) {
+        ensureOps(s).push({ kind: 'actions', lineId: x.lineId, actions: portableActions([act], s.draft), mode: 'edit' });
+        rebuild(s, p);
+      } else {
+        s.history.push({ lineId: x.lineId, draftBefore: s.draft });
+        s.draft = applyActions(s.draft, [act], { ...ctxFor(p), mode: 'edit' }).draft;
+      }
+    }, x.generic);
+    res.json({ visit: view(s), alerts: freshAlerts(s, p) });
   });
 
   r.post('/visits/:id/readback', (req, res) => {

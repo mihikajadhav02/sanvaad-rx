@@ -217,3 +217,42 @@ export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000,
     return { ...result, fallback: e.message };
   }
 }
+
+// ---- Suggest, don't edit (GP feedback, 12 Dec) ----
+const SIG = ['generic', 'strengthValue', 'perMl', 'doseValue', 'doseUnit', 'frequency', 'durationDays', 'food'];
+const sig = (m) => (m ? SIG.map((k) => String(m[k] ?? '')).join('|') : 'removed');
+/** "Paracetamol 650 mg, 1-1-1, 5 days" */
+export function medSummary(m) {
+  if (!m) return 'removed';
+  return [m.generic, m.strength, m.frequency, m.durationDays != null ? `${m.durationDays} days` : null].filter(Boolean).join(', ');
+}
+
+/**
+ * Only what the doctor clearly dictated changes the prescription. When the AI's reading of a line would
+ * change or remove a medicine that is already in the draft, and the rules parser's literal reading of the
+ * same line would not make that same change, the line keeps its literal reading and the AI's version
+ * becomes a suggestion the doctor accepts or ignores with one tap.
+ *   apply(draft, actions) -> the draft after those actions (pure).
+ * Returns { actions, suggestions: [{ medId, generic, before, after, action }] }.
+ */
+export function splitAiEdits(u, draft, ruleActions, apply) {
+  if (u.understanding !== 'openai' || !draft.medicines.length) return { actions: u.actions, suggestions: [] };
+  const aiMeds = apply(draft, u.actions).medicines;
+  const ruleMeds = apply(draft, ruleActions).medicines;
+  const suggestions = [];
+  for (const m of draft.medicines) {
+    const a = aiMeds.find((x) => x.id === m.id) || null;
+    const r = ruleMeds.find((x) => x.id === m.id) || null;
+    if (sig(a) === sig(m) || sig(a) === sig(r)) continue; // the AI left it alone, or the literal reading agrees
+    const { id, ...fields } = a || {};
+    suggestions.push({
+      medId: m.id, generic: m.generic, before: medSummary(m), after: a ? medSummary(a) : null,
+      action: a ? { type: 'set_med', medId: m.id, med: fields } : { type: 'remove_med', medId: m.id, generic: m.generic },
+    });
+  }
+  if (!suggestions.length) return { actions: u.actions, suggestions };
+  // The literal reading of this line, plus any new medicine only the AI caught (already checked against what was said).
+  const ruleGenerics = new Set(ruleMeds.map((m) => m.generic));
+  const aiAdds = u.actions.filter((a) => a.type === 'add_med' && !ruleGenerics.has(a.med.generic));
+  return { actions: [...ruleActions, ...aiAdds], suggestions };
+}

@@ -213,3 +213,10 @@ button, input, select, textarea { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { .live-bar .mic-btn { transition: none; } }
 /* The visit already names the patient; on a wide screen the card starts with their details. */
 @media (min-width: 761px) { .card-panel .hc-name { display: none; } }
+
+/* AI suggestion chips: the AI proposes, the doctor decides. */
+.ai-suggestions { display: grid; gap: 0.5rem; margin-bottom: 0.8rem; }
+.sug { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; flex-wrap: wrap; background: #f3f0ff; border-radius: 12px; padding: 0.65rem 0.9rem; box-shadow: inset 3px 0 0 #7c3aed; }
+.sug-tag { font-size: 0.78rem; font-weight: 600; color: #6d28d9; margin-right: 0.3rem; }
+.sug-now { font-size: 0.84rem; color: var(--muted); }
+.sug-actions { display: flex; gap: 0.4rem; }

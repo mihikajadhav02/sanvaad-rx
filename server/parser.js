@@ -812,7 +812,25 @@ export function selfCorrect(sentence) {
  * Parse a doctor's utterance into ordered actions.
  * ctx: { templates }   (templates from the store, for "acidity wala template")
  */
+// "Dolo li thi" / "Crocin khayi thi" / "Calpol diya tha" / "I took a Crocin": a medicine already TAKEN is
+// history, not a prescription (GP feedback: Paracetamol kept getting added). With such a past-tense cue,
+// a medicine with no frequency and no duration is not added; a real order ("Dolo 650 teen baar teen din") still is.
+export const HISTORY_TAKEN = /(?<![\p{L}\p{M}])(?:li thi|li thee|liya tha|le li thi|le li|khayi thi|khai thi|khayi|khaya tha|kha li thi|kha li|diya tha|di thi|de di thi|de diya tha|dili hoti|dila hota|dili|dila|ghetli|ghetla|ghetle|ghetli hoti|ghetla hota|took|had taken|have taken|was taking|have been taking|gave|given|ली थी|लिया था|खाई थी|खाया था|दिया था|दी थी|घेतली|घेतला|घेतले|दिली|दिला)(?![\p{L}\p{M}])/iu;
+
+// An order in the same line: "ab Dolo 650 teen baar lo", "continue karo", "take it twice".
+const PRESCRIBE = /(?<![\p{L}\p{M}])(?:lo|lena|le lo|lijiye|lijie|khao|khaiye|khana hai|ghya|ghyaa|ghyayla|ghyaychi|ghyaycha|take|give|dena|dijiye|start|continue|ab|aata|now|chalu kara|chalu theva|chalu rakho|(?:\d+|ek|do|teen|char|chaar|don|tin|one|two|three)\s*(?:baar|bar|vela|vel|times)|once|twice|thrice|लो|लेना|लीजिए|खाओ|घ्या|अब|आता)(?![\p{L}\p{M}])/iu;
+
 export function parseDoctor(text, ctx = {}) {
+  const acts = parseDoctorLine(text, ctx);
+  const t = String(text ?? '');
+  if (!HISTORY_TAKEN.test(t)) return acts;
+  // History only ("Dolo li thi", "I took a Crocin last night"): nothing is prescribed.
+  if (!PRESCRIBE.test(t)) return acts.filter((a) => a.type !== 'add_med');
+  // History and an order in one line: keep only medicines given as a real order.
+  return acts.filter((a) => !(a.type === 'add_med' && !a.med?.frequency && a.med?.durationDays == null));
+}
+
+function parseDoctorLine(text, ctx = {}) {
   const actions = [];
   const reNegAfterQ = new RegExp(`[?？]+(?=[\\s,]*${NEG1})`, 'giu');
   const softened = String(text ?? '').replace(/\.{2,}|…/g, ', ').replace(/\s+[-–—]+\s+/g, ', ').replace(reNegAfterQ, ', ');

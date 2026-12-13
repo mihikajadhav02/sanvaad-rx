@@ -39,7 +39,9 @@ const DOCTOR_WORDS = W([
 ]);
 const PATIENT_ONLY = W(['sakta hoon', 'sakti hoon', 'sakta hun', 'sakti hun', 'sakte hain kya', 'chalel ka', 'chalto ka', 'shakto ka', 'shakte ka', 'can i', 'should i', 'dawai mangwa\\w*', 'dawa mangwa\\w*', 'aushadh mag\\w*', 'medicine mangwa\\w*', 'order kar do', 'मंगवा \\p{L}*', 'doctor sahab', 'doctor saheb', 'doctor ji', 'daktar saheb', 'डॉक्टर साहब', 'डॉक्टर साहेब', 'kya karu', 'kay karu', 'kya karun', 'kay karaycha']);
 // Taking a medicine already (a patient's current medicine, not an order).
-const TAKING = W(['le raha', 'le rahi', 'leta', 'leti', 'kha raha', 'kha rahi', 'khata', 'khati', 'ghet\\w*', "i'm taking", 'i am taking', 'i take', 'i took', 'li thi', 'li hai', 'ghetli', 'ghetla', 'chalu aahe', 'chal rahi', 'चालू आहे', 'ले रहा', 'ले रही', 'घेत\\p{L}*']);
+const TAKING = W(['le raha', 'le rahi', 'leta', 'leti', 'kha raha', 'kha rahi', 'khata', 'khati', 'ghet\\w*', "i'm taking", 'i am taking', 'i take', 'i took', 'li thi', 'li hai', 'ghetli', 'ghetla', 'chalu aahe', 'chal rahi', 'चालू आहे', 'ले रहा', 'ले रही', 'घेत\\p{L}*',
+  // past: a medicine already taken / given at home is history, said by the patient or family
+  'khayi thi', 'khai thi', 'khaya tha', 'kha li', 'liya tha', 'le li', 'diya tha', 'di thi', 'de di', 'dili', 'dila', 'gave', 'given', 'had taken', 'have taken', 'खाई थी', 'दिया था', 'दिली']);
 // The doctor asking about the history.
 const DOCTOR_QUESTION = W(['kab se', 'kabse', 'kitne din', 'kiti divas', 'kadhi pasun', 'kevha pasun', 'since when', 'how long', 'how many days', 'allergy', 'koi aur', 'aur kuch', 'aani kahi', 'कब से', 'कधीपासून', 'किती दिवस']);
 // The patient asking about their medicine.

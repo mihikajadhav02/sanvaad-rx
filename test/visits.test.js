@@ -423,3 +423,11 @@ test('new patient form: validation, allergies drive safety, and error pages are 
   }
   assert.equal((await fetch(`${base}/api/nope`)).status, 404);
 });
+
+test('AI suggestion endpoint: unknown suggestion is a clear 404; a fresh visit has none', async () => {
+  const a = await post('/visits/open/p-priya');
+  assert.deepEqual(a.visit.suggestions, []);
+  const r = await post(`/visits/${a.visit.id}/suggestions/nope`, { accept: true });
+  assert.equal(r.status, 404);
+  assert.match(r.error, /no longer open/);
+});
