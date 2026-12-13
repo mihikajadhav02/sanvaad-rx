@@ -42,7 +42,7 @@ No `.env` file or key is needed: without a key the app uses browser speech (Chro
 ### Tests and the accuracy eval
 
 ```sh
-npm test                           # 309 tests in 48 files under test/, no key needed (node:test)
+npm test                           # 318 tests in 48 files under test/, no key needed (node:test)
 npm run eval                       # accuracy eval, rules parser, both sets; exits 1 if any wrong drug is saved
 npm run eval -- --set main         # main set only (eval/cases.json)
 npm run eval -- --set heldout      # held-out set only (test/eval/heldout.json)
