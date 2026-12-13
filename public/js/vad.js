@@ -24,8 +24,8 @@ export class Vad {
   // (dipMs of quiet between words) instead of mid-word at the hard maxClipMs.
   // Slow speakers: while only a short phrase has been heard (under shortPhraseMs), wait longer (slowSilenceMs)
   // before cutting, so "do din se… bukhar… aur khansi" stays one clip instead of three fragments.
-  constructor({ silenceMs = 550, slowSilenceMs = 900, shortPhraseMs = 1200, minSpeechMs = 220, maxClipMs = 15000, softMaxMs = 8000, dipMs = 120, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
-    this.o = { silenceMs, slowSilenceMs, shortPhraseMs, minSpeechMs, maxClipMs, softMaxMs, dipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
+  constructor({ keepFactor = 0.5, silenceMs = 550, slowSilenceMs = 900, shortPhraseMs = 1200, minSpeechMs = 220, maxClipMs = 15000, softMaxMs = 8000, dipMs = 120, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
+    this.o = { keepFactor, silenceMs, slowSilenceMs, shortPhraseMs, minSpeechMs, maxClipMs, softMaxMs, dipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
     this.floor = null; // set by a short calibration when the mic opens
     this.calib = { start: null, min: Infinity };
     this.reset(0);
@@ -78,7 +78,9 @@ export class Vad {
       this.floor = Math.min(this.o.floorCap, Math.max(0.002, this.calib.min));
       this.clipStartAt = t;
     }
-    const voiced = rms > this.threshold();
+    // Hysteresis: clear speech starts a clip; once someone is talking, a much softer voice (a patient
+    // trailing off, a quiet middle) still counts as talking, so it is not cut off into a clip of its own.
+    const voiced = rms > (this.speechStartAt ? this.threshold() * this.o.keepFactor : this.threshold());
     const dt = this.lastT == null ? 0 : Math.min(200, Math.max(0, t - this.lastT));
     this.lastT = t;
     // Track room noise only between utterances.

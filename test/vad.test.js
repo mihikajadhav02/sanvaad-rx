@@ -129,3 +129,13 @@ test('slow speaker: pauses of ~0.7 s inside a short phrase do not chop it into f
   const quick = run(new Vad(), [[0.002, 300], [0.08, 1600], [0.002, 900]]).find((e) => e.type === 'cut');
   assert.ok(quick.t - quick.speechEndAt < 620);
 });
+
+test('a soft trailing-off ("…aur raat ko khansi bhi", said quietly) stays in the same clip', () => {
+  // Clear speech, then 800 ms at a third of the level, then silence.
+  const ev = run(new Vad(), [[0.002, 300], [0.08, 700], [0.009, 800], [0.002, 1200]]);
+  assert.deepEqual(ev.map((e) => e.type), ['speech-start', 'cut'], 'one clip');
+  const cut = ev[1];
+  assert.ok(cut.speechEndAt >= 1700, `ends after the soft part (${cut.speechEndAt})`);
+  // The same soft level alone, with no clear speech, never starts a clip (room noise stays out).
+  assert.deepEqual(run(new Vad(), [[0.002, 300], [0.009, 1500], [0.002, 900]]).map((e) => e.type), []);
+});
