@@ -113,3 +113,36 @@ test('stopping with nothing said sends nothing', async () => {
   assert.equal(segments.length, 0);
   assert.equal(tracks[0].stopped, true);
 });
+
+test('no gap between clips: the next recorder starts before the previous one stops', async () => {
+  const { e, segments } = engine();
+  e.mode = 'continuous';
+  e._newRecorder();
+  const first = e.rec;
+  speak(e, performance.now() - 1500, 1200);
+  const before = recorders.length;
+  e._cut(performance.now(), 'quiet-moment');
+  assert.equal(recorders.length, before + 1, 'a new recorder exists');
+  assert.notEqual(e.rec, first);
+  assert.equal(e.rec.state, 'recording');
+  await wait(15);
+  assert.equal(segments.length, 1);
+  e.mode = 'off';
+  e._discard();
+});
+
+test('the app starting to speak never throws away what the doctor was already saying', async () => {
+  const { e, segments } = engine();
+  e.mode = 'continuous';
+  e._newRecorder();
+  speak(e, performance.now() - 1200, 1000);
+  e.pause();
+  await wait(15);
+  assert.equal(segments.length, 1);
+  assert.equal(segments[0].reason, 'before-readback');
+  assert.equal(e.rec, null, 'no recording while the app speaks');
+  e.resume();
+  assert.equal(e.rec.state, 'recording');
+  e.mode = 'off';
+  e._discard();
+});

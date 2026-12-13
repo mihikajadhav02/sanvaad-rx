@@ -15,7 +15,7 @@ import { speakLine } from './line-voice.js';
 const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 const READBACK_LANG = 'en-IN'; // short Hinglish in Roman script reads best with an Indian-English voice
 const GAP_MS = 1300; // listening gap after each readback item, for "nahi, do baar"
-const STATUS_LABEL = { waiting: 'Waiting', in_consultation: 'In consultation', done: 'Done' };
+const STATUS_LABEL = { waiting: 'Waiting', in_consultation: 'Now', done: 'Done' };
 const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -794,7 +794,7 @@ function renderQueue() {
     .map(
       (q) => `<li>
         ${q.hasDemo ? `<button type="button" class="q-play ${state.playingId === q.id ? 'playing' : ''}" data-play="${esc(q.id)}" title="${state.playingId === q.id ? 'Stop sample visit' : `Play sample visit: ${esc(q.name)}`}" aria-label="Play sample visit for ${esc(q.name)}">${state.playingId === q.id ? '■' : '▶'}</button>` : ''}
-        <button type="button" class="queue-item ${state.patient?.id === q.id ? 'active' : ''}" data-id="${esc(q.id)}">
+        <button type="button" class="queue-item ${state.patient?.id === q.id ? 'active' : ''}" data-id="${esc(q.id)}" title="${esc(q.name)}">
           <span class="token">${esc(q.token)}</span>
           <span class="q-main">
             <span class="q-name">${esc(q.name)}</span>
@@ -864,7 +864,7 @@ async function editDocument(index, remove = false) {
       ];
     const x = await askForm({
       title: `Edit ${DOC_NAME[d.kind]?.toLowerCase() || 'document'}`,
-      intro: cert ? 'The leave can start before today (for example, ill since the 10th). The certificate always shows today as the date you examined the patient.' : '',
+      intro: cert ? 'The leave can start before today, for example ill since the 10th.' : '',
       submit: 'Save', fields,
       validate: (y) => (cert && !(Number(y.days) >= 1) ? ['days', 'How many days?'] : d.kind === 'referral' && !y.specialty.trim() ? ['specialty', 'Which specialty?'] : null),
     });
@@ -894,6 +894,7 @@ function renderAll() {
   const p = state.patient;
   $('#consult-empty').hidden = Boolean(p);
   $('#consult').hidden = !p;
+  document.body.classList.toggle('has-patient', Boolean(p));
   if ((p?.id || null) !== renderAll.lastPatient) {
     renderAll.lastPatient = p?.id || null;
     setTab(p ? 'visit' : 'queue');
@@ -941,14 +942,17 @@ function renderConsent() {
     $('#consent-status').textContent = '';
   } else {
     panel.hidden = true;
-    banner.hidden = false;
     const c = v.consent;
+    // Given: a quiet tick on the Consent step (details on hover). Refused: stays on screen, it changes how the app works.
+    banner.hidden = c.answer === 'yes';
     const who = c.by?.relation && c.by.relation !== 'self' ? ` by ${c.by.name} (${c.by.relation})` : '';
     banner.className = `consent-banner ${c.answer === 'no' ? 'no' : ''}`;
     banner.textContent = c.answer === 'yes'
       ? `Consent recorded${who} at ${fmtTime(c.timestamp)}${c.transcript ? ` (“${c.transcript}”)` : ''}. Patient audio is transcribed, never stored.`
       : `No consent${who}: doctor-only dictation. Patient audio is not recorded.`;
   }
+  const step = $('#visit-steps [data-step="consent"]');
+  if (step) step.title = v.consent ? banner.textContent : '';
   patientBtn.disabled = v.consent?.answer !== 'yes';
   patientBtn.title = patientBtn.disabled ? 'Needs the patient’s consent' : '';
 }
@@ -994,7 +998,8 @@ function renderDraftView() {
     editingMed: state.editingMed, editingBox: state.editingBox, drugs: state.drugs, other: state.editOther,
   });
   renderStage();
-  $('.rx-title').innerHTML = `<span class="rx-mark" aria-hidden="true">℞</span> ${locked ? 'Approved' : 'Draft'}`;
+  $('#rx-state').textContent = locked ? 'Approved' : 'Draft';
+  $('#rx-state').classList.toggle('ok', locked);
   const emptyRx = !v.draft.medicines.length && !v.draft.tests.length && !v.draft.advice.length && !v.draft.documents.length;
   $('#btn-approve').disabled = locked || !v.canApprove || emptyRx;
   $('#template-select').disabled = locked;
@@ -2714,3 +2719,17 @@ document.querySelector('.visit-tabs')?.addEventListener('click', (e) => {
 });
 document.getElementById('live-caption')?.addEventListener('click', () => setVisitTab('transcript'));
 if (!document.body.dataset.tab) setTab('queue');
+
+// Patient list: collapsible to a strip of token numbers (like Linear / Gmail sidebars); remembered.
+function setQueueCollapsed(on) {
+  document.body.classList.toggle('queue-collapsed', on);
+  const b = document.getElementById('btn-queue-collapse');
+  if (b) {
+    b.setAttribute('aria-expanded', String(!on));
+    b.textContent = on ? 'Show list' : 'Hide list';
+    b.title = on ? 'Show the patient list' : 'Hide the patient list (more room for the prescription)';
+  }
+  try { localStorage.setItem('sanvaad.queueCollapsed', on ? '1' : '0'); } catch {}
+}
+document.getElementById('btn-queue-collapse')?.addEventListener('click', () => setQueueCollapsed(!document.body.classList.contains('queue-collapsed')));
+try { if (localStorage.getItem('sanvaad.queueCollapsed') === '1') setQueueCollapsed(true); } catch {}

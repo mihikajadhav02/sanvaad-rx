@@ -67,7 +67,7 @@ export class ClipEngine {
   /**
    * handlers: onLevel(0..1), onSegment({ blob, mime, speechEndAt, cutAt, reason }), onSpeechStart(), onState(str), onError(err)
    */
-  constructor(handlers, { silenceMs = 550, minSpeechMs = 220, maxClipMs = 20000 } = {}) {
+  constructor(handlers, { silenceMs = 550, minSpeechMs = 220, maxClipMs = 15000 } = {}) {
     this.h = handlers;
     this.vad = new Vad({ silenceMs, minSpeechMs, maxClipMs });
     this.barge = new BargeIn();
@@ -128,6 +128,11 @@ export class ClipEngine {
     const chunks = rec._chunks;
     const mime = rec.mimeType || this.mime || 'audio/webm';
     const cutAt = now();
+    // No gap between clips: the next recorder is already running before this one stops, so words said
+    // right at the cut (fast speech) land in one clip or the other, never in neither.
+    const next = this.mode === 'continuous' && !this.paused;
+    if (next) this._newRecorder();
+    else this.rec = null;
     const done = new Promise((resolve) => {
       rec.onstop = () => {
         const blob = new Blob(chunks, { type: mime });
@@ -139,8 +144,7 @@ export class ClipEngine {
     });
     this.flushing = done;
     rec.stop();
-    this.rec = null;
-    if (this.mode === 'continuous' && !this.paused) this._newRecorder();
+    this.h.onRecorded?.({ reason });
     if (this.mode === 'once' || this.mode === 'ptt') this._release();
   }
 
@@ -209,7 +213,10 @@ export class ClipEngine {
   pause() {
     this.paused = true;
     this.barge.reset();
-    this._discard();
+    // The doctor may already be saying the next line when the app starts speaking: send what was heard.
+    const info = this.rec && this.vad.speechStartAt ? this.vad.summary(this.vad.lastVoiceAt ?? now()) : null;
+    if (info && !mostlySilent(info)) this._cut(this.vad.lastVoiceAt ?? now(), 'before-readback', info);
+    else this._discard();
   }
   resume() {
     if (!this.paused) return;

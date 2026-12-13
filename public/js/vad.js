@@ -19,8 +19,10 @@ export function levelHint({ peak = 0, loudRatio = 0 } = {}, { quietPeak = 0.035,
 }
 
 export class Vad {
-  constructor({ silenceMs = 550, minSpeechMs = 220, maxClipMs = 20000, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
-    this.o = { silenceMs, minSpeechMs, maxClipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
+  // Fast talkers rarely pause for 550 ms. After softMaxMs of speech the clip is cut at the next short dip
+  // (dipMs of quiet between words) instead of mid-word at the hard maxClipMs.
+  constructor({ silenceMs = 550, minSpeechMs = 220, maxClipMs = 15000, softMaxMs = 8000, dipMs = 120, idleRecycleMs = 8000, minThreshold = 0.012, floorFactor = 2.8, calibrateMs = 150, floorCap = 0.012 } = {}) {
+    this.o = { silenceMs, minSpeechMs, maxClipMs, softMaxMs, dipMs, idleRecycleMs, minThreshold, floorFactor, calibrateMs, floorCap };
     this.floor = null; // set by a short calibration when the mic opens
     this.calib = { start: null, min: Infinity };
     this.reset(0);
@@ -42,6 +44,7 @@ export class Vad {
     this.peak = 0; // loudest frame while speaking
     this.frames = 0;
     this.loudFrames = 0; // frames near clipping while speaking
+    this.quietRun = 0; // ms of quiet since the last voiced frame (a dip between words)
   }
 
   /** What this clip sounded like (for "mostly silence" and "too quiet / too loud"). */
@@ -84,7 +87,8 @@ export class Vad {
       }
       this.lastVoiceAt = t;
       this.voicedMs += dt;
-    }
+      this.quietRun = 0;
+    } else if (this.speechStartAt) this.quietRun += dt;
     if (this.speechStartAt) {
       this.frames += 1;
       this.peak = Math.max(this.peak, rms);
@@ -101,6 +105,7 @@ export class Vad {
       this.loudFrames = 0;
       return null;
     }
+    if (this.speechStartAt && t - this.speechStartAt > this.o.softMaxMs && this.quietRun >= this.o.dipMs) return { type: 'cut', speechEndAt: this.lastVoiceAt, reason: 'quiet-moment', ...this.summary() };
     if (this.speechStartAt && t - this.speechStartAt > this.o.maxClipMs) return { type: 'cut', speechEndAt: t, reason: 'max-length', ...this.summary(t) };
     if (!this.speechStartAt && t - this.clipStartAt > this.o.idleRecycleMs) return { type: 'recycle' };
     return event;

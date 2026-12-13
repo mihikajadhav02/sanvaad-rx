@@ -615,12 +615,30 @@ function certificateReason(text) {
   return null;
 }
 
+/** When a certificate's leave starts, by voice: "10 tareekh se", "since the 10th", "kal se", "parva pasun". */
+export function certificateStart(clause) {
+  const s = String(clause);
+  const m = /(?<![\p{L}\d])(\d{1,2})\s*(?:st|nd|rd|th)?\s*(?:tareekh|tarikh|tarik|taarikh|tarakh|tarkhe|तारीख|तारीख़|तारखे|तारखेपासून)?\s*(?:se|pasun|paasun|पासून|से)(?![\p{L}])/iu.exec(s)
+    || /(?:since|from)\s+(?:the\s+)?(\d{1,2})\s*(?:st|nd|rd|th)(?![\p{L}])/iu.exec(s)
+    || /(?:since|from)\s+(?:the\s+)?(\d{1,2})\s+(?:dec|december|nov|november|jan|january)(?![\p{L}])/iu.exec(s);
+  if (m && /tareekh|tarikh|tarik|taarikh|तारीख|तारख|since|from|st|nd|rd|th/iu.test(m[0])) {
+    const day = Number(m[1]);
+    if (day >= 1 && day <= 31) return { dayOfMonth: day };
+  }
+  if (/(?:day before yesterday|parso se|parson se|parva pasun|parwa pasun|परसों से|परवा पासून)/iu.test(s)) return { offset: -2 };
+  if (/(?:since yesterday|from yesterday|kal se|kaal pasun|kal pasun|कल से|काल पासून|कालपासून)/iu.test(s)) return { offset: -1 };
+  return null;
+}
+
 function parseDocument(clause) {
   if (reCertificate.test(clause)) {
     const fitness = /\bfit(ness)?\b|फिटनेस/iu.test(clause);
-    const d = durationDays(clause);
+    const start = certificateStart(clause);
+    // "3 din ka certificate 10 tareekh se": the number before "tareekh" is a date, not the days.
+    const c2 = clause.replace(/divsa(?:ncha|nchi|nche|chya|cha|chi|che)(?![\p{L}])/giu, 'divas');
+    const d = durationDays(start?.dayOfMonth ? c2.replace(/\d{1,2}\s*(?:st|nd|rd|th)?\s*(?:tareekh|tarikh|tarik|taarikh|तारीख|तारखे)/iu, '') : c2);
     const reason = certificateReason(clause);
-    return { type: 'document', kind: fitness ? 'fitness_certificate' : 'medical_certificate', days: fitness ? null : d?.days ?? null, reason };
+    return { type: 'document', kind: fitness ? 'fitness_certificate' : 'medical_certificate', days: fitness ? null : d?.days ?? null, reason, ...(start ? { start } : {}) };
   }
   if (reReferral.test(clause)) {
     let specialty = null;

@@ -453,9 +453,23 @@ test('certificate-only visit: no empty prescription; the certificate is editable
   // Out of range and malformed dates are refused with a clear message.
   assert.equal((await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: [{ ...doc, from: '2020-01-01' }] })).status, 422);
   assert.match((await post(`/visits/${id}/edit`, { op: 'set', field: 'documents', value: [{ ...doc, days: 0 }] })).error, /between 1 and 90/);
-  // The printed certificate (after confirming): examined today, ill since the start date, rest from the start date.
+  // The printed certificate (after confirming): standard wording, rest from the (backdated) start date.
   assert.equal((await post(`/visits/${id}/confirm`, { text: 'haan' })).confirmed, true);
   const html = await (await fetch(`${base}/print/visit/${id}/doc/0`)).text();
-  assert.match(html, /has been suffering since/);
+  assert.match(html, /was suffering from .* and was advised rest for/s);
+  assert.doesNotMatch(html, /examined by me/);
+  assert.match(html, new RegExp(`from ${Number(from.slice(8))} [A-Z][a-z]{2} \\d{4} to`));
   assert.match(html, /for <strong>3 \(three\) days<\/strong>/i);
+});
+
+test('certificate backdated by voice: "10 tareekh se", "kal se", "parva pasun", "since the 10th"', async () => {
+  const { parseDoctor } = await import('../server/parser.js');
+  const { applyActions, emptyDraft } = await import('../server/draft.js');
+  const doc = (t) => applyActions(emptyDraft({}), parseDoctor(t), { today: '2026-12-13' }).draft.documents[0];
+  assert.deepEqual(doc('3 din ka medical certificate banao 10 tareekh se'), { kind: 'medical_certificate', days: 3, reason: null, from: '2026-12-10' });
+  assert.equal(doc('do din ka certificate kal se').from, '2026-12-12');
+  assert.deepEqual([doc('teen divsancha certificate parva pasun').days, doc('teen divsancha certificate parva pasun').from], [3, '2026-12-11']);
+  assert.equal(doc('medical certificate for 3 days since the 10th').from, '2026-12-10');
+  assert.equal(doc('medical certificate from 20th for 2 days').from, '2026-11-20', 'a later day of the month is last month');
+  assert.equal(doc('2 din ka medical certificate banao').from, undefined, 'no start said: from the date of issue');
 });

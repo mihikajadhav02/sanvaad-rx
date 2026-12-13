@@ -248,3 +248,31 @@ button, input, select, textarea { font-family: inherit; }
 .paper-detail { font-weight: 400; color: var(--muted); margin-left: 0.3rem; }
 .paper .handoff-row { margin: 0; gap: 0.4rem; }
 .paper .btn { min-height: 38px; padding: 0.35rem 0.85rem; }
+
+/* ---------- collapsible patient list; no empty card column ---------- */
+.collapse-btn { margin-left: auto; font: inherit; font-size: 0.8rem; font-weight: 600; color: var(--teal); background: transparent; border: 0; border-radius: 8px; padding: 0.2rem 0.45rem; cursor: pointer; }
+.collapse-btn:hover { background: rgb(255 255 255 / 70%); }
+.queue-panel .panel-head { align-items: center; }
+@media (min-width: 761px) {
+  body:not(.has-patient) .workspace { grid-template-columns: 268px minmax(0, 1fr) 0; }
+  body:not(.has-patient) .card-panel { display: none; }
+  body.queue-collapsed .workspace { grid-template-columns: 76px minmax(0, 1fr) 340px; }
+  body.queue-collapsed:not(.has-patient) .workspace { grid-template-columns: 76px minmax(0, 1fr) 0; }
+  body.queue-collapsed .queue-panel { padding: 1rem 0.5rem; }
+  body.queue-collapsed .clinic-line, body.queue-collapsed .queue-panel .panel-head h2, body.queue-collapsed #queue-date,
+  body.queue-collapsed .q-main, body.queue-collapsed .queue-item .chip, body.queue-collapsed #btn-new-patient, body.queue-collapsed #btn-day-summary, body.queue-collapsed .play-hint { display: none; }
+  body.queue-collapsed .queue-panel .panel-head { justify-content: center; margin-bottom: 0.6rem; }
+  body.queue-collapsed .collapse-btn { margin: 0; font-size: 0.74rem; }
+  body.queue-collapsed .queue-item { grid-template-columns: 1fr; justify-items: center; padding: 0.35rem; min-height: 44px; }
+  body.queue-collapsed .queue li { justify-content: center; }
+}
+@media (max-width: 760px) { .collapse-btn { display: none; } }
+
+/* Tab row carries the status and the More menu (no separate "Draft" heading). */
+.visit-tabs { align-items: center; }
+.visit-tabs .draft-actions { margin-left: auto; }
+.visit-tabs .rx-mark { font-size: 1.15rem; margin-right: 0.1rem; }
+.rx-state { font-size: 0.76rem; font-weight: 600; color: var(--muted); background: var(--field); border-radius: 999px; padding: 0.05rem 0.5rem; margin-left: 0.25rem; vertical-align: 2px; }
+.rx-state.ok { color: #15803d; background: #e8f5ec; }
+.draft-head:empty, .draft-head:not(:has(*:not([hidden]))) { display: none; }
+@media (min-width: 761px) { body:not(.has-patient) .consult-panel { margin-right: 0.9rem; } }

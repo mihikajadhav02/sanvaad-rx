@@ -103,3 +103,19 @@ test('"too quiet / too loud" hint from the level meter', () => {
   assert.equal(levelHint(loud), 'loud');
   assert.equal(levelHint({ peak: 0.12, loudRatio: 0.01 }), null);
 });
+
+test('fast speech (pauses under 0.3 s): after 8 s the clip is cut at a short dip between words, not mid-word', () => {
+  // 12 s of rapid speech: 700 ms words with 150 ms gaps (never a 550 ms pause).
+  const script = [[0.002, 300]];
+  for (let i = 0; i < 14; i++) script.push([0.08, 700], [0.002, 150]);
+  const ev = run(new Vad(), script);
+  const cut = ev.find((e) => e.type === 'cut');
+  assert.equal(cut.reason, 'quiet-moment');
+  assert.ok(cut.t > 8000 && cut.t < 9500, `cut at ${cut.t}`);
+  assert.ok(cut.t - cut.speechEndAt >= 120 && cut.t - cut.speechEndAt < 200, 'cut inside the gap, right after the last word');
+});
+
+test('no dip at all: a hard cut at 15 s', () => {
+  const ev = run(new Vad(), [[0.002, 300], [0.08, 15600]]);
+  assert.equal(ev.find((e) => e.type === 'cut').reason, 'max-length');
+});

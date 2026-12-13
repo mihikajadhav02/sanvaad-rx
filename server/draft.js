@@ -309,6 +309,18 @@ export function applyActions(draftIn, actions, ctx = {}) {
       case 'document': {
         const doc = { kind: a.kind };
         if (a.kind === 'medical_certificate') Object.assign(doc, { days: a.days ?? null, reason: a.reason ?? null });
+        // Backdated by voice: "10 tareekh se" (the last 10th on or before today), "kal se" (yesterday).
+        if (a.start && (a.kind === 'medical_certificate' || a.kind === 'fitness_certificate')) {
+          const t = new Date(`${today}T00:00:00Z`);
+          let f;
+          if (a.start.offset != null) f = new Date(t.getTime() + a.start.offset * 86400000);
+          else {
+            f = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), a.start.dayOfMonth));
+            if (a.start.dayOfMonth > t.getUTCDate()) f = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, a.start.dayOfMonth));
+          }
+          const iso = f.toISOString().slice(0, 10);
+          if (iso !== today) doc.from = iso;
+        }
         if (a.kind === 'referral') doc.specialty = a.specialty ?? null;
         const i = draft.documents.findIndex((d) => d.kind === doc.kind && (doc.kind !== 'referral' || d.specialty === doc.specialty));
         if (i >= 0) draft.documents[i] = doc;
