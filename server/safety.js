@@ -27,7 +27,7 @@ export const ALERT_CODES = new Set(['ambiguous', 'allergy', 'child_dose', 'child
 
 /** The rule behind each flag, shown as the alert's "why" (rule + data used). */
 export const RULE_NAME = {
-  ambiguous: 'Look-alike / unclear name', allergy: 'Allergy check', allergy_cross: 'Allergy cross-reaction', missing: 'Complete prescription',
+  ambiguous: 'Look-alike / unclear name', not_in_list: 'Known medicines list', allergy: 'Allergy check', allergy_cross: 'Allergy cross-reaction', missing: 'Complete prescription',
   weight_needed: 'Child dose needs weight', child_dose: 'Child dose (mg/kg)', child_dose_low: 'Child dose (mg/kg)', child_frequency: 'Child doses per day',
   max_single: 'Maximum single dose', max_daily: 'Maximum daily dose', unusual_strength: 'Usual strengths', max_frequency: 'Usual frequency',
   pregnancy: 'Pregnancy safety', elderly_nsaid: 'Age 65+ and NSAIDs', bleeding_risk: 'Bleeding risk interaction', interaction: 'Drug interaction',
@@ -118,8 +118,13 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
   for (const med of meds) {
     const drug = drugOf(med);
 
-    // ---- ambiguous drug name ----
-    if (med.ambiguous?.length) {
+    // ---- a name that is not in the medicine list at all ----
+    if (med.notInList && !getDrug(med.generic)) {
+      add({ medId: med.id, severity: 'red', code: 'not_in_list', message: `${med.generic} is not in the medicine list. Check the name (Change), remove it, or override with a reason if you are sure.`, source: med.spoken ? `heard: “${med.spoken}”` : 'what was said this visit' });
+      continue; // no dose or interaction checks are possible for an unknown medicine
+    }
+    // ---- ambiguous drug name (an own medicine added from "not in the list" is no longer unclear) ----
+    if (med.ambiguous?.length && !(med.notInList && getDrug(med.generic))) {
       const q = med.ambiguous.length > 1 ? `${med.ambiguous.join(' ya ')}?` : `${med.ambiguous[0]}? Please confirm.`;
       add({ medId: med.id, severity: 'red', code: 'ambiguous', message: `Unclear medicine name: ${q}`, spoken: q, source: med.spoken ? `heard: “${med.spoken}”` : "what was said this visit" });
       continue; // other checks wait until the name is confirmed

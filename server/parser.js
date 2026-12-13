@@ -838,9 +838,37 @@ export const HISTORY_TAKEN = /(?<![\p{L}\p{M}])(?:li thi|li thee|liya tha|le li 
 // An order in the same line: "ab Dolo 650 teen baar lo", "continue karo", "take it twice".
 const PRESCRIBE = /(?<![\p{L}\p{M}])(?:lo|lena|le lo|lijiye|lijie|khao|khaiye|khana hai|ghya|ghyaa|ghyayla|ghyaychi|ghyaycha|take|give|dena|dijiye|start|continue|ab|aata|now|chalu kara|chalu theva|chalu rakho|(?:\d+|ek|do|teen|char|chaar|don|tin|one|two|three)\s*(?:baar|bar|vela|vel|times)|once|twice|thrice|लो|लेना|लीजिए|खाओ|घ्या|अब|आता)(?![\p{L}\p{M}])/iu;
 
+// Words a dose / timing edit can start with ("ek baar", "nahi, do baar", "subah khali pet", "make it twice").
+const EDIT_LEAD = new Set(['ek', 'do', 'teen', 'char', 'chaar', 'paanch', 'panch', 'don', 'tin', 'one', 'two', 'three', 'four', 'five', 'baar', 'bar', 'vela', 'roz', 'rozana', 'daily',
+  'subah', 'sakali', 'dopahar', 'dupari', 'shaam', 'sham', 'sandhyakali', 'raat', 'ratri', 'raatri', 'night', 'morning', 'evening', 'khali', 'khaane', 'khane', 'jevnanantar', 'jevnapurvi', 'before', 'after', 'food',
+  'nahi', 'nahin', 'nai', 'no', 'not', 'na', 'haan', 'ha', 'ho', 'yes', 'ok', 'theek', 'thik', 'make', 'change', 'karo', 'kar', 'kara', 'isko', 'usko', 'ise', 'use', 'ye', 'yeh', 'it', 'that', 'this', 'ab', 'aur', 'and', 'also', 'then', 'phir', 'sirf', 'only', 'dose', 'tablet', 'tab', 'goli', 'syrup', 'capsule', 'cap',
+  'din', 'divas', 'days', 'day', 'week', 'hafte', 'mahina', 'month', 'for', 'tak', 'paryant', 'half', 'aadhi', 'adhi', 'sos', 'jarurat', 'zarurat', 'when', 'needed', 'the', 'a', 'an', 'to', 'please', 'bas', 'same', 'wahi', 'continue', 'chalu', 'band', 'stop', 'remove', 'hatao', 'cancel', 'delete', 'undo', 'mg', 'ml']);
+// People and everyday words a line can start with: never a medicine name.
+const NOT_A_NAME = new Set(['doctor', 'dr', 'doc', 'sir', 'madam', 'mam', 'maam', 'ji', 'didi', 'bhai', 'bhaiya', 'tai', 'kaka', 'kaku', 'beta', 'beti', 'baba', 'hello', 'hi', 'namaste', 'namaskar', 'mujhe', 'mera', 'meri', 'mere', 'maine', 'mala', 'majha', 'majhi', 'mi', 'my', 'we', 'he', 'she', 'they', 'wo', 'woh', 'patient', 'bachcha', 'bachche', 'mulga', 'mulgi', 'aai', 'mummy', 'papa', 'kal', 'aaj', 'today', 'yesterday', 'pet', 'sir', 'body', 'fever', 'bukhar', 'taap', 'khansi', 'cough', 'dard', 'pain', 'sugar', 'bp', 'weight', 'wazan', 'temp', 'pulse', 'blood', 'urine']);
+/**
+ * "Xyzomab 200 ek baar" / "Rantac 150 do baar": a name we do not know, then a dose. Without this check the
+ * line became an edit of the medicine on screen (wrong drug changed). Returns the unknown name or null.
+ */
+function unknownMedicineLead(text) {
+  const m = /^\s*([A-Za-z][A-Za-z-]{2,})(?:[\s-]+(D|DS|DSR|SP|MR|CV|XL|XR|SR|ER|LS|LC|AM|AT|CL|CT|DT|OD|H|M|Forte|Plus|Kid|Junior))?(?=[\s,]+(?:\d|(?:ek|do|teen|char|chaar|don|tin|one|two|three|four)\s+(?:baar|bar|vela|times|goli|tablet|tab|capsule)|roz|rozana|daily|once|twice|thrice|subah|raat|night))/iu.exec(String(text ?? ''));
+  if (!m || EDIT_LEAD.has(m[1].toLowerCase()) || NOT_A_NAME.has(m[1].toLowerCase())) return null;
+  if (findDrugMentions(numberize(normalize(m[0]))).length) return null;
+  return `${titleCase(m[1])}${m[2] ? ` ${m[2].length <= 3 ? m[2].toUpperCase() : titleCase(m[2])}` : ''}`;
+}
+
 export function parseDoctor(text, ctx = {}) {
-  const acts = parseDoctorLine(text, ctx);
+  let acts = parseDoctorLine(text, ctx);
   const t = String(text ?? '');
+  // An unknown medicine name never edits another medicine: it is added, marked unclear (red, must confirm).
+  if (!acts.some((a) => a.type === 'add_med') && acts.some((a) => ['update_med', 'change_value', 'set_value'].includes(a.type))) {
+    const name = unknownMedicineLead(t);
+    if (name) {
+      const probe = parseDoctorLine(t.replace(/^\s*[A-Za-z][A-Za-z-]{2,}(?:[\s-]+(?:D|DS|DSR|SP|MR|CV|XL|XR|SR|ER|LS|LC|AM|AT|CL|CT|DT|OD|H|M|Forte|Plus|Kid|Junior))?/iu, 'Paracetamol'), ctx).find((a) => a.type === 'add_med');
+      const base = probe?.med || { form: 'tablet', strength: null, strengthValue: null, strengthUnit: null, perMl: null, dose: null, doseValue: null, doseUnit: null, frequency: null, durationDays: null, food: null };
+      acts = [...acts.filter((a) => !['update_med', 'change_value', 'set_value'].includes(a.type)),
+        { type: 'add_med', med: { ...base, generic: name, brand: null, spoken: name.toLowerCase(), matchScore: 0, ambiguous: [name], notInList: true, notes: '', source: 'voice' } }];
+    }
+  }
   if (!HISTORY_TAKEN.test(t)) return acts;
   // History only ("Dolo li thi", "I took a Crocin last night"): nothing is prescribed.
   if (!PRESCRIBE.test(t)) return acts.filter((a) => a.type !== 'add_med');

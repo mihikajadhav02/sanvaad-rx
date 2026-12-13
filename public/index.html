@@ -23,6 +23,7 @@
     <nav class="header-right rail-nav" aria-label="App">
       <button class="rail-btn ico-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">Questions <span class="badge" id="inbox-count" hidden>0</span></button>
       <button class="rail-btn ico-help" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
+      <button class="rail-btn ico-flow" id="btn-how-works" type="button" aria-haspopup="dialog" title="What happens to each line, what is ours and what is AI, live numbers">How it works</button>
       <button class="rail-btn ico-settings" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
     </nav>
     <div class="status-chip" id="status-chip" title="Active providers">Checking…</div>
@@ -43,7 +44,7 @@
       <div class="panel-head">
         <h2>Today</h2>
         <span class="muted" id="queue-date"></span>
-        <button type="button" class="collapse-btn" id="btn-queue-collapse" aria-expanded="true" aria-controls="queue" title="Hide the patient list (more room for the prescription)">Hide list</button>
+        <button type="button" class="collapse-btn ico-sidebar" id="btn-queue-collapse" aria-expanded="true" aria-controls="queue" title="Collapse the patient list ( [ )"><span class="sr-only">Collapse the patient list</span></button>
       </div>
       <ol class="queue" id="queue"></ol>
       <p class="play-hint" id="play-hint" role="status" hidden>Press ▶ to hear a full doctor–patient visit.</p>
@@ -112,6 +113,7 @@
           </div>
         </div>
         <div class="timer" id="timer" title="Time on this prescription: starts when the patient opens, stops at approval">
+          <span class="rules-badge" id="rules-badge" hidden>Rules only · AI off</span>
           <span class="timer-label">Rx time</span>
           <span class="timer-value" id="timer-value">--:--</span>
         </div>
@@ -296,6 +298,16 @@
     </div>
   </dialog>
 
+  <dialog id="how-dialog" class="dialog dialog-wide" aria-labelledby="how-title">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h2 id="how-title">How it works</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-how-close" aria-label="Close">✕</button>
+      </div>
+      <div id="how-body"></div>
+    </div>
+  </dialog>
+
   <dialog id="patient-dialog" class="dialog dialog-wide" aria-labelledby="patient-title">
     <div class="dialog-inner">
       <div class="dialog-head">
@@ -381,6 +393,17 @@
           <label><span>Phone</span><input name="clinic.phone" maxlength="30"></label>
           <label><span>Timings</span><input name="clinic.timings" maxlength="80"></label>
           <div class="full"><button type="button" class="btn btn-primary btn-sm" id="btn-clinic-save">Save clinic details</button> <span class="small muted" id="clinic-status" role="status"></span></div>
+        </div>
+      </section>
+      <section>
+        <h3>Signature (optional)</h3>
+        <p class="small muted">Upload a photo of your signature (PNG or JPG, on white paper) and it prints above your name. Without one, printouts keep a line to sign by pen, and every copy says when you approved it in Sanvaad Rx.</p>
+        <div class="sig-row">
+          <div class="sig-preview" id="sig-preview"><span class="muted small">No signature uploaded</span></div>
+          <label class="btn btn-secondary btn-sm" for="sig-file">Upload signature</label>
+          <input type="file" id="sig-file" accept="image/png,image/jpeg" hidden>
+          <button type="button" class="btn btn-ghost btn-sm" id="sig-remove" hidden>Remove</button>
+          <span class="small muted" id="sig-status" role="status"></span>
         </div>
       </section>
       <section>

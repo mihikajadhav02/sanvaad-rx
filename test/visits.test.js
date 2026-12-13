@@ -28,7 +28,7 @@ const post = async (url, body) => {
 test('Ramesh end to end: consent, complaint, allergy readback, self-correction, approve', async () => {
   const open = await post('/visits/open/p-ramesh');
   const id = open.visit.id;
-  assert.equal(open.visit.consentPrompt.text, 'आपण बोलणं रेकॉर्ड करू का? फक्त तुमच्या उपचारासाठी.');
+  assert.equal(open.visit.consentPrompt.text, 'डॉक्टर तुमची चिठ्ठी नीट लिहिण्यासाठी आवाज-मदतनीस वापरतील. तुमचा आवाज जतन केला जात नाही. चालेल ना?');
   assert.equal(open.visit.consentPrompt.speechLang, 'mr-IN');
 
   // Patient lines are refused until consent.
@@ -187,7 +187,7 @@ test('patient explanation, teach-back (retry once), TTS without key, patient vie
   assert.match(ex.fullText, /^तुमची औषधं: /);
   assert.match(ex.fullText, /तुमची नेहमीची औषधं पण चालू ठेवा\./);
   assert.match(ex.fullText, /डिसेंबरला पुन्हा दाखवायला या\./);
-  assert.equal(ex.teachback.question, 'अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?');
+  assert.equal(ex.teachback.question, 'मी नीट समजावलं का, हे पाहण्यासाठी: अझिथ्रोमायसिन ही गोळी दिवसातून किती वेळा घ्यायची?');
   assert.equal(ex.teachback.sampleAnswer, 'दिवसातून एक वेळा.');
   assert.equal(ex.tts, 'browser');
   const hi = await (await fetch(`${base}/api/visits/${id}/explain?lang=hi`)).json();
@@ -196,7 +196,7 @@ test('patient explanation, teach-back (retry once), TTS without key, patient vie
   const wrong = await post(`/visits/${id}/teachback`, { text: 'तीन वेळा', source: 'voice' });
   assert.equal(wrong.passed, false);
   assert.equal(wrong.retry, true);
-  assert.match(wrong.say, /^थोडं परत ऐका\. अझिथ्रोमायसिन/);
+  assert.match(wrong.say, /^काही हरकत नाही\. परत एकदा ऐका\. अझिथ्रोमायसिन/);
   const right = await post(`/visits/${id}/teachback`, { text: 'दिवसातून एकदा', source: 'voice' });
   assert.equal(right.passed, true);
   assert.equal(right.say, 'बरोबर! दिवसातून एक वेळा.');
@@ -472,4 +472,48 @@ test('certificate backdated by voice: "10 tareekh se", "kal se", "parva pasun", 
   assert.equal(doc('medical certificate for 3 days since the 10th').from, '2026-12-10');
   assert.equal(doc('medical certificate from 20th for 2 days').from, '2026-11-20', 'a later day of the month is last month');
   assert.equal(doc('2 din ka medical certificate banao').from, undefined, 'no start said: from the date of issue');
+});
+
+test('signature: optional image on every paper; without it a pen line, and every copy says when it was approved', async () => {
+  const put = async (sig) => {
+    const r = await fetch(`${base}/api/settings/signature`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signature: sig }) });
+    return { status: r.status, ...(await r.json()) };
+  };
+  assert.equal((await put('javascript:alert(1)')).status, 422);
+  assert.equal((await put('data:image/svg+xml;base64,PHN2Zz4=')).status, 422, 'SVG is never accepted (it can carry script)');
+  const a = await post('/visits/open/p-sunita');
+  const id = a.visit.id;
+  await post(`/visits/${id}/consent`, { answer: 'yes' });
+  await post(`/visits/${id}/utterance`, { text: 'Levothyroxine 50 roz subah khali pet tees din' });
+  assert.equal((await post(`/visits/${id}/confirm`, { text: 'haan' })).confirmed, true);
+  let html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
+  assert.doesNotMatch(html, /class="sign-img"/, 'no signature uploaded: a pen line');
+  assert.match(html, /class="sign-line"/);
+  assert.match(html, /Approved in Sanvaad Rx on \d{1,2} [A-Z][a-z]{2} \d{4}/);
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  assert.equal((await put(png)).ok, true);
+  html = await (await fetch(`${base}/print/visit/${id}/rx`)).text();
+  assert.match(html, /class="sign-img" src="data:image\/png;base64,/);
+  const pdf = await fetch(`${base}/print/visit/${id}/rx.pdf`);
+  assert.equal(pdf.status, 200, 'PDF still renders with the signature image');
+  await fetch(`${base}/api/settings/signature`, { method: 'DELETE' });
+  assert.doesNotMatch(await (await fetch(`${base}/print/visit/${id}/rx`)).text(), /class="sign-img"/);
+});
+
+test('"Add to my medicines": an unknown name flagged once is known from then on; notes stay off the prescription', async () => {
+  const a = await post('/visits/open/p-kamala');
+  const id = a.visit.id;
+  await post(`/visits/${id}/consent`, { answer: 'yes' });
+  let r = await post(`/visits/${id}/utterance`, { text: 'Orthoflex 200 do baar paanch din' });
+  assert.ok(r.visit.flags.some((f) => f.code === 'not_in_list' && f.blocking));
+  const add = await post('/vocabulary', { term: 'Orthoflex', own: true });
+  assert.equal(add.status, 201);
+  r = await (await fetch(`${base}/api/visits/${id}`)).json();
+  assert.ok(!r.visit.flags.some((f) => ['not_in_list', 'ambiguous'].includes(f.code)), 'no longer flagged on this visit');
+  const next = await post(`/visits/${id}/utterance`, { text: 'Orthoflex 200 raat ko paanch din' });
+  assert.ok(!next.visit.flags.some((f) => f.code === 'not_in_list'), 'recognised from now on');
+  // A line that is not understood is not copied onto the prescription as a note.
+  const junk = await post(`/visits/${id}/utterance`, { text: 'asdkjh qwe zxcv lorem' });
+  assert.deepEqual(junk.visit.draft.notes, []);
+  await fetch(`${base}/api/vocabulary/Orthoflex`, { method: 'DELETE' });
 });

@@ -7,9 +7,10 @@ export const SPEECH_LANG = { mr: 'mr-IN', hi: 'hi-IN', en: 'en-IN' };
 
 // ---------------------------------------------------------------- consent
 export const CONSENT_QUESTION = {
-  mr: 'आपण बोलणं रेकॉर्ड करू का? फक्त तुमच्या उपचारासाठी.', // for native-speaker review
-  hi: 'क्या हम बातचीत रिकॉर्ड करें? सिर्फ़ आपके इलाज के लिए।',
-  en: 'May we record this conversation? Only for your treatment.',
+  // Warm and plain (GP feedback: "record" frightened a patient). The voice is never stored.
+  mr: 'डॉक्टर तुमची चिठ्ठी नीट लिहिण्यासाठी आवाज-मदतनीस वापरतील. तुमचा आवाज जतन केला जात नाही. चालेल ना?', // for native-speaker review
+  hi: 'डॉक्टर आपकी पर्ची साफ़ लिखने के लिए आवाज़-सहायक इस्तेमाल करेंगे। आपकी आवाज़ सेव नहीं होती। ठीक है?',
+  en: 'The doctor will use a voice helper so your prescription is clear. Your voice is not saved. Is that okay?',
 };
 export const CONSENT_RESULT = {
   yes: { mr: 'धन्यवाद.', hi: 'धन्यवाद।', en: 'Thank you.' }, // mr: for native-speaker review
@@ -255,15 +256,16 @@ export function teachBackQuestion(m, lang) {
   const name = medName(m.generic, lang);
   const syrup = m.form === 'syrup';
   return {
-    mr: `${name}: ${syrup ? 'हे औषध' : 'ही गोळी'} दिवसातून किती वेळा घ्यायची?`,
-    hi: `${name}: ${syrup ? 'यह दवा' : 'यह गोली'} दिन में कितनी बार लेनी है?`,
-    en: `${name}: how many times a day will you take it?`,
+    // The doctor checks their own explanation, not the patient: no one should feel tested.
+    mr: `मी नीट समजावलं का, हे पाहण्यासाठी: ${name} ${syrup ? 'हे औषध' : 'ही गोळी'} दिवसातून किती वेळा घ्यायची?`, // for native-speaker review
+    hi: `मैंने ठीक से समझाया या नहीं, यह जानने के लिए: ${name} ${syrup ? 'यह दवा' : 'यह गोली'} दिन में कितनी बार लेनी है?`,
+    en: `So I know I explained it well: how many times a day will you take ${name}?`,
   }[lang];
 }
 
 export const TEACHBACK_RESULT = {
   pass: { mr: 'बरोबर!', hi: 'बिल्कुल सही!', en: 'That’s right!' },
-  fail: { mr: 'थोडं परत ऐका.', hi: 'एक बार फिर सुनिए।', en: 'Let me explain that once more.' },
+  fail: { mr: 'काही हरकत नाही. परत एकदा ऐका.', hi: 'कोई बात नहीं। एक बार फिर सुनिए।', en: 'No problem, let me explain that once more.' },
   answer: {
     mr: (n) => `दिवसातून ${numWord(n, 'mr')} वेळा.`,
     hi: (n) => `दिन में ${numWord(n, 'hi')} बार।`,

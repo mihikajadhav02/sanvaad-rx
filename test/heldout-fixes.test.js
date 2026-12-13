@@ -83,3 +83,22 @@ test('held-out gaps: night, SOS, ORS packets, alternatives', () => {
   // Never decided: one medicine, asked.
   assert.deepEqual(one('Cefixime ya cefuroxime 200 do baar paanch din').ambiguous, ['Cefixime', 'Cefuroxime']);
 });
+
+test('an unknown medicine name never edits the medicine on screen (mentor break-it, 13 Dec)', async () => {
+  const { parseDoctor } = await import('../server/parser.js');
+  const { applyActions, emptyDraft } = await import('../server/draft.js');
+  const { checkSafety } = await import('../server/safety.js');
+  let d = applyActions(emptyDraft({}), parseDoctor('Augmentin 625 do baar paanch din'), { today: '2026-12-13' }).draft;
+  for (const t of ['Xyzomab 200 ek baar', 'Rantac 150 do baar', 'Montek LC raat ko ek']) d = applyActions(d, parseDoctor(t), { today: '2026-12-13', mode: 'edit' }).draft;
+  const aug = d.medicines.find((m) => m.generic === 'Amoxicillin + Clavulanic Acid');
+  assert.equal(aug.frequency, '1-0-1', 'Augmentin untouched');
+  assert.deepEqual(d.medicines.filter((m) => m.notInList).map((m) => m.generic), ['Xyzomab', 'Rantac', 'Montek LC']);
+  const flags = checkSafety(d, { age: 40 });
+  assert.equal(flags.filter((f) => f.code === 'not_in_list' && f.severity === 'red' && f.blocking).length, 3);
+  // Real edits of the focused medicine still work.
+  assert.equal(parseDoctor('ek baar subah khali pet')[0].type, 'update_med');
+  assert.equal(parseDoctor('nahi 500')[0].type, 'set_value');
+  // Pan-D is a known combination now, not "Pan" (Pantoprazole alone).
+  assert.equal(parseDoctor('Pan-D ek baar subah khali pet')[0].med.generic, 'Pantoprazole + Domperidone');
+  assert.equal(parseDoctor('Pan 40 ek baar subah')[0].med.generic, 'Pantoprazole');
+});

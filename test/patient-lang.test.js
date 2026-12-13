@@ -47,13 +47,14 @@ test('teach-back: picks the antibiotic, asks in the patient’s language, accept
   const draft = { medicines: [{ ...para, id: 'm1' }, { id: 'm2', generic: 'Azithromycin', frequency: '1-0-0', form: 'tablet', durationDays: 3 }] };
   const t = teachBackTarget(draft);
   assert.equal(t.generic, 'Azithromycin');
-  assert.equal(teachBackQuestion(t, 'mr'), 'अझिथ्रोमायसिन: ही गोळी दिवसातून किती वेळा घ्यायची?');
+  assert.equal(teachBackQuestion(t, 'mr'), 'मी नीट समजावलं का, हे पाहण्यासाठी: अझिथ्रोमायसिन ही गोळी दिवसातून किती वेळा घ्यायची?');
   for (const [ans, n] of [['एकदा', 1], ['दिवसातून एक वेळा', 1], ['ek baar', 1], ['once', 1], ['तीन वेळा', 3], ['three times', 3], ['सकाळी आणि रात्री', 2], ['दिन में दो बार', 2]]) assert.equal(parseTimesPerDay(ans), n, ans);
   assert.equal(parseTimesPerDay('pata nahi'), null);
 });
 
 test('consent question in Marathi matches the brief', () => {
-  assert.equal(CONSENT_QUESTION.mr, 'आपण बोलणं रेकॉर्ड करू का? फक्त तुमच्या उपचारासाठी.');
+  assert.match(CONSENT_QUESTION.mr, /आवाज जतन केला जात नाही/);
+  assert.doesNotMatch(CONSENT_QUESTION.en, /record/i, 'warm wording: no "record"');
 });
 
 test('every seeded sample visit explains its prescription in the patient’s language', () => {

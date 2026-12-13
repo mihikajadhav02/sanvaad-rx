@@ -151,7 +151,7 @@ test('latency routing: clean lines use the rules result at once; only risky line
   assert.equal(route('Pantoprazole 40 subah khaali pet'), 'duration missing');
   assert.equal(route('Paracetamol teen baar paanch din'), 'strength missing');
   assert.equal(route('Paracetamol 650 teen vela paach divas, Xyzolin 200 do vela'), 'unexplained number 200');
-  assert.equal(route('Xyzolin 200 twice daily for 5 days'), 'edit of an earlier medicine');
+  assert.equal(route('Xyzolin 200 twice daily for 5 days'), 'unclear drug name', 'an unknown name is a new, unclear medicine, never an edit of another');
   // Complaint lines with a duration are not medicine lines.
   assert.equal(wantsLLM('Patient has fever and cough since two days', parseDoctor('Patient has fever and cough since two days', ctx), emptyDraft(patient)), false);
 
@@ -182,5 +182,20 @@ test('GPT shortened brand: keep the fuller form the rules parser read ("Thyronor
     assert.equal(m.brand, 'Thyronorm 50');
   } finally {
     delete process.env.OPENAI_API_KEY;
+  }
+});
+
+test('"Rules only" switch: the AI is never called for that line', async () => {
+  const { understandDoctorLine } = await import('../server/understanding.js');
+  let called = false;
+  const prev = process.env.OPENAI_API_KEY;
+  process.env.OPENAI_API_KEY = 'sk-test-rules-only';
+  try {
+    const u = await understandDoctorLine('Paracetamol 650 nahi 500 teen baar', { medicines: [] }, {}, { rulesOnly: true, extract: async () => { called = true; return { data: {} }; } });
+    assert.equal(called, false);
+    assert.equal(u.understanding, 'rules');
+    assert.match(u.fallback, /rules only/);
+  } finally {
+    if (prev === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = prev;
   }
 });

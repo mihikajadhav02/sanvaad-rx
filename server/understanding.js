@@ -172,9 +172,11 @@ export function llmToActions(data, draft, transcript) {
 /**
  * Understand one doctor line. Returns { actions, understanding: 'openai'|'rules', llmMs, fallback, dropped }.
  */
-export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000, extract = extractMedicines } = {}) {
+export async function understandDoctorLine(text, draft, ctx, { timeoutMs = 4000, extract = extractMedicines, rulesOnly = false } = {}) {
   const ruleActions = parseDoctor(text, ctx);
   const result = { actions: ruleActions, understanding: 'rules', llmMs: null, fallback: null, dropped: [] };
+  // "Rules only" switch (How it works panel): the AI is not called at all for this line.
+  if (rulesOnly) return { ...result, fallback: 'rules only (switched on)' };
   if (providerStatus().providers.understanding !== 'openai') return { ...result, fallback: 'key not set' };
   if (!wantsLLM(text, ruleActions, draft)) return { ...result, fallback: 'no medicines in this line' };
   const reason = needsLLM(text, ruleActions);

@@ -20,6 +20,9 @@ const PROVIDER_LABEL = { openai: 'OpenAI', browser: 'browser', rules: 'rules' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
+  trace: [], // the last lines, step by step (How it works)
+  audio: { recorded: 0, transcribed: 0, dropped: 0, failed: 0 },
+  rulesOnly: (() => { try { return localStorage.getItem('sanvaad.rulesOnly') === 'on'; } catch { return false; } })(),
   health: null,
   doctor: null,
   queue: [],
@@ -77,7 +80,11 @@ const handlers = {
     el.textContent = hint === 'quiet' ? '🔈 Too quiet: move closer to the mic or speak up.' : hint === 'loud' ? '🔊 Too loud: move back a little.' : '';
   },
   // A clip that was mostly silence was not sent (no transcription, no "Phir se boliye").
-  onDropped: () => setInterim('(only silence or noise: not sent)'),
+  onDropped: () => {
+    state.audio.dropped++;
+    setInterim('(only silence or noise: not sent)');
+  },
+  onRecorded: () => state.audio.recorded++,
   // The doctor started talking over the readback: stop speaking at once and listen.
   onBargeIn: () => {
     if (!state.bargeIn || !state.speaking) return;
@@ -289,9 +296,11 @@ function onClip(seg) {
       out = await stt;
     } catch (err) {
       setInterim('');
+      state.audio.failed++;
       return sttFailed(err);
     }
     state.sttFailures = 0;
+    state.audio.transcribed++;
     timing.sttServerMs = out.ms;
     timing.queueMs = Math.max(0, performance.now() - up0 - timing.sttMs);
     setInterim('');
@@ -348,6 +357,7 @@ async function handleText(text, speaker, timing, source) {
       focusMedId: fw ? fw.medId : state.focusMedId,
       expect: fw ? 'food' : undefined,
       confidence: timing?.confidence ?? undefined,
+      rulesOnly: state.rulesOnly || undefined,
     });
     if (fw) {
       state.foodWait = null;
@@ -370,6 +380,14 @@ async function handleText(text, speaker, timing, source) {
     timing.parseMs = performance.now() - p0;
     timing.understanding = r.understanding || null;
   }
+  // Pipeline trace for "How it works": what happened to this line, step by step.
+  state.trace.unshift({
+    at: Date.now(), text, said: speaker, speaker: r.line?.speaker || speaker, why: r.line?.speakerWhy || null, source,
+    engine: r.understanding?.engine || (r.line ? 'rules' : null), reason: r.understanding?.reason || null, fallback: r.understanding?.fallback || null,
+    ms: r.understanding?.ms ?? null, totalMs: Math.round(performance.now() - p0), sttMs: timing?.sttMs ? Math.round(timing.sttMs) : null,
+    changes: describeChanges(r.changes || [], r.commands || []), alerts: (r.alerts || []).map((a) => `${a.rule || a.code}`), suggestions: (r.suggestions || []).length,
+  });
+  state.trace.length = Math.min(state.trace.length, 12);
   const prevChanged = r.visit.changed;
   applyVisit(r.visit);
   if (r.alerts?.length) onAlerts(r.alerts);
@@ -2390,6 +2408,12 @@ function chime() {
 }
 /** Change / Override with reason (from the pop-up or the flag by the medicine). True if handled. */
 function alertAction(e) {
+  const own = e.target.closest('[data-own-med]');
+  if (own && state.visit?.status !== 'approved') {
+    const m = state.visit.draft.medicines.find((x) => x.id === own.dataset.ownMed);
+    if (m) addOwnMedicine(m.generic);
+    return true;
+  }
   const ch = e.target.closest('[data-change-med]');
   if (ch && state.visit?.status !== 'approved') {
     state.focusMedId = ch.dataset.changeMed;
@@ -2447,7 +2471,7 @@ function renderSafetyPop() {
     ${[a].map((a) => `<div class="sp-item">
       <div class="sp-msg"><strong>${esc(med(a.medId)?.generic || 'Prescription')}:</strong> ${esc(a.message)}</div>
       ${a.rule || a.source ? `<div class="sp-src">Why: ${esc(a.rule || '')}${a.rule && a.source ? ' · ' : ''}${esc(a.source || '')}</div>` : ''}
-      <div class="sp-actions">${a.medId ? `<button type="button" class="btn btn-secondary btn-sm" data-change-med="${esc(a.medId)}">Change</button>` : ''}${a.code !== 'ambiguous' ? `<button type="button" class="btn btn-secondary btn-sm" data-override="${esc(a.id)}">Override with reason…</button>` : ''}</div>
+      <div class="sp-actions">${a.code === 'not_in_list' ? `<button type="button" class="btn btn-primary btn-sm" data-own-med="${esc(a.medId)}">Add to my medicines</button>` : ''}${a.medId ? `<button type="button" class="btn btn-secondary btn-sm" data-change-med="${esc(a.medId)}">Change</button>` : ''}${a.code !== 'ambiguous' ? `<button type="button" class="btn btn-secondary btn-sm" data-override="${esc(a.id)}">Override with reason…</button>` : ''}</div>
     </div>`).join('')}
     ${amberCount ? `<div class="sp-amber">+ ${amberCount} non-blocking check${amberCount > 1 ? 's' : ''} folded by the medicines</div>` : ''}`;
 }
@@ -2726,10 +2750,121 @@ function setQueueCollapsed(on) {
   const b = document.getElementById('btn-queue-collapse');
   if (b) {
     b.setAttribute('aria-expanded', String(!on));
-    b.textContent = on ? 'Show list' : 'Hide list';
-    b.title = on ? 'Show the patient list' : 'Hide the patient list (more room for the prescription)';
+    b.querySelector('.sr-only').textContent = on ? 'Expand the patient list' : 'Collapse the patient list';
+    b.title = on ? 'Expand the patient list ( [ )' : 'Collapse the patient list ( [ )';
   }
   try { localStorage.setItem('sanvaad.queueCollapsed', on ? '1' : '0'); } catch {}
 }
 document.getElementById('btn-queue-collapse')?.addEventListener('click', () => setQueueCollapsed(!document.body.classList.contains('queue-collapsed')));
+// "[" toggles the list (as in Linear), unless the doctor is typing.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '[' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  setQueueCollapsed(!document.body.classList.contains('queue-collapsed'));
+});
 try { if (localStorage.getItem('sanvaad.queueCollapsed') === '1') setQueueCollapsed(true); } catch {}
+
+// ---------------------------------------------------------------- How it works (build depth, live)
+function renderHowItWorks() {
+  const h = state.health;
+  const ai = h?.providers?.understanding === 'openai';
+  const lines = state.visit?.transcript || [];
+  const byEngine = lines.reduce((m, l) => ((m[l.understanding || (l.speaker === 'patient' ? 'patient' : 'rules')] = (m[l.understanding || (l.speaker === 'patient' ? 'patient' : 'rules')] || 0) + 1), m), {});
+  const flags = state.visit?.flags || [];
+  const tier = (s) => flags.filter((f) => f.severity === s && !f.overridden).length;
+  const a = state.audio;
+  const step = (title, who, body) => `<li class="hw-step"><div class="hw-title">${title} <span class="hw-who ${who === 'Ours' ? 'ours' : 'api'}">${who}</span></div><div class="hw-body">${body}</div></li>`;
+  const t = state.trace[0];
+  const byVoice = lines.filter((l) => ['openai', 'browser', 'sample'].includes(l.source)).length;
+  const voicePct = lines.length ? Math.round((byVoice / lines.length) * 100) : 0;
+  $('#how-body').innerHTML = `
+    <label class="hw-switch"><input type="checkbox" id="rules-only" ${state.rulesOnly ? 'checked' : ''}> <span><strong>Rules only</strong>: turn the AI off for understanding and see what our own parser does alone. Safety checks are always plain code.</span></label>
+    <h3 class="hw-h">What happens to each line</h3>
+    <ol class="hw-pipe">
+      ${step('Listen', 'API', `OpenAI ${esc(h?.models?.stt || 'transcription')} on short clips cut at pauses; browser speech or typing (Wispr Flow) as fallbacks.`)}
+      ${step('Who said it', 'Ours', 'Rules on the words themselves (orders, first person, symptoms, medicines already taken); the AI re-checks the whole conversation in the background.')}
+      ${step('Understand', 'Ours', `Our rules parser reads every line first (Marathi, Hindi, Hinglish, English). Only hard lines (corrections, unknown names) go to ${ai ? esc(h?.models?.llm || 'the AI') : 'the AI when a key is set'}, and its answer is checked against what was said: no invented drugs, numbers or brands. If the AI changes a medicine you already prescribed, it becomes a suggestion you accept.`)}
+      ${step('Check', 'Ours', 'Allergy, child dose by weight, maximum doses, pregnancy, interactions, duplicates: fixed rules in code, never AI. Red blocks approval, amber is a quiet check.')}
+      ${step('Approve', 'Ours', 'Nothing prints, downloads or sends until you confirm the read-back card.')}
+    </ol>
+    <h3 class="hw-h">This visit</h3>
+    <div class="hw-stats">
+      <div><b>${byEngine.rules || 0}</b><span>lines by our rules</span></div>
+      <div><b>${byEngine.openai || 0}</b><span>lines that needed AI</span></div>
+      <div><b>${voicePct}%</b><span>of this visit done by voice (${byVoice} of ${lines.length} lines)</span></div>
+      <div><b>${a.transcribed} / ${a.recorded}</b><span>clips transcribed / recorded${a.dropped ? ` · ${a.dropped} silent, not sent` : ''}${a.failed ? ` · ${a.failed} failed` : ''}</span></div>
+      <div><b>${tier('red')} / ${tier('amber')}</b><span>must-fix / checks</span></div>
+    </div>
+    ${t ? `<h3 class="hw-h">Last line, step by step</h3>
+    <ol class="hw-trace">
+      <li><span>Heard</span>“${esc(t.text)}” <em>${esc(t.source || '')}${t.sttMs ? ` · ${t.sttMs} ms to transcribe` : ''}</em></li>
+      <li><span>Speaker</span>${esc(t.speaker === 'doctor' ? 'Doctor' : 'Patient')}${t.why ? ` <em>(${esc(t.why)})</em>` : ''}</li>
+      <li><span>Understood by</span>${t.engine === 'openai' ? `AI${t.reason ? ` <em>(${esc(t.reason)})</em>` : ''}${t.ms != null ? ` · ${t.ms} ms` : ''}` : `our rules${t.fallback ? ` <em>(${esc(t.fallback)})</em>` : ''}`}</li>
+      <li><span>Changed</span>${esc(t.changes || 'nothing')}${t.suggestions ? ` · ${t.suggestions} AI suggestion${t.suggestions > 1 ? 's' : ''} waiting for you` : ''}</li>
+      <li><span>Safety</span>${t.alerts.length ? esc(t.alerts.join(', ')) : 'no new alert'}</li>
+      <li><span>Total</span>${t.totalMs} ms from text to updated prescription</li>
+    </ol>` : '<p class="muted small">Say or type a line in a visit to see it traced here, step by step.</p>'}
+    <h3 class="hw-h">Tested</h3>
+    <p class="small">250+ automated tests and an accuracy check of 80 spoken prescription lines in four languages: 0 wrong drugs saved. Daily usage caps keep the public demo affordable; everything still works with no key (browser speech + our rules).</p>`;
+  $('#rules-only').addEventListener('change', (e) => setRulesOnly(e.target.checked));
+}
+function setRulesOnly(on) {
+  state.rulesOnly = on;
+  try { localStorage.setItem('sanvaad.rulesOnly', on ? 'on' : 'off'); } catch {}
+  document.getElementById('rules-badge').hidden = !on;
+}
+document.getElementById('btn-how-works')?.addEventListener('click', () => {
+  renderHowItWorks();
+  document.getElementById('how-dialog').showModal();
+});
+document.getElementById('btn-how-close')?.addEventListener('click', () => document.getElementById('how-dialog').close());
+setRulesOnly(state.rulesOnly);
+
+// ---------------------------------------------------------------- signature (Settings, optional)
+async function loadSignature() {
+  try {
+    const r = await (await fetch('/api/settings/signature')).json();
+    showSignature(r.signature);
+  } catch {}
+}
+function showSignature(src) {
+  const box = document.getElementById('sig-preview');
+  box.innerHTML = src ? `<img src="${src}" alt="Your signature">` : '<span class="muted small">No signature uploaded</span>';
+  document.getElementById('sig-remove').hidden = !src;
+}
+document.getElementById('sig-file')?.addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  e.target.value = '';
+  if (!f) return;
+  const st = document.getElementById('sig-status');
+  if (!/^image\/(png|jpeg)$/.test(f.type)) return (st.textContent = 'Use a PNG or JPG image.');
+  if (f.size > 300 * 1024) return (st.textContent = 'Too large: use an image under 300 KB.');
+  const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+  const r = await fetch('/api/settings/signature', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ signature: dataUrl }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return (st.textContent = j.error || 'Could not save the signature.');
+  st.textContent = 'Saved. It prints on every paper from now on.';
+  showSignature(dataUrl);
+});
+document.getElementById('sig-remove')?.addEventListener('click', async () => {
+  await fetch('/api/settings/signature', { method: 'DELETE' });
+  document.getElementById('sig-status').textContent = 'Removed. Papers keep a line to sign by pen.';
+  showSignature(null);
+});
+document.getElementById('btn-settings')?.addEventListener('click', loadSignature);
+
+/** "Add to my medicines": a name not in the list, confirmed once, is never flagged again. */
+async function addOwnMedicine(name) {
+  try {
+    const r = await fetch('/api/vocabulary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ term: name, own: true }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok && r.status !== 409) throw new Error(j.error || 'Could not add it.');
+    const v = await (await fetch(`/api/visits/${state.visit.id}`)).json();
+    applyVisit(v.visit);
+    state.alertPop = state.alertPop.filter((a) => a.code !== 'not_in_list');
+    renderAll();
+    renderSafetyPop();
+    toast(`${name} added to your medicines. It will not be flagged again.`);
+  } catch (err) {
+    showError(err);
+  }
+}

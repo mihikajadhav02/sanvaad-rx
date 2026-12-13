@@ -49,6 +49,7 @@ export const DRUGS = [
   { generic: 'Esomeprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [20, 40], maxSingle: 40, maxDaily: 80, brands: ['Nexpro', 'Esoz'] },
   { generic: 'Rabeprazole', classes: ['ppi'], unit: 'mg', form: 'tablet', strengths: [10, 20], maxSingle: 20, maxDaily: 40, brands: ['Rablet', 'Razo'] },
   { generic: 'Famotidine', classes: ['h2-blocker'], unit: 'mg', form: 'tablet', strengths: [20, 40], maxSingle: 40, maxDaily: 80, brands: ['Famocid'] },
+  { generic: 'Pantoprazole + Domperidone', classes: ['ppi', 'prokinetic'], unit: 'mg', form: 'capsule', strengths: [40], maxSingle: 40, maxDaily: 80, brands: ['Pan-D', 'Pan D', 'Pan DSR', 'Pantocid DSR', 'Pantop D'], spoken: ['pan d', 'pan dsr', 'pantoprazole domperidone', 'पॅन डी', 'पैन डी'] },
   { generic: 'Domperidone', classes: ['prokinetic'], unit: 'mg', form: 'tablet', strengths: [10], maxSingle: 10, maxDaily: 30, brands: ['Domstal'], spoken: ['डॉमपेरिडोन'] },
   { generic: 'Ondansetron', classes: ['antiemetic'], unit: 'mg', form: 'tablet', strengths: [4, 8], maxSingle: 8, maxDaily: 24,
     peds: { minMgKg: 0.1, maxMgKg: 0.15, maxDosesPerDay: 3 }, brands: ['Emeset', 'Ondem'] },
@@ -123,8 +124,10 @@ export function setCustomVocabulary(list) {
   for (let i = NAME_INDEX.length - 1; i >= 0; i--) if (NAME_INDEX[i].custom) NAME_INDEX.splice(i, 1);
   customVocab = [];
   for (const v of list || []) {
-    const drug = DRUGS.find((d) => d.generic === v.generic);
     const name = key(v.term || '');
+    // "Add to my medicines": a medicine that is not in the list at all becomes known (no dose rules, so no
+    // false alerts; allergy / interaction checks need a known class and simply do not apply).
+    const drug = v.own ? { generic: v.term.trim(), key: name, classes: [], unit: 'mg', form: 'tablet', strengths: [], maxSingle: Infinity, maxDaily: Infinity, brands: [], own: true } : DRUGS.find((d) => d.generic === v.generic);
     if (!drug || !name) continue;
     customVocab.push({ term: v.term, generic: drug.generic, brand: Boolean(v.brand) });
     NAME_INDEX.push({ name, drug, kind: v.brand ? 'brand' : 'alias', brand: v.brand ? v.term : undefined, custom: true });

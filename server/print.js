@@ -54,8 +54,21 @@ function patientLine(p, date) {
   </div>`;
 }
 
-function signature(doctor) {
-  return `<div class="sign"><div class="sign-line"></div><div><strong>${esc(doctor.name)}</strong></div><div>${esc(doctor.qualifications)} · Reg. No. ${esc(doctor.registrationNo)}</div></div>`;
+/** A saved signature image, only if it is a plain base64 PNG / JPEG data URL. */
+export const SIGNATURE_RE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+$/;
+const approvedFmt = new Intl.DateTimeFormat('en-IN', { timeZone: process.env.CLINIC_TZ || 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** "13 Dec 2026, 10:12 am": when the doctor approved this visit. */
+export function approvedAtText(session) {
+  return session?.approvedAt ? approvedFmt.format(new Date(session.approvedAt)) : null;
+}
+/**
+ * The doctor's signature block. With an uploaded signature: the image above the name. Without one (never
+ * compulsory): a clean line to sign by pen. Either way, an approved visit says when and in what it was approved.
+ */
+function signature(doctor, session = null) {
+  const img = doctor.signature && SIGNATURE_RE.test(doctor.signature) ? `<img class="sign-img" src="${doctor.signature}" alt="Signature of ${esc(doctor.name)}">` : '';
+  const when = approvedAtText(session);
+  return `<div class="sign ${img ? 'has-img' : ''}">${img}<div class="sign-line"></div><div><strong>${esc(doctor.name)}</strong></div><div>${esc(doctor.qualifications)} · Reg. No. ${esc(doctor.registrationNo)}</div>${when ? `<div class="sign-note">Approved in Sanvaad Rx on ${esc(when)}</div>` : ''}</div>`;
 }
 
 function page(title, body, { draft = false } = {}) {
@@ -98,6 +111,9 @@ function page(title, body, { draft = false } = {}) {
   .dose-ico svg { width: 6mm; height: 6mm; }
   .pl-text { font-size: 11pt; }
   .sign-line { border-top: 1px solid #000; width: 60mm; margin: 0 0 1.5mm auto; }
+  .sign-img { display: block; max-height: 17mm; max-width: 55mm; margin: 0 0 -1mm auto; mix-blend-mode: multiply; }
+  .sign.has-img { padding-top: 4mm; }
+  .sign-note { font-size: 8pt; color: #444; margin-top: 0.8mm; }
   footer { border-top: 1px solid #000; margin-top: 5mm; padding-top: 2mm; font-size: 8.5pt; display: flex; justify-content: space-between; gap: 4mm; }
   .doc-title { text-align: center; font-size: 15pt; font-weight: 700; letter-spacing: 0.12em; margin: 9mm 0 6mm; text-decoration: underline; }
   .doc-body { font-size: 12pt; line-height: 1.8; text-align: justify; }
@@ -149,7 +165,7 @@ export function renderPrescription({ session, patient, doctor, date, link = null
         ${advice.length ? `<h2>Advice</h2><ul>${advice.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : ''}</div>
       <div>${fu ? `<h2>Follow-up</h2><div><strong>${esc(fu)}</strong></div>` : ''}</div>
     </div>
-    ${link ? `<div class="closing"><div class="qr">${qrSvg(link, { px: 98, title: 'Patient page QR code' })}<div><div class="cap" lang="${esc(lang)}">${esc(QR_CAPTION[lang] || QR_CAPTION.en)}</div>${lang !== 'en' ? `<div>${esc(QR_CAPTION.en)}</div>` : ''}<div class="url">${esc(link)}</div></div></div>${signature(doctor)}</div>` : signature(doctor)}
+    ${link ? `<div class="closing"><div class="qr">${qrSvg(link, { px: 98, title: 'Patient page QR code' })}<div><div class="cap" lang="${esc(lang)}">${esc(QR_CAPTION[lang] || QR_CAPTION.en)}</div>${lang !== 'en' ? `<div>${esc(QR_CAPTION.en)}</div>` : ''}<div class="url">${esc(link)}</div></div></div>${signature(doctor, session)}</div>` : signature(doctor, session)}
     <footer><span>Generic medicines with the same salt and strength may be used.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Prescription · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }
@@ -176,7 +192,7 @@ export function renderCertificate({ doc, session, patient, doctor, date }) {
     <div class="doc-title">${doc.kind === 'fitness_certificate' ? 'FITNESS CERTIFICATE' : 'MEDICAL CERTIFICATE'}</div>
     <div class="doc-body">${text}</div>
     <div class="doc-body" style="margin-top:8mm">Identification: ${esc(patient.phone || '—')}${patient.abha === 'linked' ? ' · ABHA linked' : ''}</div>
-    ${signature(doctor)}
+    ${signature(doctor, session)}
     <footer><span>Issued on the basis of examination on the date above.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Certificate · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }
@@ -209,7 +225,7 @@ export function renderReferral({ doc, session, patient, doctor, date }) {
         <h2>Given today</h2>${li(d.medicines.map((m) => `${printName(m)} · ${m.frequency || ''}${m.durationDays ? ` × ${m.durationDays} days` : ''}`))}</div>
     </div>
     <div class="doc-body" style="margin-top:6mm">Thank you for seeing ${pr.him}.</div>
-    ${signature(doctor)}
+    ${signature(doctor, session)}
     <footer><span>Please send your findings back with the patient.</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Referral · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }
@@ -228,7 +244,7 @@ export function renderLabOrder({ session, patient, doctor, date }) {
     <h2>Clinical notes</h2><div>${esc([d.diagnosis, ...d.complaints.filter((c) => c.source !== 'voice-reply').map((c) => c.en)].filter(Boolean).join(' · ') || '—')}</div>
     ${fasting ? '<div class="allergy" style="font-weight:600">Fasting required for some tests: nothing to eat for 10–12 hours before the sample; water is fine.</div>' : ''}
     <h2>Report to</h2><div>${esc(doctor.name)}, ${esc(doctor.clinic.name)} · ${esc(doctor.clinic.phone)}</div>
-    ${signature(doctor)}
+    ${signature(doctor, session)}
     <footer><span>Order ID LB-${esc(session.id.slice(0, 8).toUpperCase())}</span><span>Sanvaad Rx · demo data, fictional</span></footer>`;
   return page(`Lab order · ${patient.name}`, body, { draft: session.status !== 'approved' });
 }

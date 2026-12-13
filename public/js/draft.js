@@ -22,6 +22,7 @@ function flagHtml(f) {
     <span class="flag-sev">${f.overridden ? 'Overridden' : SEVERITY_WORD[f.severity] || 'Note'}:</span>
     <span class="flag-msg">${esc(f.message)}${f.overridden ? ` <em>Overridden: ${esc(f.overrideReason)}</em>` : ''}${f.rule || f.source ? ` <span class="flag-src">Why: ${esc(f.rule || '')}${f.rule && f.source ? ' · ' : ''}${esc(f.source || '')}</span>` : ''}</span>
     ${(f.alert || f.code === 'weight_needed') && !f.overridden && f.medId && !flagHtml.locked ? `<button type="button" class="btn-link" data-change-med="${esc(f.medId)}">Change</button>` : ''}
+    ${f.code === 'not_in_list' && !flagHtml.locked ? `<button type="button" class="btn-link" data-own-med="${esc(f.medId)}">Add to my medicines</button>` : ''}
     ${(f.alert || f.severity === 'red') && !f.overridden && f.code !== 'ambiguous' && !flagHtml.locked ? `<button type="button" class="btn-link" data-override="${esc(f.id)}">Override with reason…</button>` : ''}
   </div>`;
 }

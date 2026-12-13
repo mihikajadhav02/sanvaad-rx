@@ -1,6 +1,7 @@
 // A4 prescription as a real PDF (pdfkit, built-in Helvetica). Same content as the print view:
 // letterhead with registration number, allergies in bold, GENERIC CAPITALS + strength (Brand),
 // dose / when / duration / food, tests, advice, follow-up, signature, generics footer.
+import { SIGNATURE_RE, approvedAtText } from './print.js';
 import PDFDocument from 'pdfkit';
 import { printName } from './drugs.js';
 import { transliterate, DEVANAGARI } from './text.js';
@@ -174,9 +175,19 @@ export function prescriptionPdf({ session, patient, doctor, date, link = null, l
     if (L10n !== 'en') doc.font('Helvetica').fontSize(8).text(QR_CAPTION.en, L + qs + 6, doc.y, { width: 200 });
     doc.font('Helvetica').fontSize(7).text(t(link), L + qs + 6, doc.y + 2, { width: 200 });
   }
+  // Signature: the uploaded image if there is one (never compulsory), otherwise a line to sign by pen.
+  if (doctor.signature && SIGNATURE_RE.test(doctor.signature)) {
+    try {
+      doc.image(Buffer.from(doctor.signature.split(',')[1], 'base64'), L + W - 170, sigY - 44, { fit: [170, 40], align: 'right', valign: 'bottom' });
+    } catch {
+      /* unreadable image: the pen line still prints */
+    }
+  }
   doc.moveTo(L + W - 190, sigY).lineTo(L + W, sigY).lineWidth(0.8).stroke();
   doc.font('Helvetica-Bold').fontSize(10).text(t(doctor.name), L + W - 260, sigY + 4, { width: 260, align: 'right' });
   doc.font('Helvetica').fontSize(8.5).text(t(`${doctor.qualifications} · Reg. No. ${doctor.registrationNo}`), L + W - 260, doc.y, { width: 260, align: 'right' });
+  const approved = approvedAtText(session);
+  if (approved) doc.fontSize(7.5).fillColor('#444').text(t(`Approved in Sanvaad Rx on ${approved}`), L + W - 260, doc.y + 1, { width: 260, align: 'right' }).fillColor('#000');
   const fy = doc.page.height - 70;
   doc.moveTo(L, fy).lineTo(L + W, fy).lineWidth(0.8).stroke();
   doc.fontSize(8).text('Generic medicines with the same salt and strength may be used.', L, fy + 5, { width: W * 0.65 });

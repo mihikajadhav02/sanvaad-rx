@@ -11,6 +11,7 @@ import { checkSafety, canApprove } from './safety.js';
 import { changeReadback, fullReadback, cardSummary, FREQ_HINGLISH } from './readback.js';
 import { printName } from './drugs.js';
 import { pdfFilename } from './pdf.js';
+import { SIGNATURE_RE } from './print.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
 import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
@@ -377,7 +378,7 @@ export function visitsRouter(store) {
       const before = checkSafety(s.draft, p);
       const draftIn = focusMedId && s.draft.medicines.some((m) => m.id === focusMedId) ? { ...s.draft, focusMedId } : s.draft;
       // OpenAI understanding for medicines when the key is set (validated), rules otherwise / as fallback.
-      const u = await understandDoctorLine(line.text, draftIn, ctxFor(p));
+      const u = await understandDoctorLine(line.text, draftIn, ctxFor(p), { rulesOnly: req.body?.rulesOnly === true });
       // Suggest, don't edit: an AI change to a medicine already prescribed (that the literal reading does not make) waits for a tap.
       {
         const modeNow = s.auto ? (draftIn.medicines.length ? 'edit' : 'dictation') : mode === 'edit' ? 'edit' : 'dictation';
@@ -405,6 +406,9 @@ export function visitsRouter(store) {
         store.save();
         return res.json({ visit: view(s), line, changes: [], commands: [], readback: s.auto ? null : { text: 'Phir se boliye.' }, lowConfidence: unsure, understanding: extra.understanding, timings: { parseMs: Math.round(performance.now() - t0) } });
       }
+      // Clinical content only (GP: "it notes everything"): a line not understood stays in the transcript,
+      // it is not copied onto the prescription as a note. (After the "didn't hear you" check, which uses them.)
+      u.actions = u.actions.filter((a) => a.type !== 'note');
       // With automatic speakers the server decides: a medicine already in the draft is updated, not repeated.
       const effMode = s.auto ? (draftIn.medicines.length ? 'edit' : 'dictation') : mode === 'edit' ? 'edit' : 'dictation';
       const result = applyActions(draftIn, u.actions, { ...ctxFor(p), mode: effMode });
@@ -511,12 +515,14 @@ export function visitsRouter(store) {
   r.get('/vocabulary', (_req, res) => res.json({ items: db().vocabulary || [] }));
   r.post('/vocabulary', (req, res) => {
     const term = String(req.body?.term || '').trim().slice(0, 60);
-    const drug = getDrug(String(req.body?.generic || ''));
+    const own = req.body?.own === true;
+    const drug = own ? { generic: term } : getDrug(String(req.body?.generic || ''));
     if (!term || !/[\p{L}]/u.test(term)) return res.status(400).json({ error: 'Enter the word as you say it.' });
+    if (own && getDrug(term)) return res.status(409).json({ error: `${term} is already a known medicine.` });
     if (!drug) return res.status(400).json({ error: 'Pick the medicine it means from the drug list (so safety checks still apply).' });
     const items = (db().vocabulary ||= []);
     if (items.some((v) => v.term.toLowerCase() === term.toLowerCase())) return res.status(409).json({ error: 'Already in your vocabulary.' });
-    items.push({ term, generic: drug.generic, brand: Boolean(req.body?.brand), added: new Date().toISOString() });
+    items.push(own ? { term, own: true, added: new Date().toISOString() } : { term, generic: drug.generic, brand: Boolean(req.body?.brand), added: new Date().toISOString() });
     setCustomVocabulary(items);
     store.logAccess('vocabulary add', null, `${term} = ${drug.generic}`);
     store.save();
@@ -1430,6 +1436,19 @@ export function visitsRouter(store) {
     return { name: d.name, qualifications: d.qualifications, registrationNo: d.registrationNo, clinic: { ...d.clinic } };
   };
   r.get('/settings/clinic', (_req, res) => res.json(clinicView()));
+  // Optional signature image for printouts (PNG / JPEG, small). Without it, papers keep a line to sign by pen.
+  r.get('/settings/signature', (_req, res) => res.json({ signature: db().doctor.signature || null }));
+  r.put('/settings/signature', (req, res) => {
+    const s = String(req.body?.signature || '');
+    if (!SIGNATURE_RE.test(s)) return res.status(422).json({ error: 'Upload a PNG or JPG image of your signature.' });
+    if (s.length > 400_000) return res.status(413).json({ error: 'That image is too large. Use one under 300 KB (a phone photo cropped to the signature is fine).' });
+    store.write('signature saved', null, (d) => { d.doctor.signature = s; });
+    res.json({ ok: true });
+  });
+  r.delete('/settings/signature', (_req, res) => {
+    store.write('signature removed', null, (d) => { delete d.doctor.signature; });
+    res.json({ ok: true });
+  });
   r.put('/settings/clinic', (req, res) => {
     const b = req.body || {};
     const next = clinicView();
