@@ -23,7 +23,6 @@
     <nav class="header-right rail-nav" aria-label="App">
       <button class="rail-btn ico-inbox" id="btn-inbox" type="button" aria-haspopup="dialog" title="Questions from patients that need your answer">Questions <span class="badge" id="inbox-count" hidden>0</span></button>
       <button class="rail-btn ico-help" id="btn-how-to" type="button" aria-haspopup="dialog" title="What this is and how to try it">How to use</button>
-      <button class="rail-btn ico-flow" id="btn-how-works" type="button" aria-haspopup="dialog" title="What happens to each line, what is ours and what is AI, live numbers">How it works</button>
       <button class="rail-btn ico-settings" id="btn-settings" type="button" aria-haspopup="dialog">Settings</button>
     </nav>
     <div class="status-chip" id="status-chip" title="Active providers">Checking…</div>
@@ -209,7 +208,6 @@
   </nav>
   <div class="more-sheet" id="more-sheet" role="menu" hidden>
     <button type="button" role="menuitem" data-sheet="btn-how-to">How to use</button>
-    <button type="button" role="menuitem" data-sheet="btn-how-works">How it works</button>
     <button type="button" role="menuitem" data-sheet="btn-settings">Settings</button>
   </div>
 
@@ -303,16 +301,6 @@
         <div class="confirm-family small" id="confirm-family"></div>
         <div class="confirm-qr" id="confirm-qr" hidden></div>
       </div>
-    </div>
-  </dialog>
-
-  <dialog id="how-dialog" class="dialog dialog-wide" aria-labelledby="how-title">
-    <div class="dialog-inner">
-      <div class="dialog-head">
-        <h2 id="how-title">How it works</h2>
-        <button type="button" class="btn btn-ghost btn-sm" id="btn-how-close" aria-label="Close">✕</button>
-      </div>
-      <div id="how-body"></div>
     </div>
   </dialog>
 
@@ -443,6 +431,12 @@
         <h3>Access log</h3>
         <div class="log-wrap"><table class="log"><thead><tr><th>Time</th><th>Action</th><th>Patient</th></tr></thead><tbody id="access-log"></tbody></table></div>
       </section>
+      </details>
+
+      <details class="settings-advanced" id="how-details">
+        <summary>Under the hood: how each line is handled</summary>
+        <p class="small muted">For reviewers: what is our code and what is AI, live numbers for this visit, and a switch to turn the AI off.</p>
+        <div id="how-body"></div>
       </details>
     </form>
   </dialog>

@@ -35,7 +35,7 @@ browser (public/)                         server/
 5. **Suggest, don't edit.** `splitAiEdits` compares the AI's draft with the rules parser's literal reading. An AI change to a medicine already on the draft that the literal reading does not make is held back as a pending suggestion in `s.suggestions`. `POST /api/visits/:id/suggestions/:sid` applies it (**Use**) or dismisses it (**Keep mine**).
 6. **Apply.** `applyActions` (`server/draft.js`) turns actions into a new draft. With automatic speakers, the line's effect is stored as an op, and `rebuildDraft` (`server/conversation.js`) replays every spoken op in order and then the doctor's manual edits, so hand edits always win.
 7. **Safety.** `checkSafety` (`server/safety.js`) runs on every rebuild and returns flags with `severity` (`red` / `yellow` / `amber`), `blocking`, `alert`, `rule` and `source`. `freshAlerts` returns each new red flag once per visit for the pop-up. `canApprove` is false while any flag is blocking, and an override with a reason (`POST /api/visits/:id/override`) clears `blocking`.
-8. **Response.** The response carries the visit view, the changes, any new alerts and suggestions, and an `understanding` block (engine, reason or fallback, ms) that the "heard in" chip and **How it works** panel show.
+8. **Response.** The response carries the visit view, the changes, any new alerts and suggestions, and an `understanding` block (engine, reason or fallback, ms) that the "heard in" chip and **Settings › Under the hood** panel show.
 
 Patient lines with automatic speakers never add a medicine. A drug they mention becomes a `drugMentions` entry that the doctor resolves as **Add to prescription** or **Current medicine** (`POST /api/visits/:id/drug-mentions/:mid`).
 

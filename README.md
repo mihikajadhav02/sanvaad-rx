@@ -72,7 +72,7 @@ The visit bar shows the steps **Consent → Talk → Review → Hand over**.
 4. **Approve → confirm.** **Approve** opens a confirmation card with a one-line spoken summary. Nothing prints, downloads or sends until it is confirmed, and the server refuses to print, make a PDF or share an unconfirmed visit.
 5. **Hand over.** Print, PDF (made on the server with pdfkit, with Noto Sans Devanagari embedded), WhatsApp, a QR code to the patient's page `/p/<visitId>`, and **Explain to patient**: the explanation and a teach-back question in the patient's language, built from fixed templates, never free AI text.
 
-**How it works** (in the workspace) shows which steps are ours and which use an API, how each line of the visit was understood, and a **Rules only** switch that keeps the AI out of understanding.
+**Under the hood** (folded at the bottom of Settings) shows which steps are ours and which use an API, how each line of the visit was understood, and a **Rules only** switch that keeps the AI out of understanding.
 
 ## What changed after doctor feedback (12 December)
 
@@ -89,7 +89,7 @@ Every safety flag now has one of three tiers (`server/safety.js`, `test/alert-ti
 | **Amber** (⚠ Check) | Folded into one line by the medicines ("⚠ 2 checks"). The red pop-up only counts them. | No |
 
 - Each red alert pops up once per visit (`freshAlerts` in `server/visits.js`).
-- Every flag carries a **why**: the rule's name (`RULE_NAME`) and where the data came from, for example *patient record: allergies* or *weight 22 kg (from record, 30 Nov)*. The visit screen shows only the alert message; the source is shown when the doctor overrides an alert, and the rule's name in **How it works**.
+- Every flag carries a **why**: the rule's name (`RULE_NAME`) and where the data came from, for example *patient record: allergies* or *weight 22 kg (from record, 30 Nov)*. The visit screen shows only the alert message; the source is shown when the doctor overrides an alert, and the rule's name in **Settings › Under the hood**.
 - Alerts are never spoken in front of the patient, unless the doctor turns on Settings → **Read safety alerts aloud** (off by default).
 
 ### 2. Suggest, don't edit
