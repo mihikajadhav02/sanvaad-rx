@@ -280,6 +280,8 @@ export function dosesPerDay(freq) {
   if (/^[0-9½.]+(-[0-9½.]+){2,3}$/.test(freq)) {
     return freq.split('-').reduce((s, x) => s + (x === '½' ? 0.5 : Number(x)), 0);
   }
+  const n = /^(\d+)x\/day$/.exec(freq); // "6x/day": more often than any slot pattern, still counted for the daily maximum
+  if (n) return Number(n[1]);
   return null;
 }
 

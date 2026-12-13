@@ -99,6 +99,15 @@ function firstName(patient) {
   return String(patient?.name || 'patient').split(/\s+/)[0];
 }
 
+/**
+ * The medicines an allergy entry names, lower case: "Brufen" -> brufen (a brand, resolved by getDrug),
+ * "Paracetamol (rash)" -> paracetamol, "Penicillin, Sulpha" -> both. Never a regular expression built
+ * from what was typed (a "[" in it used to crash every check).
+ */
+function allergyNames(text) {
+  return String(text || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').split(/[,;/+&]|\band\b/).map((x) => x.replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
 export function checkSafety(draft, patient = {}, { today } = {}) {
   const flags = [];
   const meds = draft.medicines || [];
@@ -134,9 +143,9 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
     for (const al of patient.allergies || []) {
       const group = ALLERGY_GROUPS.find((g) => g.match.test(al.name));
       const byClass = group && classesOf(med).some((c) => group.classes.includes(c));
-      const byName = !group && drug && new RegExp(`\\b${al.name}\\b`, 'i').test(drug.generic);
+      const byName = !byClass && drug && allergyNames(al.name).some((n) => n === drug.generic.toLowerCase() || getDrug(n)?.generic === drug.generic);
       if (byClass || byName) {
-        const what = group ? group.label : al.name.toLowerCase();
+        const what = byClass ? group.label : al.name.toLowerCase();
         add({
           medId: med.id, severity: 'red', code: 'allergy', key: al.name,
           message: `Allergy: ${patient.name || 'patient'} is allergic to ${al.name}${al.reaction ? ` (${al.reaction.toLowerCase()})` : ''}. ${med.generic} belongs to the ${what} group.`,
@@ -280,8 +289,11 @@ export function checkSafety(draft, patient = {}, { today } = {}) {
 
   // ---- overrides ----
   for (const f of flags) {
-    const reason = draft.overrides?.[f.id];
-    if (reason) {
+    // An override covers the flag as it read when the doctor overrode it: a changed dose or frequency
+    // changes the message, and the flag blocks again. (Older overrides were a bare reason string.)
+    const o = draft.overrides?.[f.id];
+    const reason = typeof o === 'string' ? o : o?.reason;
+    if (reason && (typeof o === 'string' || !o.message || o.message === f.message)) {
       f.overridden = true;
       f.overrideReason = reason;
       f.blocking = false;

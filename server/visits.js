@@ -168,7 +168,14 @@ export function visitsRouter(store) {
     const fresh = Boolean(req.body?.fresh);
     let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
     if (s && fresh) {
-      delete db().sessions[s.id]; // sample playback starts from a clean visit
+      if (s.versions?.length || s.confirmedAt) {
+        // A confirmed prescription being amended is never deleted: the amendment is dropped (v-last stays).
+        s.draft = structuredClone(s.versions?.at(-1)?.draft || s.draft);
+        s.status = 'approved';
+        delete s.amending;
+        s.history = [];
+        store.logAccess('amendment discarded (new visit)', p.id);
+      } else delete db().sessions[s.id]; // sample playback starts from a clean visit
       s = null;
     }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
@@ -807,8 +814,10 @@ export function visitsRouter(store) {
     if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed. Amend it to change it.' });
     const { flagId, reason } = req.body || {};
     if (!flagId || !String(reason || '').trim()) return res.status(400).json({ error: 'flagId and a reason are required' });
+    const flag = checkSafety(s.draft, db().patients[s.patientId]).find((f) => f.id === flagId);
     store.write('override safety flag', s.patientId, () => {
-      s.draft.overrides = { ...s.draft.overrides, [flagId]: String(reason).trim().slice(0, 500) };
+      // Remember what was overridden: if the dose changes later, the new flag blocks again.
+      s.draft.overrides = { ...s.draft.overrides, [flagId]: { reason: String(reason).trim().slice(0, 500), message: flag?.message || null } };
     }, flagId);
     res.json({ visit: view(s) });
   });

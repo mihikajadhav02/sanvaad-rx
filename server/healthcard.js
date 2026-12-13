@@ -136,8 +136,8 @@ export function buildHealthCard(p, today = todayISO()) {
       pregnancy: p.pregnancy || null,
       canBePregnant: p.sex === 'F' && (p.age == null || (p.age >= 12 && p.age <= 55)),
     },
-    // Finished courses drop off; regular medicines stay.
-    currentMeds: (p.currentMeds || []).filter((m) => !m.till || m.till >= today).map((m) => ({
+    // Finished courses drop off; regular medicines stay (past their supply date they show as run out).
+    currentMeds: (p.currentMeds || []).filter((m) => !m.course || !m.till || m.till >= today).map((m) => ({
       generic: m.generic, brand: m.brand || null, strength: m.strength || null,
       frequency: m.frequency || null, food: m.food || null, since: m.since || null, till: m.till || null, course: Boolean(m.course),
       refill: m.course ? null : refillStatus({ ...p, currentMeds: [m] }, today)[0] || null,

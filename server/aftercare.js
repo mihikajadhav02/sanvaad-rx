@@ -51,7 +51,7 @@ export const REFILL_TEXT = {
 /** Medicines active today: this visit's medicines plus regular ones not in it. */
 export function activeMeds(draft, p, today) {
   const fromVisit = draft?.medicines || [];
-  const regular = (p.currentMeds || []).filter((m) => (!m.till || m.till >= today) && !fromVisit.some((x) => x.generic === m.generic));
+  const regular = (p.currentMeds || []).filter((m) => (!m.course || !m.till || m.till >= today) && !fromVisit.some((x) => x.generic === m.generic));
   // Seeded records may say "Once a week": normalise so every medicine lands in a slot.
   return [...fromVisit.map((m) => ({ ...m, fromVisit: true })), ...regular.map((m) => ({ ...m, frequency: normalizeFrequency(m.frequency), fromVisit: false }))];
 }
