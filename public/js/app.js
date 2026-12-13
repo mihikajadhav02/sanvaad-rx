@@ -331,8 +331,17 @@ function setInterim(t) {
 }
 
 // ---------------------------------------------------------------- utterances
+// A short yes / no while consent is still open ("Ho. Yes.", "हो", "haan ji", "nahi"): it answers the
+// consent question, however it arrived. Before, it only did when the question had been read aloud first,
+// so with no speaking voice (or a tap on the mic) the answer became a doctor line and consent stayed open.
+const CONSENT_WORD = /(^|[\s.,!])(ho|hoy|haan|han|ha|haa|ji|yes|ok|okay|chalel|chalega|theek|thik|हो|होय|हां|हाँ|हा|जी|ठीक|चालेल|चलेगा|no|nahi|nahin|nako|naahi|नाही|नहीं|नको)(?=$|[\s.,!])/iu;
+const looksLikeConsentReply = (text) => text.trim().split(/\s+/).length <= 5 && CONSENT_WORD.test(text.trim());
+
 async function handleText(text, speaker, timing, source) {
   if (!state.visit) return handleCommandOnly(text, timing);
+  if (!state.visit.consent && state.visit.status !== 'approved' && !state.playingId && looksLikeConsentReply(text)) {
+    return handleConsentAnswer(text, source === 'typed' ? 'typed' : 'voice');
+  }
   // The doctor tapped 🎤 on a patient's question: this line is the answer.
   if (state.answerFor && speaker !== 'patient') {
     const { visitId, qid } = state.answerFor;
