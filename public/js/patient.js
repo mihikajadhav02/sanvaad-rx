@@ -258,7 +258,7 @@ const CARE_UI = {
   hi: { rem: 'आज की दवाइयां (याद)', play: '▶ आज की याद सुनिए', refill: 'दवा ख़त्म होने वाली है', est: 'अंदाज़न' },
   en: { rem: 'Today’s reminders', play: '▶ Play today’s reminder', refill: 'Running out', est: 'estimated' },
 };
-const SLOT_ICON = { morning: '🌅', afternoon: '☀️', night: '🌙', weekly: '📅', sos: '⚠️' };
+const SLOT_ICON = { morning: '🌅', afternoon: '☀️', evening: '🌆', night: '🌙', weekly: '📅', sos: '⚠️' };
 
 async function loadCare() {
   try {

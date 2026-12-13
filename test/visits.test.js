@@ -105,9 +105,13 @@ test('Ramesh end to end: consent, complaint, allergy readback, self-correction, 
   assert.equal(st.queue.items.find((q) => q.id === 'p-ramesh').status, 'done');
   assert.equal((await post(`/visits/${id}/utterance`, { text: 'Cetirizine 10 raat ko' })).status, 409);
 
-  // Reopening the patient after approval starts no duplicate active visit until a new one is needed.
+  // Tapping the patient again (Done) opens today's confirmed prescription: reprint, resend or amend.
   const again = await post('/visits/open/p-ramesh');
-  assert.notEqual(again.visit.id, id);
+  assert.equal(again.visit.id, id);
+  assert.equal(again.visit.status, 'approved');
+  // A second visit the same day is asked for explicitly.
+  const second = await post('/visits/open/p-ramesh', { newVisit: true });
+  assert.notEqual(second.visit.id, id);
 });
 
 test('visit survives a refresh: reopening resumes the same draft', async () => {

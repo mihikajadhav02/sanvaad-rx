@@ -108,6 +108,7 @@ test('after the visit: inbox -> doctor answers -> the patient page shows it with
   assert.equal(item.by, 'doctor');
   assert.equal(item.answer, 'The doctor says: Light walking only for 5 days');
   assert.match(item.waUrl, /^https:\/\/wa\.me\/919000000061\?text=/);
-  assert.match(decodeURIComponent(item.waUrl), /The doctor’s answer: The doctor says: Light walking/);
+  // Named once: "The doctor says: …" (never "The doctor’s answer: The doctor says: …").
+  assert.match(decodeURIComponent(item.waUrl), /\?text=❓ Can I go to the gym this week\?\nThe doctor says: Light walking/);
   assert.equal((await get('/day-summary')).summary.questions.unanswered.some((x) => x.id === q.id), false);
 });

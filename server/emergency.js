@@ -41,14 +41,17 @@ export const DANGER_SIGNS = [
 // "seene mein dard nahi hai" / "no chest pain" is not a danger sign.
 const NEG = ['nahi', 'nahin', 'nai', 'nahi hai', 'not', 'no', 'नहीं', 'नही', 'नाही', 'never'];
 const NEG_BEFORE = ['no', 'not', 'never', 'koi', 'bina'];
+const NEG_AFTER = ['nahi', 'nahin', 'nai', 'नहीं', 'नही', 'नाही'];
 
 function negated(s, phrase) {
   const i = s.indexOf(phrase);
   if (i < 0) return false;
   if (NEG.some((n) => phrase.includes(n))) return false; // the phrase itself says "can't" ("saans nahi aa rahi")
-  const after = s.slice(i + phrase.length).trim().split(/[\s,.!?।]+/).slice(0, 3);
-  const before = s.slice(0, i).trim().split(/[\s,.!?।]+/).slice(-2);
-  return after.some((w) => NEG.includes(w)) || before.some((w) => NEG_BEFORE.includes(w));
+  // Only within the same clause: "chest pain, not able to sleep" is still chest pain. After the phrase
+  // only Hindi / Marathi negation counts ("seene mein dard nahi"); English negates before it ("no chest pain").
+  const after = s.slice(i + phrase.length).split(/[,.!?।;]/)[0].trim().split(/\s+/).slice(0, 3);
+  const before = s.slice(0, i).split(/[,.!?।;]/).at(-1).trim().split(/\s+/).slice(-3); // "no history of chest pain"
+  return after.some((w) => NEG_AFTER.includes(w)) || before.some((w) => NEG_BEFORE.includes(w));
 }
 
 // Acute only (the GP's feedback): breathlessness or chest pain that comes ON EFFORT (stairs, walking)

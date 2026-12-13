@@ -34,9 +34,9 @@ export function whenText(freq) {
   }
   return esc(freq);
 }
-const FOOD = { After: 'After food', Before: 'Before food (empty stomach)', Any: 'With or without food' };
-const doseText = (m) => m.dose || (m.form === 'syrup' ? '—' : m.form === 'capsule' ? '1 capsule' : m.form === 'sachet' ? '1 sachet' : '1 tablet');
-const durText = (m) => (m.durationDays != null ? `${m.durationDays} day${m.durationDays === 1 ? '' : 's'}` : m.frequency === 'SOS' ? 'As needed' : '—');
+export const FOOD = { After: 'After food', Before: 'Before food (empty stomach)', Any: 'With or without food' };
+export const doseText = (m) => m.dose || (m.form === 'syrup' ? '—' : m.form === 'capsule' ? '1 capsule' : m.form === 'sachet' ? '1 sachet' : '1 tablet');
+export const durText = (m) => (m.durationDays != null ? `${m.durationDays} day${m.durationDays === 1 ? '' : 's'}` : m.frequency === 'SOS' ? 'As needed' : '—');
 /** One medicine as plain text, the same columns as the printed prescription (for the pharmacy's WhatsApp). */
 export function rxText(m) {
   const when = whenText(m.frequency).replace(/<[^>]+>/g, '');

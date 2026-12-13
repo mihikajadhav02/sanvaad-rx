@@ -52,6 +52,23 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
     };
   }
 
+  /**
+   * Tables keyed by an id from a URL are plain lookup tables with no prototype: "__proto__" or
+   * "constructor" is then just a missing key, never Object.prototype (which once made every patient
+   * "pregnant" through POST /api/patients/__proto__/pregnancy).
+   */
+  function harden(d) {
+    const bare = (o) => Object.assign(Object.create(null), o || {});
+    d.patients = bare(d.patients);
+    d.sessions = bare(d.sessions);
+    if (d.queue) {
+      d.queue.status = bare(d.queue.status);
+      d.queue.tokens = bare(d.queue.tokens);
+      if (Array.isArray(d.queue.order)) d.queue.order = d.queue.order.filter((id) => typeof id === 'string' && d.patients[id]);
+    }
+    return d;
+  }
+
   function save() {
     fs.mkdirSync(dataDir, { recursive: true });
     const tmp = `${file}.${process.pid}.tmp`;
@@ -67,27 +84,40 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
           db.sessions ||= {};
           db.metrics ||= { latency: [] };
           db.visits ||= [];
-          return db;
+          return harden(db);
         }
       } catch {
         // Corrupt store: keep a copy for inspection and rebuild from seed.
         fs.copyFileSync(file, `${file}.corrupt-${Date.now()}`);
       }
     }
-    db = buildFromSeed();
+    db = harden(buildFromSeed());
     save();
     return db;
   }
 
+  /**
+   * Demo data back to the seed. What is not demo data survives: today's paid-call counters (else a
+   * reset would lift the daily caps), the access log (an audit trail is never wiped by a button) and
+   * when the last reset was (the cooldown must hold across restarts).
+   */
   function reset() {
-    db = buildFromSeed();
+    const keep = { usage: db?.usage, accessLog: db?.accessLog || [], lastResetAt: db?.lastResetAt || null };
+    db = harden(buildFromSeed());
+    if (keep.usage) db.usage = keep.usage;
+    db.accessLog = keep.accessLog;
+    db.lastResetAt = keep.lastResetAt;
     save();
     return db;
   }
 
+  /** Returns false when the same entry was logged under a minute ago (pages that check every 15 s). */
   function logAccess(action, patientId = null, detail = '') {
+    const last = db.accessLog.at(-1);
+    if (last && last.action === action && last.patientId === patientId && last.detail === detail && Date.now() - Date.parse(last.time) < 60000) return false;
     db.accessLog.push({ time: new Date().toISOString(), action, patientId, detail });
     if (db.accessLog.length > MAX_ACCESS_LOG) db.accessLog.splice(0, db.accessLog.length - MAX_ACCESS_LOG);
+    return true;
   }
 
   /** Read a patient and record the read in the access log. */
@@ -111,6 +141,21 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
    * A new clinic day: the queue shows today's date and starts again; an unconfirmed visit left open
    * from an earlier day is closed (kept under db.abandoned, never resumed), so no timer runs across days.
    */
+  /**
+   * An unfinished visit is being closed (new day, removed from the list, a fresh sample). A confirmed
+   * prescription that is only being amended is never deleted: the amendment is dropped and the last
+   * confirmed version stays (its QR, patient page and PDF keep working). Returns true if it may be deleted.
+   */
+  function dropUnfinished(s, why) {
+    if (!(s.versions?.length || s.confirmedAt)) return true;
+    s.draft = structuredClone(s.versions?.at(-1)?.draft || s.draft);
+    s.status = 'approved';
+    delete s.amending;
+    s.history = [];
+    logAccess(`amendment discarded (${why})`, s.patientId);
+    return false;
+  }
+
   function rollDay() {
     const today = todayISO();
     if (!db || db.queue.date === today) return;
@@ -119,6 +164,7 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
     db.queue.current = null;
     for (const [id, s] of Object.entries(db.sessions)) {
       if (s.status === 'approved' || todayISO(new Date(s.startedAt)) === today) continue;
+      if (!dropUnfinished(s, 'new day')) continue;
       (db.abandoned ||= []).push({ id, patientId: s.patientId, startedAt: s.startedAt, closedAt: new Date().toISOString(), lines: s.transcript?.length || 0 });
       delete db.sessions[id];
     }
@@ -130,6 +176,7 @@ export function createStore({ dataDir = config.dataDir, seedFile = config.seedFi
   rollDay();
 
   return {
+    dropUnfinished,
     get db() {
       rollDay();
       return db;

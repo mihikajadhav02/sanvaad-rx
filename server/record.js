@@ -61,7 +61,8 @@ export function applyVisitToRecord(p, session, today) {
 function applyMeds(p, medicines, today) {
   p.currentMeds ||= [];
   for (const m of medicines) {
-    const till = m.durationDays != null ? addDays(today, m.durationDays) : null;
+    // The last day of the course: 5 days from 13 Dec is 13-17 Dec (counted like the certificate).
+    const till = m.durationDays != null ? addDays(today, Math.max(0, m.durationDays - 1)) : null;
     const existing = p.currentMeds.find((c) => c.generic === m.generic);
     if (existing) {
       // Continued (or re-prescribed) regular medicine: update in place, never duplicate.

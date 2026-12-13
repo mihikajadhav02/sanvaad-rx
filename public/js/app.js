@@ -1100,7 +1100,7 @@ async function editDocument(index, remove = false) {
       title: `Edit ${DOC_NAME[d.kind]?.toLowerCase() || 'document'}`,
       intro: cert ? 'The leave can start before today, for example ill since the 10th.' : '',
       submit: 'Save', fields,
-      validate: (y) => (cert && !(Number(y.days) >= 1) ? ['days', 'How many days?'] : d.kind === 'referral' && !y.specialty.trim() ? ['specialty', 'Which specialty?'] : null),
+      validate: (y) => (cert && !validDays(y.days) ? ['days', 'Rest days: a whole number from 1 to 90.'] : d.kind === 'referral' && !y.specialty.trim() ? ['specialty', 'Which specialty?'] : null),
     });
     if (!x) return;
     Object.assign(d, x, cert ? { days: Number(x.days) } : {});
@@ -1372,10 +1372,15 @@ function scheduleRefresh() {
   }, 400);
 }
 
+/** Rest days on a certificate: a whole number of days, 1 to 90 (the form said max 90 but took 400). */
+const validDays = (d) => Number.isInteger(Number(d)) && Number(d) >= 1 && Number(d) <= 90;
+
 async function flipSpeaker(lineId) {
   const v = state.visit;
   const line = v?.transcript.find((l) => l.id === lineId);
   if (!line) return;
+  // The patient declined: every line is the doctor's, there is nothing to flip.
+  if (v.doctorOnly) return toast('The patient declined recording: every line is the doctor’s.');
   const to = line.speaker === 'doctor' ? 'patient' : 'doctor';
   try {
     const r = await api.flipSpeaker(v.id, lineId, to);
@@ -1458,7 +1463,25 @@ function toast(msg, isError = false) {
 }
 function showError(err) {
   console.error(err);
+  // The server no longer has the visit on screen (it restarted, or someone reset the demo data):
+  // reopen the patient instead of failing on every line.
+  if (err?.status === 404 && /visit not found/i.test(err.message || '') && state.patient && !state.recovering) return recoverVisit();
   toast(err?.message || String(err), true);
+}
+
+async function recoverVisit() {
+  state.recovering = true;
+  const name = state.patient.name.split(' ')[0];
+  try {
+    await openPatient(state.patient.id);
+    toast(`The server had restarted, so ${name}'s visit was opened again. Please say or type the last line again.`, true);
+  } catch {
+    // The patient is gone too (demo data reset): start again from today's list.
+    toast('The demo data was reset on the server. Reloading…', true);
+    setTimeout(() => location.reload(), 1500);
+  } finally {
+    state.recovering = false;
+  }
 }
 
 async function openSettings() {
@@ -1875,7 +1898,7 @@ function wire() {
       title: { medical: 'Medical certificate', fitness: 'Fitness certificate', referral: 'Referral letter' }[kind],
       intro: { medical: 'Or say: “3 din ka medical certificate, 10 tareekh se”.', fitness: 'Or say: “Fitness certificate banao”.', referral: 'Or say: “Orthopaedic la referral letter banva”.' }[kind],
       submit: 'Add', fields,
-      validate: (x) => (kind === 'referral' && !x.specialty.trim() ? ['specialty', 'Which specialty?'] : kind === 'medical' && !(Number(x.days) >= 1) ? ['days', 'How many days?'] : null),
+      validate: (x) => (kind === 'referral' && !x.specialty.trim() ? ['specialty', 'Which specialty?'] : kind === 'medical' && !validDays(x.days) ? ['days', 'Rest days: a whole number from 1 to 90.'] : null),
     });
     if (!v) return;
     const text = kind === 'medical' ? `${Number(v.days)} din ka medical certificate banao` : kind === 'fitness' ? 'Fitness certificate banao' : `${v.specialty.trim()} ke liye referral letter banao`;
@@ -1937,6 +1960,8 @@ function wire() {
       state.editingMed = state.editingMed === row.dataset.medId ? null : row.dataset.medId;
       state.editOther = {};
       renderDraftView();
+      // Opened from the keyboard (Enter on a row): focus moves into the editor, so Tab and Escape work there.
+      if (state.editingMed && e.detail === 0) $('#draft [data-f]:not([disabled])')?.focus();
     }
   });
   $('#draft').addEventListener('change', (e) => onEditChange(e).catch(showError));
@@ -2516,7 +2541,15 @@ function openPrint(which = 'rx') {
   if (!tabs.length) return toast('Nothing to print yet.', true);
   const current = tabs.find((t) => t.key === String(which)) || tabs[0];
   $('#print-tabs').innerHTML = tabs.map((t) => `<button type="button" class="seg ${t === current ? 'active' : ''}" data-print-tab="${esc(t.key)}">${esc(t.label)}</button>`).join('');
-  $('#print-frame').src = current.url;
+  const frame = $('#print-frame');
+  // On a phone the A4 page is shrunk to the frame's width (it was cut off on the right); printing is unaffected.
+  frame.onload = () => {
+    try {
+      const doc = frame.contentDocument;
+      if (doc?.documentElement && frame.clientWidth < 820 && !/\.pdf/.test(current.url)) doc.documentElement.style.zoom = String(Math.max(0.3, (frame.clientWidth - 8) / 820));
+    } catch { /* not same-origin: leave it */ }
+  };
+  frame.src = current.url;
   const dlg = $('#print-dialog');
   if (!dlg.open) dlg.showModal();
 }
@@ -3291,6 +3324,20 @@ document.getElementById('mobile-tabs')?.addEventListener('click', (e) => {
     sheet.hidden = !sheet.hidden;
     b.setAttribute('aria-expanded', String(!sheet.hidden));
   }
+});
+// The More sheet closes on Escape, a tap anywhere outside it, or any other tab.
+function closeMoreSheet() {
+  const sheet = document.getElementById('more-sheet');
+  if (!sheet || sheet.hidden) return;
+  sheet.hidden = true;
+  document.querySelector('[data-tab-action="more"]')?.setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMoreSheet(); });
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#more-sheet, [data-tab-action]')) closeMoreSheet();
+}, true);
+document.getElementById('mobile-tabs')?.addEventListener('click', (e) => {
+  if (e.target.closest('[data-tab]') && !e.target.closest('[data-tab-action]')) closeMoreSheet();
 });
 document.getElementById('more-sheet')?.addEventListener('click', (e) => {
   const b = e.target.closest('[data-sheet]');

@@ -57,6 +57,20 @@ function addAllergy(p, { name, reaction = null, source }) {
 
 export function visitsRouter(store) {
   const r = express.Router();
+  // Every read of a visit's data is in the access log (README: "every read and write"), whatever the
+  // route; a page checking every few seconds adds one entry a minute, not hundreds.
+  r.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const m = /^\/visits\/([\w-]+)(?:\/([\w-]+))?/.exec(req.path);
+    const what = m ? `read ${m[2] || 'visit'}` : req.path === '/questions/inbox' ? 'read questions inbox' : null;
+    if (!what) return next();
+    res.on('finish', () => {
+      if (res.statusCode !== 200) return;
+      const pid = m ? db().sessions[m[1]]?.patientId || null : null;
+      if (store.logAccess(what, pid)) store.save();
+    });
+    next();
+  });
   setCustomVocabulary(store.db.vocabulary || []);
   setTtsVoices(store.db.settings?.ttsVoices || {});
   initUsage(store);
@@ -180,8 +194,15 @@ export function visitsRouter(store) {
     const fresh = Boolean(req.body?.fresh);
     let s = Object.values(db().sessions).find((x) => x.patientId === p.id && x.status !== 'approved');
     if (s && fresh) {
-      delete db().sessions[s.id]; // sample playback starts from a clean visit
+      // Sample playback starts from a clean visit; a confirmed one being amended is kept (amendment dropped).
+      if (store.dropUnfinished(s, 'new visit')) delete db().sessions[s.id];
       s = null;
+    }
+    // A patient seen today (Done in the queue) opens today's confirmed prescription, so the clinic can
+    // reprint, resend or amend it. A second visit the same day is asked for with { newVisit: true }.
+    if (!s && !fresh && !req.body?.newVisit) {
+      s = Object.values(db().sessions).filter((x) => x.patientId === p.id && x.status === 'approved' && todayISO(new Date(x.approvedAt || x.startedAt)) === todayISO())
+        .sort((a, b) => String(b.approvedAt).localeCompare(String(a.approvedAt)))[0] || null;
     }
     store.write(s ? 'resume visit' : 'open visit', p.id, (d) => {
       if (!s) {
@@ -454,6 +475,18 @@ export function visitsRouter(store) {
         const focusGeneric = draftIn.focusMedId ? draftIn.medicines.find((m) => m.id === draftIn.focusMedId)?.generic || null : null;
         s.ops.push({ kind: 'actions', lineId: line.id, actions: portableActions(u.actions, draftIn), focusGeneric, mode: effMode });
         rebuild(s, p);
+        // The doctor's hand edits stay on top: report only what really changed, and say what was kept.
+        const kept = [];
+        changes = changes.map((c) => {
+          if (c.kind !== 'updated' || !Array.isArray(c.fields)) return c;
+          const was = draftIn.medicines.find((m) => m.id === c.medId);
+          const now = was && s.draft.medicines.find((m) => m.generic === was.generic);
+          if (!now) return c;
+          const fields = c.fields.filter((f) => JSON.stringify(now[f] ?? null) !== JSON.stringify(was[f] ?? null));
+          kept.push(...c.fields.filter((f) => !fields.includes(f)).map((f) => `${was.generic} ${f}`));
+          return fields.length ? { ...c, fields } : null;
+        }).filter(Boolean);
+        if (kept.length) extra.keptHandEdits = kept;
       } else if (changes.length) {
         s.history.push({ lineId: line.id, draftBefore: s.draft });
         s.draft = result.draft;
@@ -632,7 +665,14 @@ export function visitsRouter(store) {
     let changes = [];
     if (actions.length) ({ changes } = applyActions(draftNow, actions, { ...ctxFor(p), mode: 'edit' }));
     if (op === 'set') {
-      const list = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean);
+      // Text fields: text only (an object was saved as "[object Object]"), and of a sane size (a 200 kB
+      // diagnosis froze the PDF and grew the store with every undo copy).
+      if (['diagnosis', 'findings', 'tests', 'advice'].includes(field) && value != null && typeof value !== 'string' && !(Array.isArray(value) && value.every((x) => typeof x === 'string'))) {
+        return res.status(422).json({ error: `${field} must be text.` });
+      }
+      const size = Array.isArray(value) ? value.join('\n').length : String(value ?? '').length;
+      if (['diagnosis', 'findings', 'tests', 'advice'].includes(field) && size > 2000) return res.status(422).json({ error: `${field} is too long (max 2000 characters).` });
+      const list = (v) => (Array.isArray(v) ? v : String(v ?? '').split(/[,;\n]/)).map((x) => String(x).trim()).filter(Boolean).slice(0, 50);
       if (field === 'diagnosis') draft.diagnosis = String(value ?? '').trim() || null;
       else if (field === 'findings') draft.findings = list(value);
       else if (field === 'tests') draft.tests = list(value);
@@ -640,6 +680,9 @@ export function visitsRouter(store) {
       else if (field === 'followUp') {
         const d = String(value || '');
         if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return res.status(422).json({ error: 'Follow-up must be a date.' });
+        // A real calendar day (not 30 Feb), today or later.
+        if (d && (Number.isNaN(Date.parse(`${d}T00:00:00Z`)) || new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) !== d)) return res.status(422).json({ error: 'Follow-up must be a real date.' });
+        if (d && d < todayISO()) return res.status(422).json({ error: 'Follow-up cannot be in the past.' });
         draft.followUp = d ? { days: Math.round((new Date(`${d}T00:00:00Z`) - new Date(`${todayISO()}T00:00:00Z`)) / 86400000), date: d, spoken: null } : null;
       } else if (field === 'vitals') {
         const v = {};
@@ -835,8 +878,10 @@ export function visitsRouter(store) {
     if (s.status === 'approved') return res.status(409).json({ error: 'This prescription is already confirmed. Amend it to change it.' });
     const { flagId, reason } = req.body || {};
     if (!flagId || !String(reason || '').trim()) return res.status(400).json({ error: 'flagId and a reason are required' });
+    const flag = checkSafety(s.draft, db().patients[s.patientId]).find((f) => f.id === flagId);
     store.write('override safety flag', s.patientId, () => {
-      s.draft.overrides = { ...s.draft.overrides, [flagId]: String(reason).trim().slice(0, 500) };
+      // Remember what was overridden: if the dose changes later, the new flag blocks again.
+      s.draft.overrides = { ...s.draft.overrides, [flagId]: { reason: String(reason).trim().slice(0, 500), message: flag?.message || null } };
     }, flagId);
     res.json({ visit: view(s) });
   });
@@ -1000,6 +1045,7 @@ export function visitsRouter(store) {
   // ---- the patient's own question, answered only from this prescription ----
   // ---- patient questions: patient -> (prescription or doctor) -> patient, in the patient's language ----
   const newQid = () => `q-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const FROM_RX = { mr: 'औषधपत्रातून', hi: 'पर्चे से', hg: 'Parche se', en: 'From your prescription' };
   const ANSWER_HEAD = { mr: 'डॉक्टरांचं उत्तर', hi: 'डॉक्टर का जवाब', hg: 'Doctor ka jawab', en: 'The doctor’s answer' };
 
   /** Doctor-facing only, with a key: a short English translation, filled in after the reply. */
@@ -1020,8 +1066,11 @@ export function visitsRouter(store) {
   /** Record a patient's question. Answered from the approved prescription if possible, else it goes to the doctor. */
   function recordQuestion(s, p, text, { source = 'typed', prefer = null, urgent = false } = {}) {
     const L = answerLang(text, prefer || p.language);
+    // Danger signs: the 108 message in the language of the page the patient is reading, if known.
+    // (Hinglish typed on a Hindi page stays Hinglish; Roman Marathi on a Marathi page gets Marathi.)
+    const E = urgent && ['mr', 'hi', 'en'].includes(prefer) && (L === 'hg' ? 'hi' : L) !== prefer ? prefer : L;
     const out = urgent
-      ? { answered: false, intent: 'danger-sign', lang: L, answer: EMERGENCY_TEXT[L] || EMERGENCY_TEXT.en, medIds: [] }
+      ? { answered: false, intent: 'danger-sign', lang: E, answer: EMERGENCY_TEXT[E] || EMERGENCY_TEXT.en, medIds: [] }
       : isPublished(s) ? answerQuestion(published(s), text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
     if (!out.answered) {
@@ -1277,6 +1326,10 @@ export function visitsRouter(store) {
     const text = String(req.body?.text || '').trim().slice(0, 500);
     if (!text) return res.status(400).json({ error: 'question text required' });
     const prefer = ['mr', 'hi', 'en'].includes(req.body?.lang) ? req.body.lang : null; // the page's language
+    // A public page: at most 20 questions waiting for the doctor per visit (danger signs always go through).
+    if ((s.questions || []).filter((q) => q.status === 'pending').length >= 20 && !findDangerSigns(text).length) {
+      return res.status(429).json({ error: 'Many questions are already waiting for the doctor. Please wait for the answers, or call the clinic.' });
+    }
     // Danger signs first (before any AI or answer): the patient is told to call 108; the doctor is alerted.
     const danger = recordEmergency(s, p, text, 'question');
     const entry = recordQuestion(s, p, text, { source: req.body?.source || 'typed', prefer, urgent: Boolean(danger) });
@@ -1305,9 +1358,18 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const phone = shareTargets(p)[0]?.phone || null;
     const items = (s.questions || []).map((q) => {
-      const answer = q.reply?.text || (q.answered ? q.answer : null);
+      // An answer from the prescription is read again from the prescription now in force: after an
+      // amendment it must say the new dose or days, never the old ones.
+      let auto = q.answered && !q.reply ? q.answer : null;
+      if (auto && isPublished(s) && q.intent !== 'danger-sign') {
+        const now = answerQuestion(published(s), q.text, { lang: q.lang });
+        auto = now.answered ? now.answer : ESCALATE[q.lang] || ESCALATE.en;
+      }
+      const answer = q.reply?.text || auto;
       const lang = q.reply?.lang || q.lang;
-      const msg = answer ? `❓ ${q.text}\n${ANSWER_HEAD[lang] || ANSWER_HEAD.en}: ${answer}` : null;
+      // Labelled by who answered; "The doctor says: …" already names the doctor.
+      const head = q.reply ? (q.reply.kind === 'doctor-words' ? null : ANSWER_HEAD[lang] || ANSWER_HEAD.en) : FROM_RX[lang] || FROM_RX.en;
+      const msg = answer ? `❓ ${q.text}\n${head ? `${head}: ` : ''}${answer}` : null;
       return { id: q.id, at: q.at, text: q.text, status: q.status, answer, lang, by: q.reply ? 'doctor' : q.answered ? 'prescription' : null, waUrl: msg && phone ? `https://wa.me/${waPhone(phone)}?text=${encodeURIComponent(msg)}` : msg ? `https://wa.me/?text=${encodeURIComponent(msg)}` : null };
     });
     res.json({ questions: items });
@@ -1334,7 +1396,8 @@ export function visitsRouter(store) {
     const p = db().patients[s.patientId];
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     const refills = refillStatus(p, todayISO()).map((x) => ({ ...x, say: REFILL_TEXT[lang](x) }));
-    const schedule = reminderSchedule(activeMeds(published(s), p, todayISO()), lang);
+    // Before confirmation the draft's medicines are not the patient's yet: only their regular ones.
+    const schedule = reminderSchedule(activeMeds(isPublished(s) ? published(s) : null, p, todayISO()), lang);
     res.json({ lang, refills, schedule, reminder: reminderText(schedule, p.name, lang) });
   });
 
@@ -1343,9 +1406,11 @@ export function visitsRouter(store) {
     if (!s) return;
     const kind = ['explanation', 'medicine', 'reminder', 'voice-note', 'answer'].includes(req.body?.kind) ? req.body.kind : 'explanation';
     const play = { at: new Date().toISOString(), kind, engine: String(req.body?.engine || '').slice(0, 20) };
-    (s.plays ||= []).push(play);
+    // The patient page is public: keep the newest 200 plays, never an unbounded list.
+    const cap = (list) => { list.push(play); if (list.length > 200) list.splice(0, list.length - 200); };
+    cap((s.plays ||= []));
     const visit = db().visits.find((v) => v.id === s.id);
-    if (visit) (visit.plays ||= []).push(play);
+    if (visit) cap((visit.plays ||= []));
     store.save();
     res.json({ plays: s.plays.length });
   });
@@ -1488,6 +1553,11 @@ export function visitsRouter(store) {
   r.put('/settings/signature', (req, res) => {
     const s = String(req.body?.signature || '');
     if (!SIGNATURE_RE.test(s)) return res.status(422).json({ error: 'Upload a PNG or JPG image of your signature.' });
+    // The bytes must really be a PNG or JPEG (a renamed text file printed as a broken image).
+    const head = Buffer.from(s.split(',')[1].slice(0, 16), 'base64');
+    const isPng = head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const isJpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+    if (!isPng && !isJpg) return res.status(422).json({ error: 'That file is not a PNG or JPG image. Upload a photo or scan of your signature.' });
     if (s.length > 400_000) return res.status(413).json({ error: 'That image is too large. Use one under 300 KB (a phone photo cropped to the signature is fine).' });
     store.write('signature saved', null, (d) => { d.doctor.signature = s; });
     res.json({ ok: true });
@@ -1679,7 +1749,13 @@ export function visitsRouter(store) {
     if (!Array.isArray(allergies)) return res.status(400).json({ error: 'allergies must be a list' });
     const lang = LANGS.includes(language) ? language : 'hi';
     const clean = String(name).trim().replace(/\s+/g, ' ').slice(0, 80);
-    const existing = Object.values(db().patients).find((x) => x.name.toLowerCase() === clean.toLowerCase());
+    // The same name is the same person only if nothing given contradicts the record: a 68-year-old
+    // woman is never filed under a 30-year-old man called the same (two "Rahul Sharma"s).
+    const digits = (x) => String(x || '').replace(/\D/g, '').slice(-10);
+    const sameName = Object.values(db().patients).filter((x) => x.name.toLowerCase() === clean.toLowerCase());
+    const existing = sameName.find((x) => !((ageN != null && x.age != null && Math.abs(ageN - x.age) > 1)
+      || (sex && x.sex && sex !== x.sex)
+      || (phone && x.phone && digits(phone) !== digits(x.phone))));
     if (existing) {
       // Taken off today's list earlier: adding them again puts them back with a new token.
       if (!db().queue.order.includes(existing.id)) {
@@ -1705,7 +1781,7 @@ export function visitsRouter(store) {
       d.queue.tokens[id] = d.queue.nextToken++;
       d.queue.status[id] = 'waiting';
     });
-    res.status(201).json({ patient: p, created: true });
+    res.status(201).json({ patient: p, created: true, ...(sameName.length ? { sameNameAs: sameName.map((x) => x.id) } : {}) });
   });
 
   // Take a patient off today's list (right-click / long-press in the queue).
@@ -1722,7 +1798,7 @@ export function visitsRouter(store) {
       delete d.queue.status[id];
       delete d.queue.tokens[id];
       if (d.queue.current === id) d.queue.current = null;
-      for (const s of Object.values(d.sessions)) if (s.patientId === id && s.status !== 'approved') delete d.sessions[s.id];
+      for (const s of Object.values(d.sessions)) if (s.patientId === id && s.status !== 'approved' && store.dropUnfinished(s, 'removed from the list')) delete d.sessions[s.id];
       if (deleted) delete d.patients[id];
     });
     res.json({ ok: true, deleted });

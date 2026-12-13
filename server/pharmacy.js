@@ -14,9 +14,14 @@ const nameWords = (name) => String(name || '').toLowerCase().replace(/\(.*?\)/g,
 export function findPharmacy(list, name) {
   const s = numberize(normalize(name));
   if (!s.trim()) return null;
+  // Whole words only, and every distinctive word the patient said must be in the shop's name:
+  // "Shree" or "Shree Medical" is Shree Medical; "Shree Krishna Medical", "Janata Medical" or
+  // "Karvenagar Chemist" are other shops (their number must not get this prescription).
+  const said = nameWords(s);
+  if (!said.length) return null;
   return (list || []).find((ph) => {
     const words = nameWords(ph.name);
-    return words.length && words.some((w) => new RegExp(`(?<![a-z])${w}`, 'i').test(s));
+    return words.length && said.every((w) => words.includes(w));
   }) || null;
 }
 
@@ -26,7 +31,8 @@ export function findPharmacy(list, name) {
  * record, the link opens WhatsApp without a contact so the clinic picks the shop's chat.
  */
 export function pharmacyMessage({ shop, draft, patient, doctor, date, pdfUrl = null }) {
-  const [first = 'Patient', last = ''] = String(patient?.name || '').split(/\s+/);
+  const parts = String(patient?.name || '').trim().split(/\s+/);
+  const [first = 'Patient', last = ''] = [parts[0] || 'Patient', parts.length > 1 ? parts.at(-1) : '']; // "Shop Privacy Kumar" -> Shop K.
   const text = [
     `Prescription for ${first}${last ? ` ${last[0]}.` : ''} from ${doctor.name}${date ? ` (${date})` : ''}. Please keep these ready:`,
     ...draft.medicines.map((m, i) => `${i + 1}. ${rxText(m)}`),
