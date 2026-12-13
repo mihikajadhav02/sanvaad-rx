@@ -27,7 +27,7 @@ The printout fixes one problem, legibility. It leaves three others:
 
 That is why voice fits here. The doctor and patient are already talking, in Marathi, Hindi or Hinglish. Sanvaad Rx turns that conversation into the prescription, so the doctor types nothing, and it gives the patient the same prescription spoken and written in their own language.
 
-One GP in Aurangabad has also tried the prototype; what they said and what changed is under [What changed after doctor feedback](#what-changed-after-doctor-feedback-12-december).
+Three doctors at a government hospital OPD in Aurangabad also used the prototype with real patients on 12 and 13 December; what they said and what changed is under [What changed after doctor feedback](#what-changed-after-doctor-feedback-12-december).
 
 ## The problem in numbers
 
@@ -126,8 +126,8 @@ N=30 npm run test:repeat           # run the whole suite N times to catch flaky 
 
 ## Try it without a microphone
 
-- **🧭 Take a 2-minute tour** on the start screen walks through the queue, a visit, a safety flag, the confirmation card, the patient's view, the health card and the day summary.
-- **▶ sample visit** (on the start screen, or ▶ next to a patient in the queue) types that patient's lines as if spoken and runs the real pipeline. The lines play in pre-recorded AI voices (Sarvam Bulbul v3, shipped in `public/audio/samples/`), so no key is needed.
+- **Take a 2-minute tour** on the home screen walks through the queue, a visit, a safety flag, the confirmation card, the patient's view, the health card and the day summary.
+- **▶ Sample visit** (on the home screen, or ▶ next to a patient in the queue) types that patient's lines as if spoken and runs the real pipeline. The lines play in pre-recorded AI voices (Sarvam Bulbul v3, shipped in `public/audio/samples/`), so no key is needed.
 - Or type your own lines and press Enter, the doctor's and the patient's in any order. Typed lines go through the same pipeline as speech.
 
 [JUDGES.md](JUDGES.md) lists what to click and sentences to try.
@@ -148,7 +148,7 @@ A visit goes **Consent → Talk → Review → Hand over**.
 
 ## What changed after doctor feedback (12 December)
 
-A GP in Aurangabad tried the prototype and said there were too many warnings, that it should suggest rather than edit, and that a few other things were wrong. These are the changes, each with the code and tests that hold it.
+Three doctors at a government hospital OPD in Aurangabad used the prototype with real patients on 12 and 13 December, and said there were too many warnings, that it should suggest rather than edit, and that a few other things were wrong. These are the changes, each with the code and tests that hold it.
 
 ### 1. Alert tiers: red interrupts, amber stays quiet
 
@@ -194,6 +194,37 @@ Such a medicine has no dose rules, so it raises no false dose alerts. Allergy an
 - mr: *"डॉक्टर एक सहाय्यक वापरतात, जो ऐकून तुमची चिठ्ठी लिहितो. चालेल ना?"* (marked for native-speaker review)
 
 If the patient answers with a question about recording ("recording to nahi hogi na?"), it is never read as yes or no. Nothing is recorded and nothing is spoken; the doctor answers.
+
+## Added on 13 December
+
+Each of these is on `main`, with tests.
+
+**The doctor's day**
+
+- **Home screen.** The first screen shows today, one **Open next patient** button, patients' questions waiting for an answer, Settings, and the tour and sample visit for a new user. Home is the first item in the bottom bar.
+- **Find patient** (or press `/`) searches everyone on record by name, phone or token, not only today's list.
+- **Next patient** opens the first waiting patient after the one on screen.
+- **Remove a patient from today's list** with a right-click (long-press on a phone). A patient with nothing approved is deleted; anyone with a past visit only leaves today's list and keeps their record.
+- **History on demand.** A line under the patient's name previews the last visit, past visits and regular medicines, with a **Show history** button. The visit screen puts vitals, diagnosis, tests and advice beside the medicines, so there is less scrolling.
+
+**During the visit**
+
+- **Add an allergy mid-visit**, by voice from the doctor or the patient ("isko sulfa se allergy hai", "allergic to penicillin", "पेनिसिलिनची ऍलर्जी आहे") or by tap (History › Alerts › **+ Add allergy**). It is saved to the patient's record and the open prescription is re-checked at once, so a new red alert appears straight away. Questions, negatives, "allergic rhinitis" and a medicine given *for* an allergy record nothing.
+- **Swap a medicine by voice:** "X ki jagah Y", "X ke badle Y", "X ऐवजी Y", "instead of X give Y" replace X with Y.
+- **Your own templates.** Settings › **Templates** adds, edits and deletes templates: a name, extra phrases to say it by, medicines, tests and advice. Medicines must be in the medicine list, so the safety checks still apply. Applying a second template replaces the first.
+- **Certificates and referrals after approval.** They can be added by voice or from the More menu without amending the prescription.
+- **Consent by voice is more forgiving.** A short yes or no answers it however speech-to-text writes it: "Oh." (how हो is often transcribed), "हो।", or a repeated "हाँ, ठीक है। हाँ, ठीक है।".
+- **Indian voice for the spoken lines.** With `SARVAM_API_KEY` set, the consent question and the confirmation lines play in Sarvam Bulbul v3 in the patient's language (`SARVAM_VOICE`, default `shreya`). Each line is cached on disk. Without the key, or on any failure, the browser voice is used.
+
+**For the patient and the shop**
+
+- **Teach-back was removed.** The patient gets the explanation aloud in their language with a picture dose chart.
+- **Pharmacy is one question and one WhatsApp message**: see [Pharmacy](#pharmacy), including product links for online pharmacies.
+
+**Demo**
+
+- **Sample visits never become the patient's real visit.** Opening a patient after a sample starts a fresh visit, and clicking a patient stops a sample that is still playing.
+- **The tour** runs without the microphone and does not ask the consent question aloud.
 
 ## Pharmacy
 
