@@ -2,7 +2,7 @@
 // approval), timer and latency measurement.
 import { api } from './api.js';
 import { $, $$, esc, fmtDate, fmtTime, LANG_LABEL, isLocalHost } from './util.js';
-import { renderHealthCard } from './healthcard.js';
+import { renderHealthCard, rememberFold } from './healthcard.js';
 import { renderDraft, describeChanges } from './draft.js';
 import { phantomFromSilence } from './vad.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
@@ -1164,6 +1164,7 @@ function renderAll() {
   $('#btn-play-sample').textContent = state.playingId === p.id ? '■ Stop sample visit' : '▶ Play sample visit';
   const token = state.queue.find((q) => q.id === p.id)?.token;
   $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[p.language] || p.language}`;
+  renderConsultAlerts();
   $('#consult-name').textContent = p.name;
   $('#card-empty').hidden = true;
   $('#card').hidden = false;
@@ -1206,8 +1207,11 @@ function renderConsent() {
       ? `Consent recorded${who} at ${fmtTime(c.timestamp)}${c.transcript ? ` (“${c.transcript}”)` : ''}. Patient audio is transcribed, never stored.`
       : `Patient said no${who}. The mic is off: type, or tap the mic to dictate on your own.`;
   }
-  const step = $('#visit-steps [data-step="consent"]');
-  if (step) step.title = v.consent ? banner.textContent : '';
+  // Consent given: a small tick next to the token (details on hover). The step bar is gone: the screen
+  // itself shows the step (consent question, Approve, hand-over panel).
+  const mark = $('#consent-mark');
+  mark.hidden = v.consent?.answer !== 'yes';
+  mark.title = v.consent?.answer === 'yes' ? banner.textContent : '';
   patientBtn.disabled = v.consent?.answer !== 'yes';
   patientBtn.title = patientBtn.disabled ? 'Needs the patient’s consent' : '';
 }
@@ -3109,6 +3113,38 @@ document.querySelector('.visit-tabs')?.addEventListener('click', (e) => {
 });
 document.getElementById('live-caption')?.addEventListener('click', () => setVisitTab('transcript'));
 if (!document.body.dataset.tab) setTab('queue');
+
+// Patient history (the health card): a column you open with "History" ( ] ), hidden by default so the
+// prescription has the room. Allergies never hide: they sit as a red chip under the patient's name.
+function renderConsultAlerts() {
+  const a = state.card?.alerts?.allergies || [];
+  $('#consult-alerts').innerHTML = a.length
+    ? a.map((x) => `<span class="allergy-chip" title="${esc(x.reaction ? `Allergy: ${x.reaction}` : 'Allergy')}">Allergy: ${esc(x.name)}</span>`).join('')
+    : state.card ? '<span class="allergy-chip none">No known allergies</span>' : '';
+}
+function setHistoryShown(on, { remember = true } = {}) {
+  document.body.classList.toggle('history-shown', on);
+  const b = document.getElementById('btn-history');
+  if (b) {
+    b.setAttribute('aria-expanded', String(on));
+    b.textContent = on ? 'Hide history' : 'History';
+  }
+  if (remember) try { localStorage.setItem('sanvaad.historyShown', on ? '1' : '0'); } catch {}
+}
+function toggleHistory() {
+  // Phone: the history is its own tab.
+  if (window.matchMedia('(max-width: 760px)').matches) return setTab('card');
+  setHistoryShown(!document.body.classList.contains('history-shown'));
+}
+document.getElementById('btn-history')?.addEventListener('click', toggleHistory);
+document.getElementById('card')?.addEventListener('toggle', (e) => rememberFold(e.target), true); // 'toggle' doesn't bubble
+document.getElementById('btn-history-close')?.addEventListener('click', () => setHistoryShown(false));
+document.addEventListener('keydown', (e) => {
+  if (e.key !== ']' || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea, select, [contenteditable]')) return;
+  toggleHistory();
+});
+try { if (localStorage.getItem('sanvaad.historyShown') === '1') setHistoryShown(true, { remember: false }); } catch {}
+window.sanvaadShowHistory = () => setHistoryShown(true, { remember: false }); // the tour's health-card step
 
 // Patient list: collapsible to a strip of token numbers (like Linear / Gmail sidebars); remembered.
 function setQueueCollapsed(on) {

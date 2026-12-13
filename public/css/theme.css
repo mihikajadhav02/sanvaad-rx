@@ -640,3 +640,60 @@ button.hl-item:hover { background: var(--field); }
 .find-item.past .find-when { color: var(--muted); font-weight: 500; }
 .find-empty { padding: 0.8rem 0.75rem; }
 @media (max-width: 760px) { .find-dialog { margin-top: 0.8rem; } } /* stays clear of the on-screen keyboard */
+
+/* ---------- visit: less scrolling ----------
+   History (the health card) is a column you open on demand; the prescription keeps a readable width
+   instead of stretching; medicine rows are one line; tests and advice read on one line each. */
+:root { --i-clock: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M3%2012a9%209%200%201%200%203-6.7L3%208%22/%3E%3Cpath%20d%3D%22M3%203v5h5%22/%3E%3Cpath%20d%3D%22M12%207v5l3%202%22/%3E%3C/svg%3E"); }
+.ico-clock { --i: var(--i-clock); }
+.history-btn { display: inline-flex; align-items: center; gap: 0.4rem; }
+.history-btn::before { width: 18px !important; height: 18px !important; }
+.consult-tools { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
+.consult-token { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
+.consult-alerts { display: inline-flex; flex-wrap: wrap; gap: 0.3rem; }
+.allergy-chip { font-size: 0.78rem; font-weight: 700; color: var(--red); background: var(--red-soft); border: 1px solid #f4c7c3; border-radius: 999px; padding: 0 0.55rem; line-height: 1.5; }
+.allergy-chip.none { color: var(--green); background: transparent; border-color: #c8e6d1; font-weight: 600; }
+body.history-shown .consult-alerts { display: none; } /* the full alerts box is right there */
+
+.card-panel { position: relative; }
+.card-close { position: absolute; top: 0.6rem; right: 0.6rem; z-index: 2; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 1rem; cursor: pointer; }
+.card-close:hover { background: rgb(255 255 255 / 80%); color: var(--ink); }
+
+@media (min-width: 761px) {
+  body.has-patient:not(.history-shown) .card-panel { display: none; }
+  body.has-patient:not(.history-shown) .workspace { grid-template-columns: 268px minmax(0, 1fr); }
+  body.queue-collapsed.has-patient:not(.history-shown) .workspace { grid-template-columns: 76px minmax(0, 1fr); }
+  body.has-patient:not(.history-shown) .consult-panel { margin-right: 0.9rem; }
+  /* A prescription pad, not a spreadsheet: one readable column, centred. */
+  #consult { max-width: 880px; margin: 0 auto; }
+}
+@media (max-width: 760px) { .card-close, .history-btn { display: none; } }
+
+/* medicine rows: one line each, tags inline, checks under the name */
+.meds td { padding: 0.5rem 0.45rem; }
+.med-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.15rem 0.45rem; }
+.med-src { font-size: 0.78rem; font-weight: 500; color: var(--muted); }
+.med-name .edited-chip { font-size: 0.7rem; }
+.meds td .flag-fold { margin-top: 0.1rem; font-size: 0.82rem; }
+
+/* details under the medicines: label | value rows, like a summary list */
+.draft-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.draft-box:not(.draft-meds):not(.wide) { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); align-items: baseline; gap: 0.6rem; padding: 0.4rem 0; border-bottom: 1px solid #eef2f1; }
+.draft-box:not(.draft-meds):not(.wide) > .draft-label { margin: 0; }
+.draft-box.editable:not(.draft-meds):not(.wide):hover { margin: 0 -0.5rem; padding: 0.4rem 0.5rem; }
+.draft-box.editing:not(.draft-meds):not(.wide) { grid-template-columns: minmax(0, 1fr); }
+.inline-list > span + span::before { content: " · "; color: var(--muted); }
+.add-chips { margin-top: 0.6rem; }
+
+/* history sections open and close (accordion); a count shows what is folded */
+.hc-fold > summary { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; list-style: none; padding: 0.1rem 0; }
+.hc-fold > summary::-webkit-details-marker { display: none; }
+.hc-fold > summary h3 { margin: 0; }
+.hc-fold > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) translateY(-2px); transition: transform 0.15s; }
+.hc-fold[open] > summary::after { transform: rotate(-135deg) translateY(-2px); }
+.hc-fold[open] > summary { margin-bottom: 0.35rem; }
+.hc-count { font-size: 0.74rem; font-weight: 700; color: var(--muted); background: var(--field); border-radius: 999px; padding: 0 0.45rem; line-height: 1.5; }
+.hc-alerts .hc-count { color: var(--red); background: var(--red-soft); }
+.complaint-lines > div + div { margin-top: 0.15rem; }
+@media (prefers-reduced-motion: reduce) { .hc-fold > summary::after { transition: none; } }
+.consent-mark { font-size: 0.78rem; font-weight: 600; color: var(--teal); cursor: help; }

@@ -117,10 +117,13 @@
         <div class="consult-head">
           <div class="who-block">
             <h2 class="consult-name" id="consult-name"></h2>
-            <div class="consult-token" id="consult-token"></div>
+            <div class="consult-token"><span id="consult-token"></span><span class="consent-mark" id="consent-mark" hidden>✓ Consent</span><span class="consult-alerts" id="consult-alerts"></span></div>
           </div>
-          <button type="button" class="btn btn-quiet btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
-          <ol class="visit-steps" id="visit-steps" aria-label="Visit steps">
+          <div class="consult-tools">
+            <button type="button" class="btn btn-quiet btn-sm" id="btn-play-sample" hidden>▶ Play sample visit</button>
+            <button type="button" class="btn btn-secondary btn-sm history-btn ico-clock" id="btn-history" aria-controls="card-panel" aria-expanded="false" title="Show the patient's history: alerts, current medicines, past visits, vitals ( ] )">History</button>
+          </div>
+          <ol class="visit-steps" id="visit-steps" aria-label="Visit steps" hidden>
             <li data-step="consent">Consent</li><li data-step="listen">Talk</li><li data-step="review">Review</li><li data-step="handover">Hand over</li>
           </ol>
           <div class="speaker-toggle" id="speaker-toggle" role="group" aria-label="Who is speaking">
@@ -252,7 +255,8 @@
       </div>
     </section>
 
-    <aside class="panel card-panel" aria-label="Health card">
+    <aside class="panel card-panel" id="card-panel" aria-label="Patient history">
+      <button type="button" class="card-close" id="btn-history-close" aria-label="Hide history" title="Hide history ( ] )">✕</button>
       <div id="card-empty" class="empty-state small-empty">
         <p class="muted">The patient's health card appears here.</p>
       </div>
