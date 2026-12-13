@@ -63,7 +63,7 @@
       <h2 id="pv-ask-title"></h2>
       <div class="pv-ask-row">
         <button type="button" class="pv-mic" id="pv-ask-mic" aria-label="Ask by voice">🎤</button>
-        <input type="text" id="pv-ask-input" class="pv-input" autocomplete="off" />
+        <input type="text" id="pv-ask-input" class="pv-input" autocomplete="off" aria-labelledby="pv-ask-title" />
         <button type="button" class="pv-btn" id="pv-ask-send" aria-label="Send the question">➤</button>
       </div>
       <div class="pv-ask-q small" id="pv-ask-q"></div>
@@ -86,7 +86,7 @@
       <h2 id="pv-pharm-title">🛒</h2>
       <div class="pv-pharm-pin">
         <button type="button" class="pv-mic" id="pv-pin-mic" aria-label="Say your pincode">🎤</button>
-        <input type="text" id="pv-pin" class="pv-input" inputmode="numeric" autocomplete="postal-code" />
+        <input type="text" id="pv-pin" class="pv-input" inputmode="numeric" autocomplete="postal-code" aria-label="पिनकोड / Pincode" />
         <button type="button" class="pv-btn" id="pv-pin-go" aria-label="Find pharmacies for this pincode">➤</button>
       </div>
       <div class="pv-pharm-list" id="pv-pharm-list"></div>

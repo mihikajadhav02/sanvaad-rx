@@ -1,12 +1,18 @@
 /* Patient view: large type, readable at arm's length, Devanagari friendly. */
+/* Devanagari draws smaller than Latin at the same size: the device's own Devanagari font, 12% larger
+   (Marathi and Hindi letters only; English and digits keep the system font). No download. */
+@font-face { font-family: 'Sanvaad Devanagari'; font-weight: 400; src: local('Noto Sans Devanagari'), local('NotoSansDevanagari-Regular'), local('Noto Sans Devanagari Regular'), local('Kohinoor Devanagari Regular'), local('KohinoorDevanagari-Regular'), local('Mangal'), local('Nirmala UI'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+@font-face { font-family: 'Sanvaad Devanagari'; font-weight: 600; src: local('Noto Sans Devanagari SemiBold'), local('NotoSansDevanagari-SemiBold'), local('Noto Sans Devanagari Medium'), local('Kohinoor Devanagari Medium'), local('KohinoorDevanagari-Medium'), local('Nirmala UI Semibold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+@font-face { font-family: 'Sanvaad Devanagari'; font-weight: 700; src: local('Noto Sans Devanagari Bold'), local('NotoSansDevanagari-Bold'), local('Kohinoor Devanagari Bold'), local('KohinoorDevanagari-Semibold'), local('Mangal Bold'), local('Nirmala UI Bold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
 :root { --ink: #1b2a2f; --muted: #5f6f74; --line: #dde4e5; --accent: #0f766e; --soft: #e6f4f2; --red: #b42318; --green: #15803d; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Mangal', sans-serif; color: var(--ink); background: #f7faf9; font-size: 19px; line-height: 1.5; }
-.small { font-size: 0.8rem; color: var(--muted); }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; overflow-wrap: break-word; font-family: 'Sanvaad Devanagari', system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Noto Sans Devanagari', 'Kohinoor Devanagari', 'Devanagari Sangam MN', 'Mangal', sans-serif; color: var(--ink); background: #f7faf9; font-size: 19px; line-height: 1.5; }
+.small { font-size: 0.85rem; color: var(--muted); }
 .pv-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.9rem 1.2rem; background: #fff; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .pv-clinic { font-size: 0.85rem; color: var(--muted); }
-.pv-name { margin: 0; font-size: 1.6rem; }
+.pv-name { margin: 0; font-size: 1.6rem; line-height: 1.3; overflow-wrap: anywhere; }
 .pv-langs { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .pv-langs button { font: inherit; font-size: 1rem; border: 0; background: #fff; padding: 0.55rem 0.9rem; min-height: 48px; cursor: pointer; }
 .pv-langs button.active { background: var(--accent); color: #fff; }
@@ -19,12 +25,12 @@ body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans'
 .med { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 0.9rem 1rem; }
 .med.tb-target { border-color: var(--accent); box-shadow: inset 4px 0 0 var(--accent); }
 .med-top { display: flex; justify-content: space-between; align-items: center; gap: 0.6rem; }
-.med h3 { margin: 0; font-size: 1.3rem; }
+.med h3 { margin: 0; font-size: 1.3rem; line-height: 1.35; min-width: 0; overflow-wrap: anywhere; }
 .brand { font-weight: 400; color: var(--muted); font-size: 1rem; }
-.say { font-size: 1.4rem; border: 1px solid var(--line); background: #fff; border-radius: 12px; width: 52px; height: 52px; cursor: pointer; }
-.chart { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin: 0.7rem 0; }
+.say { flex: none; color: var(--ink); font-size: 1.4rem; border: 1px solid var(--line); background: #fff; border-radius: 12px; width: 52px; height: 52px; cursor: pointer; }
+.chart { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.7rem 0; }
 .chart.sos { display: block; background: #fef3e2; border-radius: 12px; padding: 0.6rem; }
-.slot { border-radius: 12px; padding: 0.5rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.95rem; }
+.slot { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; border-radius: 12px; padding: 0.5rem 0.3rem; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 0.1rem; font-size: 0.95rem; }
 .slot .ico { font-size: 2rem; line-height: 1.1; }
 .slot.on { background: var(--soft); border: 2px solid var(--accent); }
 .slot.off { background: #f2f4f4; opacity: 0.45; border: 2px dashed #c9d2d3; }
@@ -36,7 +42,7 @@ body { margin: 0; font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans'
 .pv-tb h2 { margin: 0 0 0.3rem; font-size: 1.2rem; color: #3730a3; }
 .pv-tb-q { font-size: 1.25rem; margin: 0.2rem 0 0.7rem; }
 .pv-tb-actions { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
-.pv-mic { font-size: 1.8rem; width: 72px; height: 72px; border-radius: 50%; border: 0; background: #3730a3; color: #fff; cursor: pointer; box-shadow: 0 0 0 calc(var(--level, 0) * 14px) rgb(55 48 163 / 20%); }
+.pv-mic { flex: none; font-size: 1.8rem; width: 72px; height: 72px; border-radius: 50%; border: 0; background: #3730a3; color: #fff; cursor: pointer; box-shadow: 0 0 0 calc(var(--level, 0) * 14px) rgb(55 48 163 / 20%); }
 .pv-mic.on { background: #b42318; }
 .pv-tb-nums { display: flex; gap: 0.4rem; flex-wrap: wrap; }
 .pv-tb-nums button { font: inherit; font-size: 1.05rem; border: 1px solid #c7d2fe; background: #fff; border-radius: 12px; padding: 0.5rem 0.9rem; min-height: 52px; cursor: pointer; }
@@ -50,8 +56,8 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-ask, .pv-share { margin-top: 1.2rem; background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 1rem; }
 .pv-ask h2, .pv-share h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
 .pv-ask-row { display: flex; gap: 0.5rem; align-items: center; }
-.pv-input { flex: 1; font: inherit; font-size: 1.05rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; min-height: 52px; }
-.pv-btn { font: inherit; font-size: 1.2rem; border: 0; background: var(--accent); color: #fff; border-radius: 12px; min-width: 56px; min-height: 52px; cursor: pointer; }
+.pv-input { flex: 1 1 auto; min-width: 0; width: 100%; font: inherit; font-size: 1.05rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 12px; min-height: 52px; }
+.pv-btn { flex: none; font: inherit; font-size: 1.2rem; border: 0; background: var(--accent); color: #fff; border-radius: 12px; min-width: 56px; min-height: 52px; cursor: pointer; }
 .pv-ask-q { margin-top: 0.5rem; }
 .pv-ask-a { margin-top: 0.3rem; font-size: 1.15rem; font-weight: 600; }
 .pv-ask-a.ok { color: var(--green); }
@@ -61,15 +67,15 @@ button:focus-visible { outline: 3px solid #5eead4; outline-offset: 2px; }
 .pv-wa { background: #25d366; color: #073b1c; }
 .pv-btn-link { background: var(--soft); color: var(--accent); border: 1px solid #b8e0da; }
 .pv-share details { margin-top: 0.6rem; }
-.pv-share pre { white-space: pre-wrap; font: inherit; font-size: 0.95rem; background: #f7faf9; border-radius: 10px; padding: 0.7rem; }
+.pv-share pre { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 0.95rem; background: #f7faf9; border-radius: 10px; padding: 0.7rem; }
 .pv-docs { display: flex; gap: 0.4rem; margin-left: auto; }
 .pv-pharm { margin-top: 1.2rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 16px; padding: 1rem; }
 .pv-pharm h2 { margin: 0 0 0.5rem; font-size: 1.15rem; }
 .pv-pharm-pin { display: flex; gap: 0.5rem; align-items: center; max-width: 520px; }
 .pv-pharm-list { display: grid; gap: 0.5rem; margin-top: 0.7rem; }
-.pv-ph { font: inherit; text-align: left; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 0.6rem; background: #fff; border: 1px solid #fed7aa; border-radius: 12px; padding: 0.6rem 0.8rem; cursor: pointer; min-height: 60px; }
+.pv-ph { font: inherit; color: inherit; width: 100%; text-align: left; display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 0.6rem; background: #fff; border: 1px solid #fed7aa; border-radius: 12px; padding: 0.6rem 0.8rem; cursor: pointer; min-height: 60px; }
 .pv-ph .n { grid-row: 1 / span 2; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #ffedd5; font-weight: 700; }
-.pv-ph .nm { font-weight: 700; }
+.pv-ph .nm { font-weight: 700; min-width: 0; }
 .pv-ph.chosen { border: 2px solid var(--green); background: #e8f5ec; }
 .pv-pharm-status { margin-top: 0.6rem; font-size: 1.05rem; }
 .pv-pharm-status.ok { color: var(--green); font-weight: 700; }
@@ -138,7 +144,58 @@ html.big-text .pv-play { font-size: 1.7rem; }
 .pv-cost h2 { margin: 0 0 0.3rem; font-size: 1.15rem; }
 .pv-cost-sum { margin: 0 0 0.7rem; font-size: 1.1rem; font-weight: 600; }
 .pv-cost-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.pv-cost-btn { font: inherit; font-weight: 700; border-radius: 12px; padding: 0.6rem 1rem; background: #0e6b63; color: #fff; border: 1px solid #0e6b63; text-decoration: none; cursor: pointer; }
+.pv-cost-btn { font: inherit; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; text-align: center; line-height: 1.3; min-height: 52px; border-radius: 12px; padding: 0.6rem 1rem; background: #0e6b63; color: #fff; border: 1px solid #0e6b63; text-decoration: none; cursor: pointer; }
 .pv-cost-btn.alt { background: #fff; color: #0e6b63; }
-.pv-cost-status { margin: 0.6rem 0 0; font-weight: 600; } .pv-cost-status:empty, .pv-cost-note:empty { display: none; }
+.pv-cost-status { margin: 0.6rem 0 0; font-weight: 600; font-size: 1.05rem; line-height: 1.4; } .pv-cost-status:empty, .pv-cost-note:empty { display: none; }
 .pv-cost-note { margin: 0.4rem 0 0; color: #5e7377; }
+
+/* Devanagari sits smaller than Latin at the same size: give Marathi and Hindi a little more. */
+html:lang(mr) body, html:lang(hi) body { font-size: 20px; }
+html.big-text:lang(mr) body, html.big-text:lang(hi) body { font-size: 25px; }
+.pv-rem-head .pv-btn-link { font-size: 1rem; }
+
+/* Small phones (360-414px), large text and long Devanagari words: nothing may push the page sideways. */
+.pv-langs button, .pv-tb-nums button, .pv-wa, .pv-btn-link, .pv-play { line-height: 1.25; }
+.pv-tb-nums button { color: var(--ink); }
+.pv-wa { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .pv-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "who big" "langs langs"; align-items: center; padding: 0.8rem 1rem; }
+  .pv-head > div:first-child { grid-area: who; min-width: 0; }
+  .pv-big { grid-area: big; align-self: start; min-height: 52px; min-width: 56px; }
+  .pv-langs { grid-area: langs; }
+  .pv-langs button { padding: 0.5rem 0.3rem; }
+  .pv-main { padding: 0.8rem 0.9rem 2rem; }
+  .pv-name { font-size: 1.5rem; }
+  .med { padding: 0.8rem 0.8rem; }
+  .chart { gap: 0.4rem; }
+  .slot { font-size: 0.9rem; }
+  .pv-docs { margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .pv-docs .pv-btn-link { justify-content: center; }
+  html:lang(mr) body, html:lang(hi) body { font-size: 21px; }
+  .pv-tb, .pv-ask, .pv-share, .pv-pharm, .pv-rem, .pv-refill, .pv-cost { padding: 0.9rem 0.8rem; }
+  .pv-tb-actions { flex-direction: column; align-items: stretch; }
+  .pv-tb-actions .pv-mic { align-self: center; }
+  .pv-tb-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .pv-ask-row, .pv-pharm-pin { gap: 0.4rem; }
+  .pv-ask-row .pv-mic, .pv-pharm-pin .pv-mic { width: 56px; height: 56px; font-size: 1.5rem; }
+  .pv-cost-actions { flex-direction: column; }
+  .pv-cost-btn { width: 100%; min-height: 56px; }
+  .pv-share-links { flex-direction: column; }
+  .pv-share-links > * { justify-content: center; }
+  .pv-rem-grid { grid-template-columns: minmax(0, 1fr); }
+  .pv-rem-head .pv-btn-link { width: 100%; justify-content: center; }
+  .pv-blocked { padding: 0.8rem; }
+  .pv-emergency a.pv-call { width: 100%; justify-content: center; }
+  html.big-text .pv-name { font-size: 1.45rem; }
+  html.big-text .med h3 { font-size: 1.45rem; }
+  html.big-text .slot { font-size: 0.85rem; }
+  html.big-text .slot .ico { font-size: 2.1rem; }
+  html.big-text .pv-play { font-size: 1.55rem; }
+  html.big-text .pv-langs button { font-size: 0.95rem; }
+}
+@media (max-width: 380px) {
+  .pv-head { padding: 0.7rem 0.8rem; }
+  .pv-main { padding: 0.7rem 0.7rem 2rem; }
+  .med { padding: 0.7rem 0.6rem; }
+  .say { width: 52px; height: 52px; font-size: 1.4rem; }
+}

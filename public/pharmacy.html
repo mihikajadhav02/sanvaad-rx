@@ -4,51 +4,192 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Prescriptions sent to your pharmacy (demo)</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;500;600;700&display=swap">
+<meta name="theme-color" content="#0e6b63">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-any-192.png">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<script>try { if (localStorage.getItem('sanvaad.bigText') === '1') document.documentElement.classList.add('big-text'); } catch {}</script>
 <style>
-  :root { --teal:#0e6b63; --ink:#132a2e; --muted:#5e7377; --line:#dbe3e2; --desk:#eef3f2; }
-  * { box-sizing:border-box; } body { margin:0; font-family:'Mukta',system-ui,sans-serif; background:var(--desk); color:var(--ink); }
-  header { background:#fff; border-bottom:1px solid var(--line); padding:0.8rem 1.1rem; }
-  header h1 { font-size:1.15rem; margin:0; } header p { margin:0; color:var(--muted); font-size:0.86rem; }
+  /* The chemist's counter phone: big status buttons, readable list, Devanagari friendly, system fonts only. */
+  /* Devanagari draws smaller than Latin at the same size: the device's own Devanagari font, 12% larger
+     (Marathi and Hindi letters only; English and digits keep the system font). No download. */
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 400; src: local('Noto Sans Devanagari'), local('NotoSansDevanagari-Regular'), local('Noto Sans Devanagari Regular'), local('Kohinoor Devanagari Regular'), local('KohinoorDevanagari-Regular'), local('Mangal'), local('Nirmala UI'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 600; src: local('Noto Sans Devanagari SemiBold'), local('NotoSansDevanagari-SemiBold'), local('Noto Sans Devanagari Medium'), local('Kohinoor Devanagari Medium'), local('KohinoorDevanagari-Medium'), local('Nirmala UI Semibold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  @font-face { font-family: 'Sanvaad Devanagari'; font-weight: 700; src: local('Noto Sans Devanagari Bold'), local('NotoSansDevanagari-Bold'), local('Kohinoor Devanagari Bold'), local('KohinoorDevanagari-Semibold'), local('Mangal Bold'), local('Nirmala UI Bold'); unicode-range: U+0900-097F, U+1CD0-1CFF, U+200C-200D, U+A8E0-A8FF; size-adjust: 112%; }
+  :root { --teal:#0e6b63; --ink:#132a2e; --muted:#53686c; --line:#dbe3e2; --desk:#eef3f2; }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body { margin:0; font-family:'Sanvaad Devanagari',system-ui,-apple-system,'Segoe UI','Noto Sans','Noto Sans Devanagari','Kohinoor Devanagari','Devanagari Sangam MN','Mangal',sans-serif; background:var(--desk); color:var(--ink); font-size:18px; line-height:1.5; overflow-wrap:break-word; }
+  html.big-text body { font-size:23px; }
+  html:lang(mr) body, html:lang(hi) body { font-size:19px; }
+  html.big-text:lang(mr) body, html.big-text:lang(hi) body { font-size:24px; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:0.7rem 1rem; display:flex; gap:0.6rem 1rem; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  header > div:first-child { min-width:0; flex:1 1 16rem; }
+  header h1 { font-size:1.25rem; line-height:1.3; margin:0; overflow-wrap:anywhere; }
+  header p { margin:0.1rem 0 0; color:var(--muted); font-size:0.85rem; }
+  .tools { display:flex; gap:0.5rem; align-items:center; }
+  .langs { display:inline-flex; border:1px solid var(--line); border-radius:12px; overflow:hidden; background:#fff; }
+  .langs button, .big { font:inherit; font-size:0.95rem; line-height:1.25; border:0; background:#fff; color:var(--ink); padding:0.45rem 0.8rem; min-height:48px; cursor:pointer; }
+  .langs button[aria-pressed="true"] { background:var(--teal); color:#fff; }
+  .big { font-weight:800; min-width:52px; border:1px solid var(--line); border-radius:12px; }
+  .big[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:var(--teal); }
   main { max-width:760px; margin:0 auto; padding:1rem; }
-  .order { background:#fff; border-radius:14px; padding:0.9rem 1rem; margin-bottom:0.7rem; box-shadow:0 1px 2px rgb(19 42 46/6%); }
-  .top { display:flex; justify-content:space-between; gap:0.8rem; align-items:baseline; flex-wrap:wrap; }
-  .who { font-weight:700; font-size:1.05rem; } .when { color:var(--muted); font-size:0.85rem; }
-  ul { margin:0.5rem 0; padding-left:1.1rem; } li { margin:0.15rem 0; }
-  .steps { display:flex; gap:0.4rem; flex-wrap:wrap; }
-  .steps button { font:inherit; font-weight:600; border:1px solid var(--line); background:#fff; border-radius:999px; padding:0.35rem 0.9rem; cursor:pointer; color:var(--muted); }
+  .order { background:#fff; border-radius:14px; padding:0.9rem 1rem; margin-bottom:0.8rem; box-shadow:0 1px 2px rgb(19 42 46/6%); border-left:5px solid #f59e0b; }
+  .order.st-ready { border-left-color:var(--teal); }
+  .order.st-collected { border-left-color:#c9d2d3; }
+  .top { display:flex; justify-content:space-between; gap:0.2rem 0.8rem; align-items:baseline; flex-wrap:wrap; }
+  .who { font-weight:700; font-size:1.1rem; overflow-wrap:anywhere; } .when { color:var(--muted); font-size:0.88rem; }
+  ul { margin:0.5rem 0 0.7rem; padding-left:1.2rem; } li { margin:0.2rem 0; overflow-wrap:anywhere; }
+  .steps { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:0.4rem; }
+  .steps button { font:inherit; font-size:1rem; line-height:1.25; font-weight:600; border:1px solid var(--line); background:#fff; border-radius:12px; padding:0.4rem 0.3rem; min-height:52px; cursor:pointer; color:var(--muted); }
   .steps button[aria-pressed="true"] { background:var(--teal); color:#fff; border-color:var(--teal); }
-  .empty { color:var(--muted); text-align:center; padding:2rem; }
-  .note { color:var(--muted); font-size:0.82rem; }
+  .empty { color:var(--muted); text-align:center; padding:2rem 1rem; }
+  .note { color:var(--muted); font-size:0.85rem; }
+  :focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+  @media (max-width:560px) {
+    header { padding:0.6rem 0.8rem; }
+    .tools { width:100%; display:grid; grid-template-columns:minmax(0,1fr) auto; }
+    .langs { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); }
+    .langs button { padding:0.45rem 0.2rem; }
+    main { padding:0.7rem; }
+    .order { padding:0.8rem 0.7rem; }
+  }
+  @media (max-width:420px) {
+    html.big-text .steps { grid-template-columns:minmax(0,1fr); }
+  }
 </style>
 </head>
 <body>
-<header><h1 id="ph">Your pharmacy</h1><p>Prescriptions patients chose to send here · updates every few seconds · demo</p></header>
+<header>
+  <div><h1 id="ph">Your pharmacy</h1><p id="t-sub">Prescriptions patients chose to send here · updates every few seconds · demo</p></div>
+  <div class="tools">
+    <div class="langs" role="group" aria-label="Language">
+      <button type="button" data-lang="mr" lang="mr" aria-pressed="false">मराठी</button>
+      <button type="button" data-lang="hi" lang="hi" aria-pressed="false">हिंदी</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="true">English</button>
+    </div>
+    <button type="button" class="big" id="big" aria-pressed="false" aria-label="Larger text" title="Larger text">A+</button>
+  </div>
+</header>
 <main>
-  <div id="orders"><div class="empty">Loading…</div></div>
-  <p class="note">Only the medicine list and the patient's first name reach the pharmacy. The patient chooses the pharmacy; the doctor does not. No login: this private link is the pharmacy's view (demo).</p>
+  <div id="orders" aria-live="polite"><div class="empty">Loading…</div></div>
+  <p class="note" id="t-note">Only the medicine list and the patient's first name reach the pharmacy. The patient chooses the pharmacy; the doctor does not. No login: this private link is the pharmacy's view (demo).</p>
 </main>
 <script type="module">
 const id = location.pathname.split('/').pop();
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const LABEL = { received: 'New', ready: 'Ready for pickup', collected: 'Collected' };
-const time = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
-async function load() {
-  const r = await fetch(`/api/pharmacy/${encodeURIComponent(id)}/orders`);
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) { document.getElementById('orders').innerHTML = `<div class="empty">${esc(j.error || 'Not found')}</div>`; return; }
-  document.getElementById('ph').textContent = j.pharmacy.name;
-  document.getElementById('orders').innerHTML = j.orders.length ? j.orders.map((o) => `<div class="order" data-id="${esc(o.id)}">
-    <div class="top"><span class="who">${esc(o.patient)}</span><span class="when">${esc(time(o.at))}${o.choice ? ` · ${o.choice === 'brand' ? 'brands as prescribed' : 'generics'}` : ''}</span></div>
-    <ul>${o.items.map((i) => `<li><b>${esc(i.generic)}</b> ${esc(i.strength || '')} · ${esc(i.quantity)}${i.brand ? ` <span class="note">(${esc(i.brand)})</span>` : ''}</li>`).join('')}</ul>
-    <div class="steps">${Object.entries(LABEL).map(([k, l]) => `<button type="button" data-status="${k}" aria-pressed="${o.status === k}">${l}</button>`).join('')}</div>
-  </div>`).join('') : '<div class="empty">No prescriptions yet today.</div>';
+// mr / hi: for native-speaker review.
+const T = {
+  en: {
+    title: 'Prescriptions sent to your pharmacy (demo)', ph: 'Your pharmacy', sub: 'Prescriptions patients chose to send here · updates every few seconds · demo',
+    note: "Only the medicine list and the patient's first name reach the pharmacy. The patient chooses the pharmacy; the doctor does not. No login: this private link is the pharmacy's view (demo).",
+    loading: 'Loading…', empty: 'No prescriptions yet today.', notFound: 'Pharmacy not found. Please check the link.', offline: 'Could not reach the clinic. Retrying…',
+    status: { received: 'New', ready: 'Ready for pickup', collected: 'Collected' }, statusOf: (n) => `Status for ${n}`,
+    brand: 'brands as prescribed', generic: 'generics', lang: 'Language', big: 'Larger text',
+    qty: { tablets: 'tablets', capsules: 'capsules', bottle: 'bottle', asPrescribed: 'as prescribed' },
+  },
+  hi: {
+    title: 'आपकी दुकान पर भेजे गए पर्चे (डेमो)', ph: 'आपकी दुकान', sub: 'मरीज़ों ने यहां भेजे पर्चे · हर कुछ सेकंड में अपडेट · डेमो',
+    note: 'दुकान को सिर्फ़ दवाइयों की सूची और मरीज़ का पहला नाम मिलता है। दुकान मरीज़ चुनता है, डॉक्टर नहीं। लॉगिन नहीं: यह निजी लिंक ही दुकान का पेज है (डेमो)।',
+    loading: 'लोड हो रहा है…', empty: 'आज अभी तक कोई पर्चा नहीं आया।', notFound: 'यह दुकान नहीं मिली। कृपया लिंक जांचें।', offline: 'क्लिनिक से संपर्क नहीं हो पा रहा। फिर कोशिश कर रहे हैं…',
+    status: { received: 'नया', ready: 'लेने के लिए तैयार', collected: 'ले गए' }, statusOf: (n) => `${n} की स्थिति`,
+    brand: 'लिखे गए ब्रांड', generic: 'जेनेरिक', lang: 'भाषा', big: 'बड़े अक्षर',
+    qty: { tablets: 'गोलियां', capsules: 'कैप्सूल', bottle: 'बोतल', asPrescribed: 'जैसा लिखा है' },
+  },
+  mr: {
+    title: 'तुमच्या दुकानाला पाठवलेली औषधपत्रं (डेमो)', ph: 'तुमचं दुकान', sub: 'रुग्णांनी इथे पाठवलेली औषधपत्रं · दर काही सेकंदांनी अपडेट · डेमो',
+    note: 'दुकानाला फक्त औषधांची यादी आणि रुग्णाचं पहिलं नाव मिळतं. दुकान रुग्ण निवडतो, डॉक्टर नाही. लॉगिन नाही: ही खाजगी लिंक हेच दुकानाचं पान आहे (डेमो).',
+    loading: 'लोड होत आहे…', empty: 'आज अजून औषधपत्रं आली नाहीत.', notFound: 'हे दुकान सापडलं नाही. कृपया लिंक तपासा.', offline: 'क्लिनिकशी संपर्क होत नाही. परत प्रयत्न करत आहोत…',
+    status: { received: 'नवीन', ready: 'घेण्यासाठी तयार', collected: 'घेऊन गेले' }, statusOf: (n) => `${n}: स्थिती`,
+    brand: 'लिहिलेले ब्रँड', generic: 'जेनेरिक', lang: 'भाषा', big: 'मोठी अक्षरं',
+    qty: { tablets: 'गोळ्या', capsules: 'कॅप्सूल', bottle: 'बाटली', asPrescribed: 'लिहिल्याप्रमाणे' },
+  },
+};
+const STATUSES = ['received', 'ready', 'collected'];
+const params = new URLSearchParams(location.search);
+const pick = (l) => (T[l] ? l : null);
+let lang = pick(params.get('lang')) || (() => { try { return pick(localStorage.getItem('sanvaad.pharmacyLang')); } catch { return null; } })() || 'en';
+let data = null, error = null, lastHtml = '';
+const $ = (s) => document.querySelector(s);
+
+function qtyText(q) {
+  const t = T[lang].qty;
+  const m = /^(\d+) (tablets|capsules|bottle)$/.exec(String(q || ''));
+  if (m) return `${m[1]} ${t[m[2]]}`;
+  return q === 'as prescribed' ? t.asPrescribed : String(q || '');
 }
-document.getElementById('orders').addEventListener('click', async (e) => {
+const time = (iso) => new Date(iso).toLocaleTimeString(lang === 'en' ? 'en-IN' : `${lang}-IN`, { hour: 'numeric', minute: '2-digit' });
+// A new order arrives as "sent (demo)": that is the "New" step.
+const statusOf = (o) => (STATUSES.includes(o.status) ? o.status : 'received');
+
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.title = t.title;
+  $('#t-sub').textContent = t.sub;
+  $('#t-note').textContent = t.note;
+  $('.langs').setAttribute('aria-label', t.lang);
+  $('#big').title = t.big;
+  document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+  $('#ph').textContent = data?.pharmacy?.name || t.ph;
+  let html;
+  if (error) html = `<div class="empty">${esc(error === 'notFound' ? t.notFound : t.offline)}</div>`;
+  else if (!data) html = `<div class="empty">${esc(t.loading)}</div>`;
+  else if (!data.orders.length) html = `<div class="empty">${esc(t.empty)}</div>`;
+  else html = data.orders.map((o) => {
+    const st = statusOf(o);
+    return `<div class="order st-${st}" data-id="${esc(o.id)}">
+    <div class="top"><span class="who">${esc(o.patient)}</span><span class="when">${esc(time(o.at))}${o.choice ? ` · ${esc(o.choice === 'brand' ? t.brand : t.generic)}` : ''}</span></div>
+    <ul>${o.items.map((i) => `<li><b lang="en">${esc(i.generic)}</b> <span lang="en">${esc(i.strength || '')}</span> · ${esc(qtyText(i.quantity))}${i.brand ? ` <span class="note" lang="en">(${esc(i.brand)})</span>` : ''}</li>`).join('')}</ul>
+    <div class="steps" role="group" aria-label="${esc(t.statusOf(o.patient))}">${STATUSES.map((k) => `<button type="button" data-status="${k}" aria-pressed="${st === k}">${esc(t.status[k])}</button>`).join('')}</div>
+  </div>`;
+  }).join('');
+  // Polling must not rebuild an unchanged list: that would drop keyboard focus every few seconds.
+  if (html !== lastHtml) {
+    const focused = document.activeElement?.closest?.('[data-status]');
+    const keep = focused && [focused.closest('.order').dataset.id, focused.dataset.status];
+    $('#orders').innerHTML = html;
+    lastHtml = html;
+    if (keep) document.querySelector(`.order[data-id="${CSS.escape(keep[0])}"] [data-status="${keep[1]}"]`)?.focus();
+  }
+}
+
+async function load() {
+  try {
+    const r = await fetch(`/api/pharmacy/${encodeURIComponent(id)}/orders`);
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 404) { error = 'notFound'; data = null; }
+    else if (!r.ok) error = 'offline';
+    else { error = null; data = j; }
+  } catch {
+    error = 'offline';
+  }
+  render();
+}
+
+function setBig(on) {
+  document.documentElement.classList.toggle('big-text', on);
+  $('#big').setAttribute('aria-pressed', String(on));
+  try { localStorage.setItem('sanvaad.bigText', on ? '1' : '0'); } catch {}
+}
+$('#big').setAttribute('aria-pressed', String(document.documentElement.classList.contains('big-text')));
+$('#big').addEventListener('click', () => setBig(!document.documentElement.classList.contains('big-text')));
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => {
+  lang = b.dataset.lang;
+  try { localStorage.setItem('sanvaad.pharmacyLang', lang); } catch {}
+  params.set('lang', lang);
+  history.replaceState(null, '', `${location.pathname}?${params}`);
+  render();
+}));
+$('#orders').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-status]'); if (!b) return;
-  await fetch(`/api/pharmacy/orders/${encodeURIComponent(b.closest('.order').dataset.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.status }) });
+  // Show the tap at once; the server's answer follows.
+  b.closest('.steps').querySelectorAll('[data-status]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  b.closest('.order').className = `order st-${b.dataset.status}`;
+  await fetch(`/api/pharmacy/orders/${encodeURIComponent(b.closest('.order').dataset.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: b.dataset.status }) }).catch(() => {});
   load();
 });
+render();
 load(); setInterval(load, 5000);
 </script>
 </body>
