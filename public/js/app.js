@@ -1122,6 +1122,7 @@ function renderAll() {
   const token = state.queue.find((q) => q.id === p.id)?.token;
   $('#consult-token').textContent = `Token ${token ?? ''} · ${LANG_LABEL[p.language] || p.language}`;
   renderConsultAlerts();
+  renderHistoryPeek();
   $('#consult-name').textContent = p.name;
   $('#card-empty').hidden = true;
   $('#card').hidden = false;
@@ -3074,6 +3075,19 @@ if (!document.body.dataset.tab) setTab('queue');
 
 // Patient history (the health card): a column you open with "History" ( ] ), hidden by default so the
 // prescription has the room. Allergies never hide: they sit as a red chip under the patient's name.
+/** The line under the patient's name: the last visit in a few words, and how many there are. */
+function renderHistoryPeek() {
+  const el = document.getElementById('history-peek-text');
+  if (!el) return;
+  const c = state.card;
+  const v = c?.recentVisits || [];
+  const meds = c?.currentMeds?.filter((m) => !m.course).length || 0;
+  const parts = v.length
+    ? [`Last visit ${fmtDate(v[0].date, { short: true })}${v[0].complaint ? `: ${v[0].complaint}` : ''}`, v.length > 1 ? `${v.length} past visits` : '']
+    : [c?.header?.isNew ? 'New patient' : 'No past visits recorded'];
+  if (meds) parts.push(`${meds} regular medicine${meds > 1 ? 's' : ''}`);
+  el.textContent = parts.filter(Boolean).join(' · ');
+}
 function renderConsultAlerts() {
   const a = state.card?.alerts?.allergies || [];
   $('#consult-alerts').innerHTML = a.length
@@ -3085,7 +3099,8 @@ function setHistoryShown(on, { remember = true } = {}) {
   const b = document.getElementById('btn-history');
   if (b) {
     b.setAttribute('aria-expanded', String(on));
-    b.textContent = on ? 'Hide history' : 'History';
+    const act = document.getElementById('history-peek-action');
+    if (act) act.textContent = on ? 'Hide history' : 'Show history';
   }
   if (remember) try { localStorage.setItem('sanvaad.historyShown', on ? '1' : '0'); } catch {}
 }
