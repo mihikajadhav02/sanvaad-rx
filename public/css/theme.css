@@ -446,3 +446,14 @@ button, input, select, textarea { font-family: inherit; }
 }
 /* Patient name: the clinic's own sans, bold, not a literary serif. */
 .consult-name { font-family: var(--font-ui); font-weight: 700; font-size: 1.8rem; letter-spacing: -0.015em; }
+
+/* Collapsed queue: say what the column is, keep "+ New patient" one tap away. */
+@media (min-width: 761px) {
+  body.queue-collapsed .queue-panel .panel-head { flex-direction: column; gap: 0.35rem; }
+  body.queue-collapsed .queue-panel .panel-head h2 { display: block; font-size: 0.72rem; font-weight: 600; color: var(--muted); margin: 0; text-align: center; }
+  body.queue-collapsed .queue-panel .panel-head h2::before { content: ""; display: block; width: 22px; height: 22px; margin: 0 auto 2px; background: var(--teal);
+    -webkit-mask: var(--i-users) center / contain no-repeat; mask: var(--i-users) center / contain no-repeat; }
+  body.queue-collapsed #btn-new-patient { display: flex; align-items: center; justify-content: center; text-align: center; gap: 0; min-width: 0; max-width: 44px; width: 44px; height: 44px; padding: 0; margin: 0.5rem auto 0; border-radius: 50%;
+    font-size: 0; background: var(--teal); color: #fff; border: 0; }
+  body.queue-collapsed #btn-new-patient::before { content: "+"; width: 100%; text-align: center; font-size: 1.6rem; line-height: 1; font-weight: 500; }
+}
