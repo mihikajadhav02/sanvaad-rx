@@ -1,7 +1,5 @@
 // End-of-day summary ("Aaj ka summary"): patients seen, prescription time, safety catches,
-// documents, teach-back, patient questions, orders, and overdue / due-soon follow-ups and tests.
-
-import { todayISO } from './store.js';
+// documents, patient questions, prescriptions sent to a pharmacy, and overdue / due-soon follow-ups and tests.
 
 const MONTHS = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -51,7 +49,6 @@ export function computeDaySummary(db, today) {
   const fastest = visits.filter((v) => Number.isFinite(v.durationMs)).sort((a, b) => a.durationMs - b.durationMs)[0];
   const raised = (v) => v.flagsRaised || v.flags || [];
   const docs = visits.flatMap((v) => v.draft.documents || []);
-  const tb = visits.filter((v) => v.teachback);
   const sessions = visits.map((v) => db.sessions[v.id]).filter(Boolean);
   const questions = sessions.flatMap((s) => s.questions || []);
 
@@ -80,16 +77,15 @@ export function computeDaySummary(db, today) {
     certificates: docs.filter((d) => /certificate/.test(d.kind)).length,
     referrals: docs.filter((d) => d.kind === 'referral').length,
     labOrders: visits.filter((v) => (v.draft.tests || []).length).length,
-    teachback: { asked: tb.length, understood: tb.filter((v) => v.teachback.passed).length },
     questions: {
-      answered: questions.filter((q) => q.answered && q.intent !== 'pharmacy').length,
+      answered: questions.filter((q) => q.answered).length,
       toDoctor: questions.filter((q) => !q.answered).length,
       answeredByDoctor: questions.filter((q) => q.status === 'doctor').length,
       // Every question still waiting for the doctor, from any day: the doctor's to-do list.
       unanswered: Object.values(db.sessions || {}).flatMap((s) => (s.questions || []).filter((q) => q.status === 'pending').map((q) => ({ patient: name(s.patientId), patientId: s.patientId, visitId: s.id, id: q.id, text: q.text, en: q.enAI || q.en || null, at: q.at }))),
     },
-    // `at` is a UTC timestamp: compare its local (clinic) date, or orders placed 00:00–05:30 IST count as yesterday.
-    orders: (db.orders || []).filter((o) => o.at && todayISO(new Date(o.at)) === today).length,
+    // Visits where the patient named a shop and the clinic recorded it.
+    toPharmacy: visits.filter((v) => v.pharmacy?.name).length,
     voiceNotes: {
       plays: visits.reduce((n, v) => n + (v.plays || []).filter((x) => x.kind !== 'answer').length, 0),
       patients: visits.filter((v) => (v.plays || []).some((x) => x.kind !== 'answer')).length,
@@ -99,7 +95,7 @@ export function computeDaySummary(db, today) {
       onTime: visits.reduce((n, v) => n + (v.followUpAttendance || []).filter((a) => a.onTime).length, 0),
     },
     due,
-    visits: visits.map((v) => ({ patient: name(v.patientId), ms: v.durationMs, teachback: v.teachback ? v.teachback.passed : null })),
+    visits: visits.map((v) => ({ patient: name(v.patientId), ms: v.durationMs, pharmacy: v.pharmacy?.name || null })),
   };
 }
 
@@ -114,7 +110,6 @@ export function daySummarySpeech(s) {
   parts.push(`${s.allergiesCaught} allergy pakdi, ${s.safetyWarnings} safety warning.`);
   const d = [s.certificates && `${s.certificates} certificate`, s.referrals && `${s.referrals} referral`, s.labOrders && `${s.labOrders} lab order`].filter(Boolean);
   if (d.length) parts.push(`${d.join(', ')}.`);
-  if (s.teachback.asked) parts.push(`Teach-back: ${s.teachback.asked} mein se ${s.teachback.understood} ne samjha.`);
   if (s.voiceNotes.patients) parts.push(`${s.voiceNotes.patients} patient ne voice note suna.`);
   if (s.followUps.due) parts.push(`Follow-up: ${s.followUps.due} mein se ${s.followUps.onTime} time pe aaye.`);
   const open = s.questions?.unanswered || [];

@@ -151,23 +151,26 @@ test('after all six samples: "Aaj ka summary" matches the demo script', async ()
   assert.equal(c.daySummary.summary.seen, 6);
 });
 
-test('Priya orders her medicines by voice: pincode, picks "doosra", order sent (demo)', async () => {
+test('Priya names her medical shop; the clinic records it and sends the shop the prescription (no pincode, no cart)', async () => {
+  const P = seed.patients.find((p) => p.id === 'p-priya');
+  assert.equal(P.demo.namesShop, 'Karve Road Chemists');
+  assert.equal('thenPatientSays' in P.demo, false);
   const open = await post('/visits/open/p-priya', { fresh: true });
   const id = open.visit.id;
   await post(`/visits/${id}/utterance`, { text: 'UTI template lagao.' });
   await post(`/visits/${id}/approve`);
-  const q = await post(`/visits/${id}/question`, { text: 'Dawai mangwa do.' });
-  assert.equal(q.intent, 'pharmacy');
-  assert.equal(q.answer, 'Apna pincode bataiye.');
-  assert.equal(q.pincodeOnRecord, '411038');
-  const pin = await post('/pharmacy/pincode', { text: 'char ek ek zero teen aath', lang: 'hg' });
-  assert.equal(pin.pincode, '411038');
-  assert.deepEqual(pin.pharmacies.map((x) => x.name), ['Shree Medical (demo)', 'Karve Road Chemists (demo)', 'Jan Aushadhi Kendra, Kothrud (demo)']);
-  assert.ok(pin.pharmacies.every((x) => !('fee' in x) && !('commission' in x)));
-  const o = await post(`/visits/${id}/pharmacy/order`, { text: 'doosra', pincode: '411038', lang: 'hg' });
-  assert.equal(o.order.pharmacy, 'Karve Road Chemists (demo)');
-  assert.equal(o.order.chosenBy, 'patient');
-  assert.deepEqual(Object.keys(o.order.items[0]), ['generic', 'brand', 'strength', 'form', 'quantity']);
-  assert.equal(o.say, 'Order bhej diya (demo). Karve Road Chemists (demo) 45 minute mein dawai ghar pahuncha dega.');
-  assert.equal((await post(`/visits/${id}/pharmacy/order`, { text: 'koi bhi', pincode: '411038' })).status, 422);
+  await post(`/visits/${id}/confirm`, { answer: 'yes' });
+  const r = await post(`/visits/${id}/pharmacy`, { name: P.demo.namesShop });
+  assert.equal(r.pharmacy.name, 'Karve Road Chemists');
+  assert.equal(r.pharmacy.phone, '+91 90000 00072');
+  const lines = r.pharmacy.wa.text.split('\n').slice(1);
+  const v = (await get(`/visits/${id}`)).visit;
+  assert.equal(lines.length, v.draft.medicines.length);
+  for (const [i, m] of v.draft.medicines.entries()) {
+    assert.ok(lines[i].startsWith(`${i + 1}. ${m.generic.toUpperCase()}`), lines[i]);
+    if (m.brand) assert.ok(lines[i].includes(`(${m.brand})`), `brand kept: ${lines[i]}`);
+  }
+  assert.doesNotMatch(r.pharmacy.wa.text, /₹|price|cheaper|generic|order/i);
+  const share = await get(`/visits/${id}/share?lang=en`);
+  assert.match(share.message, /🏪 Medicines being kept ready at Karve Road Chemists\./);
 });

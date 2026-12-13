@@ -4,13 +4,13 @@ You are building a working prototype of a voice-first healthcare product for Ind
 
 Before writing code: read this whole brief, then reply with a short plan (stack, folder layout, phase list) and any questions that would change the architecture. Then start Phase 1 without waiting if nothing is blocking.
 
-The repo already contains `demo-data/seed.json` and `demo-data/DEMO_PATIENTS.md`. Read both first. They define the demo doctor, six queued patients, three templates and three demo pharmacies, and each patient's `demo` block is an acceptance test.
+The repo already contains `demo-data/seed.json` and `demo-data/DEMO_PATIENTS.md`. Read both first. They define the demo doctor, six queued patients, three templates and three demo medical shops (with WhatsApp numbers), and each patient's `demo` block is an acceptance test.
 
 ---
 
 ## 1. The product in one paragraph
 
-In a busy Indian OPD the doctor has about two minutes per patient and handwrites the prescription. Handwriting is often illegible, patients (often elderly, often unable to read English) leave unsure how to take their medicines, and there is no history, so allergies and past treatment get missed. Sanvaad Rx lets the doctor **speak the consultation** (Marathi, Hindi, Hinglish or English) while the patient describes symptoms in their own language. The app drafts a structured prescription, **reads it back**, lets the doctor **correct it by voice**, **catches safety problems** (allergies, child doses, risky combinations), prints a clean **A4 prescription with generic names in CAPITALS and the brand in brackets**, **explains the dosing aloud to the patient in their language**, checks they understood (**teach-back**), and keeps a one-screen **health card** ("medical resume") for the next visit.
+In a busy Indian OPD the doctor has about two minutes per patient and handwrites the prescription. Handwriting is often illegible, patients (often elderly, often unable to read English) leave unsure how to take their medicines, and there is no history, so allergies and past treatment get missed. Sanvaad Rx lets the doctor **speak the consultation** (Marathi, Hindi, Hinglish or English) while the patient describes symptoms in their own language. The app drafts a structured prescription, **reads it back**, lets the doctor **correct it by voice**, **catches safety problems** (allergies, child doses, risky combinations), prints a clean **A4 prescription with generic names in CAPITALS and the brand in brackets**, **explains the dosing aloud to the patient in their language**, sends the prescription to the medical shop the patient names, and keeps a one-screen **health card** ("medical resume") for the next visit.
 
 Primary users: general physicians in high-volume clinics in **Pune and Mumbai**, seeing 40+ patients a day. Patients speak **Marathi, Hindi, Hinglish or English**, often mixing languages mid-sentence.
 
@@ -70,7 +70,6 @@ A header shows the doctor, the clinic, the provider status chip and a **timer** 
 - dosing explanation in the patient's language;
 - a dose chart with sun/sun-high/moon icons for morning, afternoon and night;
 - buttons to play the explanation and ask a question by voice;
-- the teach-back result;
 - a WhatsApp share button.
 
 **D. End-of-day summary** (see section 9).
@@ -127,23 +126,13 @@ All spoken commands work in Hinglish, Marathi or English; handle both Roman scri
     - tests, advice, follow-up, signature line;
     - footer: "Generic medicines with the same salt and strength may be used."
 11. **Patient explanation:** after approval the app speaks dosing to the patient slowly in their language. For example, in Marathi: "पॅरासिटामॉल, जी डोलो नावाने मिळते: सकाळी, दुपारी आणि रात्री एक-एक गोळी, जेवणानंतर, पाच दिवस." Use fixed, reviewed templates (section 9), never free LLM text, for anything the patient hears about doses.
-12. **Teach-back:**
-    - The app asks the patient one question about the most important medicine, e.g. Marathi "ही गोळी दिवसातून किती वेळा घ्यायची?".
-    - It checks the spoken answer against the prescription and accepts numbers or words in any of the three languages.
-    - It shows ✓ understood or ✗ (then repeats the explanation once).
-    - Store the result on the visit; the day summary counts it.
+12. **Medicines from which shop?** After confirmation the clinic screen asks this one question. The **patient** names the shop; the clinic only records it (the doctor never chooses a pharmacy). The shop gets a `wa.me` link the clinic taps to send: the medicines exactly as prescribed, brand names included, with no substitutes, prices or cart. Seeded shops have WhatsApp numbers; for any other shop the clinic can type one, or WhatsApp asks which chat. Automatic sending (WhatsApp Business API) is out of scope.
 13. **Share:**
-    - Generate the patient message in their language (text plus the dose chart) and a WhatsApp share link (`https://wa.me/<phone>?text=...`) for the patient and any family member with `getsMessages: true`.
+    - Generate the patient message in their language (text plus the dose chart, and one line "Medicines being kept ready at <shop>" when a shop was named) and a WhatsApp share link (`https://wa.me/<phone>?text=...`) for the patient and any family member with `getsMessages: true`.
     - With the OpenAI key, also generate an MP3 voice note and offer a download link.
     - Real WhatsApp Business sending is out of scope for now.
 14. **Patient question** (patient view or panel): the patient asks by voice, e.g. "Ye goli khaane se pehle leni hai ya baad mein?" / "ही गोळी कधी घ्यायची?". Answer **only from this patient's approved prescription** using fixed templates. Anything else gets "Yeh sawaal main doctor ko bhej deti hoon" and is added to the patient's pending items.
-15. **Pharmacy (optional step):**
-    - The patient says "Dawai mangwa do".
-    - The app asks for the pincode by voice and shows the demo pharmacies from the seed with distance, delivery and ETA.
-    - The patient picks by name or number ("doosra", "Jan Aushadhi").
-    - It shows "Order sent (demo)".
-    - The doctor never chooses the pharmacy or sees any fee.
-16. **Next patient:** "Agla patient" saves everything, updates the health card (new medicines, vitals, visit line, pending follow-up), and opens the next token.
+15. **Next patient:** "Agla patient" saves everything, updates the health card (new medicines, vitals, visit line, pending follow-up), and opens the next token.
 
 **Every one of these steps must also be possible with buttons and typing**, and the whole flow must work end to end with no keys in Chrome.
 
@@ -187,7 +176,7 @@ It updates automatically after each approved visit. "Ramesh ka summary" reads bo
 - patients seen and average prescription time (from the timers);
 - allergies caught and safety warnings raised;
 - certificates, referrals and lab orders made;
-- teach-back pass rate;
+- prescriptions sent to a shop the patient named;
 - overdue follow-ups and tests (e.g. Ramesh's HbA1c, Kamala's lipid profile).
 
 ---
@@ -231,8 +220,7 @@ Handle Roman-script Hinglish/Marathi **and** Devanagari transcripts (browser spe
 - food timing, duration and syrup amounts in ml;
 - "known as <brand>" phrasing;
 - the consent question;
-- the teach-back questions and accepted answers;
-- pharmacy prompts;
+- the "medicines being kept ready at <shop>" line;
 - "I'll send this question to the doctor".
 
 Mark Marathi lines "for native-speaker review" in a comment.
@@ -241,7 +229,7 @@ Mark Marathi lines "for native-speaker review" in a comment.
 
 ## 10. Demo mode (so anyone can see it working, even without a microphone)
 
-- On the workspace, add **"Play sample visit"** buttons for each seeded patient. Each one streams that patient's `demo` lines from `seed.json` into the transcript as if spoken (patient and doctor turns, about 40 ms per character), then runs the real pipeline: parse, safety, readback (TTS), correction, approval, print preview, explanation and teach-back with a simulated correct answer.
+- On the workspace, add **"Play sample visit"** buttons for each seeded patient. Each one streams that patient's `demo` lines from `seed.json` into the transcript as if spoken (patient and doctor turns, about 40 ms per character), then runs the real pipeline: parse, safety, readback (TTS), correction, approval, print preview, the shop the patient names (Priya's sample), and the explanation.
 - The six seeded patients must each produce exactly the outcome in their `demo.expected` field. Treat these as acceptance tests: add an automated test that runs each sample through the parser and safety rules and checks the expected flags and medicines.
 - "Reset demo data" restores the seed.
 
@@ -253,7 +241,7 @@ Mark Marathi lines "for native-speaker review" in a comment.
 - **Raw audio is never stored:** it is transcribed and discarded. Note in the settings screen that audio goes to OpenAI (with the key) or Google (Chrome's built-in speech) for transcription, and that a production deployment would use an India-hosted provider and a signed data-processing agreement.
 - Patient records are kept in the local store/volume; every read and write goes to an access log shown in settings.
 - A patient's record can be exported as JSON ("Mera record bhejo" / button).
-- No data is sold or shared; the pharmacy step only sends the medicine list to the pharmacy the patient chose.
+- No data is sold or shared; the prescription goes only to the medical shop the patient names, when the clinic taps Send.
 - All demo data is fictional.
 
 ---
@@ -273,7 +261,7 @@ Mark Marathi lines "for native-speaker review" in a comment.
 1. **Skeleton:** Express, frontend shell, health endpoint, seed loading, the queue and the health card rendering from the seed. Starts with no API keys.
 2. **Parser + safety + tests:** the rule-based parser, drug list with brands, safety rules, unit tests, seed-scenario tests passing.
 3. **Voice loop:** browser STT/TTS, mic button, push-to-talk, level meter, speaker toggle, consent, consultation transcript, "Prescription banao", readback, voice corrections, approval, the timer.
-4. **Outputs:** A4 prescription print, certificate, referral, lab order, patient explanation in mr/hi/en, teach-back, WhatsApp share, patient question answering, pharmacy demo, templates, "continue medicines", "agla patient", day summary, sample-visit buttons.
+4. **Outputs:** A4 prescription print, certificate, referral, lab order, patient explanation in mr/hi/en, WhatsApp share, patient question answering, "medicines from which shop?", templates, "continue medicines", "agla patient", day summary, sample-visit buttons.
 5. **OpenAI providers:** OpenAI speech-to-text, LLM extraction with validation and fallback, TTS with caching, status chip. Test each with and without the key.
 6. **Polish:** UI pass, empty and error states, final end-to-end check of all six seed visits.
 

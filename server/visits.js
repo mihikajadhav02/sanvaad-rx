@@ -11,10 +11,10 @@ import { checkSafety, canApprove } from './safety.js';
 import { changeReadback, fullReadback, cardSummary, FREQ_HINGLISH } from './readback.js';
 import { printName } from './drugs.js';
 import { pdfFilename } from './pdf.js';
-import { SIGNATURE_RE } from './print.js';
+import { SIGNATURE_RE, fmtDate } from './print.js';
 import { buildHealthCard } from './healthcard.js';
-import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, teachBackTarget, teachBackQuestion, TEACHBACK_RESULT, explainMedicine, PHRASES } from './lang.js';
-import { parseTimesPerDay, matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
+import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, PHRASES } from './lang.js';
+import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
@@ -24,7 +24,7 @@ import { isPrivacyQuestion } from './questions.js';
 import { answerQuestion, ESCALATE, shareMessage, shareTargets, waPhone, answerLang, isQuestion, questionGist, patientReply } from './questions.js';
 import { translateForDoctor } from './providers/openai-llm.js';
 import { findDangerSigns, EMERGENCY_TEXT } from './emergency.js';
-import { isOrderRequest, parsePincode, parsePharmacyChoice, pharmaciesFor, orderLines, PHARMACY_TEXT, optionLine, orderSent, cartFor, ORDER_STATUS, chemistMessage } from './pharmacy.js';
+import { parsePharmacyChoice, pharmaciesFor, PHARMACY_TEXT, orderSent, findPharmacy, pharmacyMessage } from './pharmacy.js';
 import { computeDaySummary, daySummarySpeech, computeHome } from './day.js';
 import { dosesPerDay } from './drugs.js';
 import { synthesize, cachedPath, VOICES, voiceFor, setTtsVoices, PREVIEW_TEXT } from './providers/openai-tts.js';
@@ -69,7 +69,8 @@ export function visitsRouter(store) {
       patientLanguage: p.language || 'en', languageSource: s.langLocked ? 'set by voice' : s.langDetected ? 'detected' : 'record',
       consent: s.consent, doctorOnly: s.consent?.answer === 'no',
       consentPrompt: { text: CONSENT_QUESTION[lang], lang, speechLang: SPEECH_LANG[lang], giver: consentGiver(p) },
-      transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags), teachback: s.teachback || null,
+      transcript: s.transcript, draft: s.draft, flags, canApprove: canApprove(flags),
+      pharmacy: s.confirmedAt ? shopFor(s) : null, // the shop the patient named, with its wa.me link
       missing: Object.fromEntries(s.draft.medicines.map((m) => [m.id, missingFields(m)])),
       emergency: s.emergency || [],
       watch: s.watch || [],
@@ -929,15 +930,13 @@ export function visitsRouter(store) {
     res.status(result.ok ? 200 : 409).json({ visit: view(s), approval: result });
   });
 
-  // ---- patient explanation (fixed templates) + teach-back ----
+  // ---- patient explanation (fixed templates) ----
   const LANGS = ['mr', 'hi', 'en'];
   function explanationFor(s, lang) {
     const p = db().patients[s.patientId];
     const L = LANGS.includes(lang) ? lang : p.language || 'en';
     const pub = published(s);
     const ex = buildExplanation(pub, p, L);
-    const target = teachBackTarget(pub);
-    const expected = target ? dosesPerDay(target.frequency) : null;
     return {
       ...ex,
       patient: { id: p.id, name: p.name, language: p.language || 'en', phone: p.phone || null },
@@ -950,10 +949,6 @@ export function visitsRouter(store) {
       aiVoiceNote: PHRASES.aiVoice[L],
       followUp: pub.followUp?.date || null,
       tests: pub.tests,
-      teachback: target
-        ? { medId: target.id, question: teachBackQuestion(target, L), expected, sampleAnswer: TEACHBACK_RESULT.answer[L](expected), line: explainMedicine(target, L) }
-        : null,
-      teachbackResult: s.teachback || null,
       confirmed: Boolean(s.confirmedAt),
       pdf: s.confirmedAt ? { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } : null,
       tts: providerStatus().providers.tts,
@@ -969,32 +964,6 @@ export function visitsRouter(store) {
     // Warm the voice cache so "Play" starts at once.
     if (ex.tts === 'openai' && published(s).medicines.length) synthesize(ex.fullText, ex.lang).catch(() => {});
     res.json(ex);
-  });
-
-  r.post('/visits/:id/teachback', (req, res) => {
-    const s = getSession(req, res);
-    if (!s) return;
-    const p = db().patients[s.patientId];
-    const lang = LANGS.includes(req.body?.lang) ? req.body.lang : p.language || 'en';
-    const target = teachBackTarget(published(s));
-    if (!target) return res.status(409).json({ error: 'No medicine to ask about.' });
-    const text = String(req.body?.text || '').slice(0, 500);
-    const heard = req.body?.count != null ? Number(req.body.count) : parseTimesPerDay(text);
-    const expected = dosesPerDay(target.frequency);
-    const passed = heard === expected;
-    const tb = (s.teachback ||= { medId: target.id, generic: target.generic, expected, attempts: [] });
-    tb.attempts.push({ at: new Date().toISOString(), answer: text || String(heard), heard, passed, source: req.body?.source || 'tap' });
-    tb.passed = passed;
-    tb.final = passed || tb.attempts.length >= 2;
-    const visit = db().visits.find((v) => v.id === s.id);
-    if (visit) visit.teachback = tb;
-    store.logAccess('teach-back', s.patientId, passed ? 'understood' : 'not yet');
-    store.save();
-    res.json({
-      passed, heard, expected, attempts: tb.attempts.length, retry: !passed && tb.attempts.length < 2,
-      say: passed ? `${TEACHBACK_RESULT.pass[lang]} ${TEACHBACK_RESULT.answer[lang](expected)}` : `${TEACHBACK_RESULT.fail[lang]} ${explainMedicine(target, lang)}`,
-      question: teachBackQuestion(target, lang), speechLang: SPEECH_LANG[lang],
-    });
   });
 
   // ---- the patient's own question, answered only from this prescription ----
@@ -1022,8 +991,6 @@ export function visitsRouter(store) {
     const L = answerLang(text, prefer || p.language);
     const out = urgent
       ? { answered: false, intent: 'danger-sign', lang: L, answer: EMERGENCY_TEXT[L] || EMERGENCY_TEXT.en, medIds: [] }
-      : isOrderRequest(text)
-      ? { answered: true, intent: 'pharmacy', lang: L, answer: PHARMACY_TEXT.askPin[L], medIds: [], next: 'pincode', pincodeOnRecord: p.pincode || null }
       : isPublished(s) ? answerQuestion(published(s), text, { lang: L }) : { answered: false, intent: 'not-approved', lang: L, answer: ESCALATE[L], medIds: [] };
     const entry = { id: newQid(), at: new Date().toISOString(), text, ...out, source, status: out.answered ? 'answered' : 'pending', en: questionGist(text), duringVisit: s.status !== 'approved' };
     if (!out.answered) {
@@ -1306,7 +1273,7 @@ export function visitsRouter(store) {
     if (!s) return;
     const p = db().patients[s.patientId];
     const phone = shareTargets(p)[0]?.phone || null;
-    const items = (s.questions || []).filter((q) => q.intent !== 'pharmacy').map((q) => {
+    const items = (s.questions || []).map((q) => {
       const answer = q.reply?.text || (q.answered ? q.answer : null);
       const lang = q.reply?.lang || q.lang;
       const msg = answer ? `❓ ${q.text}\n${ANSWER_HEAD[lang] || ANSWER_HEAD.en}: ${answer}` : null;
@@ -1352,7 +1319,8 @@ export function visitsRouter(store) {
     res.json({ plays: s.plays.length });
   });
 
-  // Refill: the patient says "haan" -> same pharmacy demo, items = regular medicines running out (30 days).
+  const PLANGS = ['mr', 'hi', 'en', 'hg'];
+  // Refill re-ordering (to be redesigned later): items = regular medicines running out (30 days).
   r.post('/patients/:id/refill-order', (req, res) => {
     const p = db().patients[req.params.id];
     if (!p) return res.status(404).json({ error: 'patient not found' });
@@ -1371,75 +1339,40 @@ export function visitsRouter(store) {
     res.json({ order, say: orderSent(ph, lang) });
   });
 
-  // ---- pharmacy demo: pincode -> nearby demo pharmacies -> patient picks -> order (demo) ----
-  const PLANGS = ['mr', 'hi', 'en', 'hg'];
-  r.post('/pharmacy/pincode', (req, res) => {
-    const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
-    const pincode = parsePincode(String(req.body?.text || ''));
-    if (!pincode) return res.status(422).json({ error: 'pincode not understood', say: PHARMACY_TEXT.notUnderstood[lang] });
-    const { pharmacies, exact } = pharmaciesFor(db().pharmacies || [], pincode);
-    const lines = pharmacies.map((ph, i) => optionLine(ph, i + 1, lang));
-    // No fees or commissions are shown anywhere; the doctor is not involved in the choice.
-    res.json({ pincode, exact, pharmacies: pharmacies.map(({ id, name, distanceKm, delivery, etaMinutes, note }) => ({ id, name, distanceKm, delivery, etaMinutes, note: note || null })), say: `${PHARMACY_TEXT.options[lang]} ${lines.join(' ')} ${PHARMACY_TEXT.pick[lang]}`, lines, pick: PHARMACY_TEXT.pick[lang] });
+  // ---- pharmacy: the patient names the shop, the clinic records it and sends it the prescription ----
+  /** The wa.me link for the shop the patient named (medicines exactly as on the confirmed prescription). */
+  function shopFor(s) {
+    if (!s.pharmacy) return null;
+    const p = db().patients[s.patientId];
+    const wa = pharmacyMessage({ shop: s.pharmacy, draft: published(s), patient: p, doctor: db().doctor, date: fmtDate(todayISO(new Date(s.approvedAt))) });
+    return { name: s.pharmacy.name, phone: s.pharmacy.phone || null, at: s.pharmacy.at, wa };
+  }
+  // Names only, A to Z: a typing aid for the shop the patient says, never a ranked suggestion.
+  r.get('/pharmacies', (_req, res) => {
+    res.json({ pharmacies: (db().pharmacies || []).map(({ id, name }) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)) });
   });
-
-  r.post('/visits/:id/pharmacy/order', (req, res) => {
+  r.post('/visits/:id/pharmacy', (req, res) => {
     const s = getSession(req, res);
     if (!s) return;
-    const p = db().patients[s.patientId];
-    const lang = PLANGS.includes(req.body?.lang) ? req.body.lang : 'en';
-    if (!isPublished(s)) return res.status(409).json({ error: 'The prescription must be approved first.' });
-    // "Order online" from the pre-filled cart page, or a nearby pharmacy the patient picked.
-    let ph;
-    if (req.body?.pharmacyId === 'online') ph = { id: 'online', name: 'Online pharmacy (demo)', delivery: true, etaMinutes: null };
-    else {
-      const { pharmacies } = pharmaciesFor(db().pharmacies || [], String(req.body?.pincode || ''));
-      const idx = req.body?.pharmacyId ? pharmacies.findIndex((x) => x.id === req.body.pharmacyId) : parsePharmacyChoice(String(req.body?.text || ''), pharmacies);
-      if (idx == null || idx < 0) return res.status(422).json({ error: 'choice not understood', say: `${PHARMACY_TEXT.notUnderstood[lang]} ${PHARMACY_TEXT.pick[lang]}` });
-      ph = pharmacies[idx];
+    if (!s.confirmedAt || s.amending) return res.status(409).json({ error: 'Confirm the prescription first.' });
+    if (!published(s).medicines.length) return res.status(409).json({ error: 'This prescription has no medicines.' });
+    if (typeof req.body?.name !== 'string' || !req.body.name.trim()) return res.status(400).json({ error: 'name: the shop the patient named.' });
+    const name = req.body.name.trim().replace(/\s+/g, ' ').slice(0, 80);
+    let phone = null;
+    if (req.body.phone != null && String(req.body.phone).trim()) {
+      const d = String(req.body.phone).replace(/[\s()+-]/g, '');
+      if (!/^\d{10,13}$/.test(d)) return res.status(400).json({ error: 'phone: 10 to 13 digits.' });
+      phone = String(req.body.phone).trim();
     }
-    // Only the medicine list goes to the pharmacy the patient chose (demo: nothing is sent anywhere).
-    const order = { id: `ord-${Date.now().toString(36)}`, visitId: s.id, patientId: p.id, pharmacyId: ph.id, pharmacy: ph.name, pincode: req.body?.pincode || null, items: orderLines(published(s)), at: new Date().toISOString(), status: 'sent (demo)', chosenBy: 'patient', heard: req.body?.text || null };
-    if (ph.id === 'online') order.choice = req.body?.choice === 'brand' ? 'brand' : 'generic';
-    (db().orders ||= []).push(order);
-    store.logAccess('pharmacy order (demo)', p.id, ph.name);
-    store.save();
-    const sayOnline = { mr: 'ऑर्डर दिली (डेमो). उद्या औषधं घरी येतील.', hi: 'ऑर्डर हो गया (डेमो)। कल दवाइयां घर आ जाएंगी।', en: 'Order placed (demo). Your medicines arrive tomorrow.', hg: 'Order ho gaya (demo). Kal dawaiyan ghar aa jayengi.' };
-    const chemist = ph.id === 'online' ? null : chemistMessage(ph, order, p.name, patientLink(req, s.id).replace(/\/p\/[\w-]+$/, `/pharmacy/${ph.id}`));
-    res.json({ order, say: ph.id === 'online' ? sayOnline[lang] || sayOnline.en : orderSent(ph, lang), chemist });
-  });
-
-  // ---- pre-filled cart (demo price estimates) and order status ----
-  r.get('/visits/:id/cart', (req, res) => {
-    const s = getSession(req, res);
-    if (!s) return;
-    if (!isPublished(s)) return res.status(409).json({ error: 'The prescription must be approved first.' });
-    const p = db().patients[s.patientId];
-    res.json({ patient: { name: p.name, language: p.language || 'en' }, doctor: db().doctor.name, ...cartFor(published(s)) });
-  });
-  r.get('/visits/:id/orders', (req, res) => {
-    const s = getSession(req, res);
-    if (!s) return;
-    res.json({ orders: (db().orders || []).filter((o) => o.visitId === s.id) });
-  });
-  // The chemist's own view: orders the patients chose to send to this pharmacy. A private link, no login.
-  r.get('/pharmacy/:pharmacyId/orders', (req, res) => {
-    const ph = req.params.pharmacyId === 'online' ? { id: 'online', name: 'Online pharmacy (demo)' } : (db().pharmacies || []).find((x) => x.id === req.params.pharmacyId);
-    if (!ph) return res.status(404).json({ error: 'Pharmacy not found.' });
-    const orders = (db().orders || []).filter((o) => o.pharmacyId === ph.id).slice().reverse().map((o) => {
-      const pt = db().patients[o.patientId];
-      const name = pt ? `${pt.name.split(' ')[0]} ${(pt.name.split(' ')[1] || '').slice(0, 1)}.`.trim() : 'Patient';
-      // Only what the chemist needs: never the visit id (it opens the patient's page) or the patient id.
-      return { id: o.id, at: o.at, items: o.items, choice: o.choice || null, pharmacy: o.pharmacy, patient: name, status: ORDER_STATUS.includes(o.status) ? o.status : 'received' };
-    });
-    res.json({ pharmacy: { id: ph.id, name: ph.name }, orders });
-  });
-  r.post('/pharmacy/orders/:orderId/status', (req, res) => {
-    const o = (db().orders || []).find((x) => x.id === req.params.orderId);
-    if (!o) return res.status(404).json({ error: 'Order not found.' });
-    if (!ORDER_STATUS.includes(req.body?.status)) return res.status(400).json({ error: `status must be one of ${ORDER_STATUS.join(', ')}` });
-    store.write('pharmacy order status', o.patientId, () => { o.status = req.body.status; o.statusAt = new Date().toISOString(); }, req.body.status);
-    res.json({ order: o });
+    // A shop the clinic already knows fills in its number; the name stays as the patient said it.
+    const known = findPharmacy(db().pharmacies, name);
+    const entry = { name, phone: phone || known?.phone || null, pharmacyId: known?.id || null, at: new Date().toISOString(), namedBy: 'patient' };
+    store.write('pharmacy named by patient', s.patientId, () => {
+      s.pharmacy = entry;
+      const visit = db().visits.find((v) => v.id === s.id);
+      if (visit) visit.pharmacy = entry;
+    }, name);
+    res.json({ pharmacy: shopFor(s) });
   });
 
   // ---- end-of-day summary ----
@@ -1468,8 +1401,7 @@ export function visitsRouter(store) {
     const lang = LANGS.includes(req.query.lang) ? req.query.lang : p.language || 'en';
     if (!s.confirmedAt) return res.status(409).json({ error: 'Confirm the prescription before sending it.' });
     const link = patientLink(req, s.id); // same link as the QR code
-    const cart = cartFor(published(s));
-    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), cart: { total: cart.totalGeneric, url: link.replace(/\/p\/([\w-]+)$/, '/cart/$1') } });
+    const message = shareMessage(published(s), p, db().doctor, lang, { link, date: todayISO(new Date(s.approvedAt)), pharmacy: s.pharmacy?.name || null });
     const links = shareTargets(p).map((t) => ({ ...t, url: `https://wa.me/${waPhone(t.phone)}?text=${encodeURIComponent(message)}` }));
     let voiceNote = null;
     if (providerStatus().providers.tts === 'openai' && published(s).medicines.length) {
@@ -1482,7 +1414,7 @@ export function visitsRouter(store) {
     }
     store.logAccess('prepare WhatsApp share', p.id, links.map((l) => l.relation).join(', '));
     store.save();
-    res.json({ lang, message, links, voiceNote, approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
+    res.json({ lang, message, links, voiceNote, pharmacy: shopFor(s), approved: s.status === 'approved', link, pdf: { url: `/print/visit/${s.id}/rx.pdf`, filename: pdfFilename(p, todayISO(new Date(s.approvedAt))) } });
   });
 
   // ---- text-to-speech (OpenAI, cached). Without a key the browser voice is used. ----

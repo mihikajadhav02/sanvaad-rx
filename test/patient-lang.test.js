@@ -1,9 +1,8 @@
-// Patient-facing templates (Marathi / Hindi / English), dose chart and teach-back.
+// Patient-facing templates (Marathi / Hindi / English) and dose chart.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { explainMedicine, buildExplanation, teachBackTarget, teachBackQuestion, doseChart, numWord, durationPhrase, CONSENT_QUESTION } from '../server/lang.js';
-import { parseTimesPerDay } from '../server/parser.js';
+import { explainMedicine, buildExplanation, doseChart, numWord, durationPhrase, CONSENT_QUESTION } from '../server/lang.js';
 import { runDemoScenario } from '../server/demo.js';
 
 const para = { generic: 'Paracetamol', brand: 'Dolo 650', strength: '650 mg', strengthValue: 650, form: 'tablet', frequency: '1-1-1', durationDays: 5, food: 'After' };
@@ -43,13 +42,11 @@ test('dose chart slots', () => {
   assert.equal(doseChart({ frequency: 'SOS' }).note, 'SOS');
 });
 
-test('teach-back: picks the antibiotic, asks in the patient’s language, accepts answers in any language', () => {
-  const draft = { medicines: [{ ...para, id: 'm1' }, { id: 'm2', generic: 'Azithromycin', frequency: '1-0-0', form: 'tablet', durationDays: 3 }] };
-  const t = teachBackTarget(draft);
-  assert.equal(t.generic, 'Azithromycin');
-  assert.equal(teachBackQuestion(t, 'mr'), 'मी नीट समजावलं का, हे पाहण्यासाठी: अझिथ्रोमायसिन ही गोळी दिवसातून किती वेळा घ्यायची?');
-  for (const [ans, n] of [['एकदा', 1], ['दिवसातून एक वेळा', 1], ['ek baar', 1], ['once', 1], ['तीन वेळा', 3], ['three times', 3], ['सकाळी आणि रात्री', 2], ['दिन में दो बार', 2]]) assert.equal(parseTimesPerDay(ans), n, ans);
-  assert.equal(parseTimesPerDay('pata nahi'), null);
+test('no teach-back anywhere: no question to the patient, no endpoint helpers', async () => {
+  const lang = await import('../server/lang.js');
+  const parser = await import('../server/parser.js');
+  for (const k of ['teachBackTarget', 'teachBackQuestion', 'TEACHBACK_RESULT']) assert.equal(lang[k], undefined, k);
+  assert.equal(parser.parseTimesPerDay, undefined);
 });
 
 test('consent question in Marathi matches the brief', () => {

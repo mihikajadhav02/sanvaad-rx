@@ -65,7 +65,7 @@ const STEPS = [
   },
   {
     target: '#patient-dialog .dialog-inner', title: '5 · The patient’s view',
-    text: 'After confirmation, one “Hand to patient” panel: Print · PDF · WhatsApp · QR, and “Explain to patient”: each medicine in Marathi with a picture dose chart, read aloud, then a teach-back question.',
+    text: 'After confirmation, one “Hand to patient” panel: Print · PDF · WhatsApp · QR, “Medicines from which shop?” (the patient names it, the clinic sends the shop the prescription), and “Explain to patient”: each medicine in Marathi with a picture dose chart, read aloud.',
     before: async () => {
       $('#btn-confirm-yes')?.click();
       await waitFor('#confirm-qr', { test: (el) => el && !el.hidden });
@@ -88,7 +88,7 @@ const STEPS = [
   },
   {
     target: '#day-dialog .dialog-inner', title: '7 · Aaj ka summary',
-    text: 'End of the day, also by voice ("Aaj ka summary"): patients seen, allergies caught, teach-back understood, time saved, and who is overdue.',
+    text: 'End of the day, also by voice ("Aaj ka summary"): patients seen, allergies caught, prescriptions sent to a shop, time saved, and who is overdue.',
     before: async () => {
       $('#btn-day-summary')?.click();
       await waitFor('#day-dialog', { test: (el) => el?.open });

@@ -1,5 +1,5 @@
 // Patient view (/p/:visitId): dosing explanation in the patient's language, dose chart with
-// morning / afternoon / night icons, play aloud, teach-back. The doctor can turn the screen
+// morning / afternoon / night icons, play aloud, questions. The doctor can turn the screen
 // towards the patient (embedded in the workspace) or open it on its own.
 import { speakPatient, stopPatientVoice, playHere } from './patient-voice.js';
 import { ClipEngine, BrowserEngine, browserSpeechSupported, clipRecordingSupported } from './voice.js';
@@ -11,13 +11,13 @@ const params = new URLSearchParams(location.search);
 if (params.get('embed') === '1') document.body.classList.add('embedded');
 
 const UI = {
-  mr: { listen: 'ऐका', listening: 'बोलत आहे…', morning: 'सकाळ', afternoon: 'दुपार', night: 'रात्र', tbTitle: 'समजलं का?', answer: 'उत्तर बोला', times: (n) => `${n} वेळा`, ok: 'समजलं ✓', notYet: 'अजून नीट समजलं नाही ✗', heard: 'ऐकलं', draft: 'हे औषधपत्र अजून डॉक्टरांनी मंजूर केलेलं नाही.', voice: 'आवाज', ask: 'काही प्रश्न आहे?', askPh: 'उदा. ही गोळी जेवणापूर्वी की जेवणानंतर?', share: 'WhatsApp वर पाठवा', preview: 'संदेश पहा', voiceNote: 'आवाज संदेश (MP3)', toDoctor: 'डॉक्टरांकडे पाठवला' },
-  hi: { listen: 'सुनिए', listening: 'बोल रहे हैं…', morning: 'सुबह', afternoon: 'दोपहर', night: 'रात', tbTitle: 'समझ आया?', answer: 'जवाब बोलिए', times: (n) => `${n} बार`, ok: 'समझ आया ✓', notYet: 'अभी ठीक से नहीं समझा ✗', heard: 'सुना', draft: 'यह पर्चा अभी डॉक्टर ने मंज़ूर नहीं किया है।', voice: 'आवाज़', ask: 'कोई सवाल है?', askPh: 'जैसे: यह गोली खाने से पहले या बाद में?', share: 'WhatsApp पर भेजें', preview: 'संदेश देखें', voiceNote: 'आवाज़ संदेश (MP3)', toDoctor: 'डॉक्टर को भेजा गया' },
-  en: { listen: 'Listen', listening: 'Speaking…', morning: 'Morning', afternoon: 'Afternoon', night: 'Night', tbTitle: 'Did that make sense?', answer: 'Say your answer', times: (n) => `${n} time${n === 1 ? '' : 's'}`, ok: 'Understood ✓', notYet: 'Not quite yet ✗', heard: 'Heard', draft: 'The doctor has not approved this prescription yet.', voice: 'Voice', ask: 'Any question?', askPh: 'e.g. Before or after food?', share: 'Send on WhatsApp', preview: 'See the message', voiceNote: 'Voice note (MP3)', toDoctor: 'sent to the doctor' },
+  mr: { listen: 'ऐका', listening: 'बोलत आहे…', morning: 'सकाळ', afternoon: 'दुपार', night: 'रात्र', draft: 'हे औषधपत्र अजून डॉक्टरांनी मंजूर केलेलं नाही.', voice: 'आवाज', ask: 'काही प्रश्न आहे?', askPh: 'उदा. ही गोळी जेवणापूर्वी की जेवणानंतर?', share: 'WhatsApp वर पाठवा', preview: 'संदेश पहा', voiceNote: 'आवाज संदेश (MP3)', toDoctor: 'डॉक्टरांकडे पाठवला' },
+  hi: { listen: 'सुनिए', listening: 'बोल रहे हैं…', morning: 'सुबह', afternoon: 'दोपहर', night: 'रात', draft: 'यह पर्चा अभी डॉक्टर ने मंज़ूर नहीं किया है।', voice: 'आवाज़', ask: 'कोई सवाल है?', askPh: 'जैसे: यह गोली खाने से पहले या बाद में?', share: 'WhatsApp पर भेजें', preview: 'संदेश देखें', voiceNote: 'आवाज़ संदेश (MP3)', toDoctor: 'डॉक्टर को भेजा गया' },
+  en: { listen: 'Listen', listening: 'Speaking…', morning: 'Morning', afternoon: 'Afternoon', night: 'Night', draft: 'The doctor has not approved this prescription yet.', voice: 'Voice', ask: 'Any question?', askPh: 'e.g. Before or after food?', share: 'Send on WhatsApp', preview: 'See the message', voiceNote: 'Voice note (MP3)', toDoctor: 'sent to the doctor' },
 };
 const FOOD_ICON = { After: '🍽️ ✓', Before: '⏳🍽️', Any: '🍽️' };
 
-const state = { lang: null, ex: null, health: null, speaking: false, tbBusy: false, listenFor: 'teachback', share: null, pharm: null, care: null };
+const state = { lang: null, ex: null, health: null, speaking: false, share: null, care: null };
 let engine = null;
 
 async function getJSON(url, opts) {
@@ -63,7 +63,7 @@ function render() {
     : '';
   $('#pv-meds').innerHTML = ex.items
     .map(
-      (it) => `<article class="med ${ex.teachback?.medId === it.medId ? 'tb-target' : ''}" data-med="${esc(it.medId)}">
+      (it) => `<article class="med" data-med="${esc(it.medId)}">
         <div class="med-top"><h3>${esc(it.name)}${it.brand ? ` <span class="brand">(${esc(it.brand)})</span>` : ''}</h3>
           <button type="button" class="say" data-say="${esc(it.medId)}" aria-label="${esc(ui.listen)}" title="${esc(ui.listen)}">▶</button></div>
         ${chartHtml(it, ui)}
@@ -86,16 +86,7 @@ function render() {
   $('#pv-share-preview').textContent = ui.preview;
   renderShare();
 
-  const tb = ex.teachback;
-  $('#pv-tb').hidden = !tb;
-  if (tb) {
-    $('#pv-tb-title').textContent = ui.tbTitle;
-    $('#pv-tb-q').textContent = tb.question;
-    $('#pv-tb-nums').innerHTML = [1, 2, 3, 4].map((n) => `<button type="button" data-count="${n}">${esc(ui.times(n))}</button>`).join('');
-    $('#pv-tb-mic').hidden = !engine;
-    $('#pv-tb-mic').title = ui.answer;
-    renderResult();
-  }
+
 }
 
 function renderShare() {
@@ -178,99 +169,12 @@ async function ask(text, source = 'typed') {
     if (info.blocked) showBlocked(info.url);
     return r;
   }
-  if (r.intent === 'pharmacy') {
-    $('#pv-ask-a').className = 'pv-ask-a ok';
-    $('#pv-ask-a').textContent = `🛒 ${r.answer}`;
-    startPharmacy(r);
-    const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts });
-    setVoiceNote(info);
-    return r;
-  }
   $('#pv-ask-a').className = `pv-ask-a ${r.answered ? 'ok' : 'doctor'}`;
   $('#pv-ask-a').textContent = r.answered ? `💬 ${r.answer}` : `📨 ${r.answer} (${ui.toDoctor})`;
   const info = await speakPatient(r.answer, r.ttsLang, { ttsProvider: state.ex.tts, onState: onVoiceState });
   if (info.blocked) showBlocked(info.url);
   setVoiceNote(info);
   return r;
-}
-
-// ---------------------------------------------------------------- pharmacy (demo)
-const PH_UI = {
-  mr: { title: 'औषधं घरी मागवा (डेमो)', pin: 'पिनकोड', order: 'हे निवडा', pickup: 'दुकानातून घ्या', km: 'किमी', min: 'मिनिटं' },
-  hi: { title: 'दवाइयां घर मंगवाइए (डेमो)', pin: 'पिनकोड', order: 'यह चुनें', pickup: 'दुकान से लें', km: 'किमी', min: 'मिनट' },
-  en: { title: 'Order your medicines (demo)', pin: 'Pincode', order: 'Choose', pickup: 'Pickup only', km: 'km', min: 'min' },
-};
-
-function startPharmacy(r) {
-  state.pharm = { lang: r.ttsLang || 'en', pincode: null, list: null, order: null };
-  const ui = PH_UI[state.ex.lang];
-  $('#pv-pharm').hidden = false;
-  $('#pv-pharm-title').textContent = `🛒 ${ui.title}`;
-  $('#pv-pin').placeholder = `${ui.pin}${r.pincodeOnRecord ? ` (${r.pincodeOnRecord})` : ''}`;
-  $('#pv-pharm-list').innerHTML = '';
-  $('#pv-pharm-status').textContent = '';
-  $('#pv-pharm').scrollIntoView({ behavior: 'smooth', block: 'center' });
-}
-
-async function submitPincode(text) {
-  const p = state.pharm;
-  const ui = PH_UI[state.ex.lang];
-  try {
-    const r = await getJSON('/api/pharmacy/pincode', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, lang: p.lang }) });
-    p.pincode = r.pincode;
-    p.list = r.pharmacies;
-    $('#pv-pin').value = r.pincode;
-    // The patient chooses; no fees or commissions are shown, and the doctor is not involved.
-    $('#pv-pharm-list').innerHTML = r.pharmacies
-      .map((ph, i) => `<button type="button" class="pv-ph" data-ph="${esc(ph.id)}"><span class="n">${i + 1}</span>
-        <span class="nm">${esc(ph.name)}</span>
-        <span class="small">${esc(ph.distanceKm)} ${ui.km} · ${ph.delivery ? `🛵 ${esc(ph.etaMinutes)} ${ui.min}` : `🏪 ${ui.pickup}`}${ph.note ? ` · ${esc(ph.note)}` : ''}</span></button>`)
-      .join('');
-    await speakPatient(r.say, p.lang, { ttsProvider: state.ex.tts });
-    return r;
-  } catch (e) {
-    $('#pv-pharm-status').textContent = e.message;
-    return null;
-  }
-}
-
-async function choosePharmacy(body) {
-  const p = state.pharm;
-  try {
-    const url = p.refill ? `/api/patients/${state.ex.patient.id}/refill-order` : `/api/visits/${visitId}/pharmacy/order`;
-    const r = await getJSON(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, pincode: p.pincode, lang: p.lang, visitId }) });
-    p.order = r.order;
-    document.querySelectorAll('.pv-ph').forEach((b) => b.classList.toggle('chosen', b.dataset.ph === r.order.pharmacyId));
-    $('#pv-pharm-status').className = 'pv-pharm-status ok';
-    $('#pv-pharm-status').textContent = `✅ ${r.say}`;
-    if (r.chemist?.url) {
-      const label = { mr: `${r.order.pharmacy} ला WhatsApp वर चिठ्ठी पाठवा`, hi: `${r.order.pharmacy} को WhatsApp पर पर्ची भेजें`, en: `Send the prescription to ${r.order.pharmacy} on WhatsApp` }[state.ex.lang] || '';
-      const a = document.createElement('a');
-      a.className = 'pv-cost-btn pv-chemist-wa'; a.href = r.chemist.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `🟢 ${label}`;
-      a.style.cssText = 'display:inline-block;margin-top:0.6rem;background:#25d366;border-color:#25d366;color:#06301a;line-height:1.3;';
-      $('#pv-pharm-status').append(document.createElement('br'), a);
-    }
-    loadCost();
-    await speakPatient(r.say, p.lang, { ttsProvider: state.ex.tts });
-    return r;
-  } catch (e) {
-    $('#pv-pharm-status').textContent = e.message;
-    return null;
-  }
-}
-
-function renderResult() {
-  const r = state.ex.teachbackResult;
-  const ui = UI[state.ex.lang];
-  const el = $('#pv-tb-result');
-  if (!r) {
-    el.className = 'pv-tb-result';
-    el.textContent = '';
-    return;
-  }
-  const last = r.attempts.at(-1);
-  el.className = `pv-tb-result ${r.passed ? 'pass' : 'fail'}`;
-  el.textContent = `${r.passed ? ui.ok : ui.notYet} · ${ui.heard}: “${last.answer}”`;
 }
 
 function setVoiceNote(info) {
@@ -350,9 +254,9 @@ async function playAll() {
 
 // ---------------------------------------------------------------- reminders + refills
 const CARE_UI = {
-  mr: { rem: 'आजची औषधं (आठवण)', play: '▶ आजची आठवण ऐका', refill: 'औषध संपत आहे', est: 'अंदाजे', reorder: 'पुन्हा मागवा', yes: '🎤 "हो" म्हणा' },
-  hi: { rem: 'आज की दवाइयां (याद)', play: '▶ आज की याद सुनिए', refill: 'दवा ख़त्म होने वाली है', est: 'अंदाज़न', reorder: 'दोबारा मंगवाएं', yes: '🎤 "हाँ" बोलिए' },
-  en: { rem: 'Today’s reminders', play: '▶ Play today’s reminder', refill: 'Running out', est: 'estimated', reorder: 'Reorder', yes: '🎤 Say "yes"' },
+  mr: { rem: 'आजची औषधं (आठवण)', play: '▶ आजची आठवण ऐका', refill: 'औषध संपत आहे', est: 'अंदाजे' },
+  hi: { rem: 'आज की दवाइयां (याद)', play: '▶ आज की याद सुनिए', refill: 'दवा ख़त्म होने वाली है', est: 'अंदाज़न' },
+  en: { rem: 'Today’s reminders', play: '▶ Play today’s reminder', refill: 'Running out', est: 'estimated' },
 };
 const SLOT_ICON = { morning: '🌅', afternoon: '☀️', night: '🌙', weekly: '📅', sos: '⚠️' };
 
@@ -378,119 +282,43 @@ function renderCare() {
     .join('');
   const due = c.refills.filter((r) => r.alert);
   $('#pv-refill').innerHTML = due.length
-    ? `<h2>💊 ${esc(ui.refill)}</h2>${due.map((r) => `<div class="refill-row"><span>${esc(r.say.split('.')[0])}.${r.estimated ? ` <span class="small">(${esc(ui.est)})</span>` : ''}</span></div>`).join('')}
-       <div class="refill-actions"><button type="button" class="pv-btn-link" data-refill-say aria-label="Play">▶</button>
-       <button type="button" class="pv-btn" data-refill-go>${esc(ui.reorder)}</button>
-       ${engine ? `<button type="button" class="pv-mic small-mic" data-refill-mic title="${esc(ui.yes)}">🎤</button><span class="small">${esc(ui.yes)}</span>` : ''}</div>`
+    ? `<h2>💊 ${esc(ui.refill)}</h2>${due.map((r) => `<div class="refill-row"><span>${esc(r.say)}${r.estimated ? ` <span class="small">(${esc(ui.est)})</span>` : ''}</span></div>`).join('')}
+       <div class="refill-actions"><button type="button" class="pv-btn-link" data-refill-say aria-label="Play">▶</button></div>`
     : '';
-}
-
-function startRefill() {
-  startPharmacy({ ttsLang: state.ex.lang, pincodeOnRecord: null, answer: '' });
-  state.pharm.refill = true;
-}
-
-// ---------------------------------------------------------------- teach-back
-async function submitAnswer(body) {
-  const r = await getJSON(`/api/visits/${visitId}/teachback`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, lang: state.ex.lang }) });
-  const ex = await getJSON(`/api/visits/${visitId}/explain?lang=${state.ex.lang}`);
-  state.ex.teachbackResult = ex.teachbackResult;
-  renderResult();
-  await say(r.say);
-  if (r.retry) {
-    $('#pv-tb-status').textContent = r.question;
-    await say(r.question);
-  }
-  return r;
-}
-
-/** Ask the teach-back question aloud, then listen for one answer (or wait for a tap). */
-async function teachBack(simulatedAnswer = null, { sayLine = null } = {}) {
-  const tb = state.ex.teachback;
-  if (!tb || state.tbBusy) return null;
-  state.tbBusy = true;
-  try {
-    await say(tb.question);
-    if (simulatedAnswer) {
-      $('#pv-tb-status').textContent = `🎤 “${simulatedAnswer}”`;
-      await Promise.all([sayLine?.(simulatedAnswer), new Promise((r) => setTimeout(r, 900))]);
-      return await submitAnswer({ text: simulatedAnswer, source: 'sample' });
-    }
-    return null;
-  } finally {
-    state.tbBusy = false;
-  }
 }
 
 function setupEngine() {
   const onText = async (text) => {
-    if (state.listenFor === 'refill') {
-      if (/^(?:\s*(?:हो|होय|हाँ|हां|हा|ho|hoy|haan|han|ha|yes|ok|okay|ji|जी)\b)/iu.test(text.trim())) return startRefill();
-      return;
-    }
-    if (state.listenFor === 'pincode') return submitPincode(text);
-    if (state.listenFor === 'pharmacy') return choosePharmacy({ text });
-    if (state.listenFor === 'question') {
-      $('#pv-ask-input').value = text;
-      await ask(text, 'voice');
-      return;
-    }
-    $('#pv-tb-status').textContent = `🎤 “${text}”`;
-    await submitAnswer({ text, source: 'voice' });
+    $('#pv-ask-input').value = text;
+    await ask(text, 'voice');
   };
   if (state.health?.providers.voice === 'openai' && clipRecordingSupported()) {
     engine = new ClipEngine({
       onSegment: async (seg) => {
-        $('#pv-tb-status').textContent = '…';
+        $('#pv-ask-q').textContent = '…';
         try {
-          const res = await fetch(`/api/stt?speaker=patient&lang=${state.listenFor === 'question' ? state.ex.patient.language : state.ex.lang}`, { method: 'POST', headers: { 'Content-Type': seg.blob.type || 'audio/webm' }, body: seg.blob });
+          const res = await fetch(`/api/stt?speaker=patient&lang=${state.ex.patient.language}`, { method: 'POST', headers: { 'Content-Type': seg.blob.type || 'audio/webm' }, body: seg.blob });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'transcription failed');
           if (data.text) await onText(data.text);
         } catch (e) {
-          $('#pv-tb-status').textContent = `${e.message}. Tap a number below.`;
+          $('#pv-ask-q').textContent = `${e.message}. Type the question instead.`;
         }
       },
-      onLevel: (v) => $('#pv-tb-mic').style.setProperty('--level', String(v)),
-      onState: (s) => $('#pv-tb-mic').classList.toggle('on', s !== 'off'),
+      onLevel: (v) => $('#pv-ask-mic').style.setProperty('--level', String(v)),
+      onState: (s) => $('#pv-ask-mic').classList.toggle('on', s !== 'off'),
     });
   } else if (browserSpeechSupported()) {
     engine = new BrowserEngine({
       onText: ({ text }) => onText(text),
-      onInterim: (t) => ($('#pv-tb-status').textContent = `🎤 ${t}`),
-      onState: (s) => $('#pv-tb-mic').classList.toggle('on', s !== 'off'),
-      onError: (e) => ($('#pv-tb-status').textContent = e.message),
+      onInterim: (t) => ($('#pv-ask-q').textContent = `🎤 ${t}`),
+      onState: (s) => $('#pv-ask-mic').classList.toggle('on', s !== 'off'),
+      onError: (e) => ($('#pv-ask-q').textContent = e.message),
     });
   }
 }
 
 // ---------------------------------------------------------------- init
-const COST_UI = {
-  mr: { title: 'औषधांचा खर्च', sum: (g, b) => `जेनेरिक: सुमारे ₹${g} · ब्रँड: सुमारे ₹${b}`, online: 'ऑनलाइन मागवा', near: 'जवळच्या दुकानात पाठवा', note: 'डेमो अंदाज. कोणतं दुकान, हे तुम्ही ठरवा.', st: { received: 'दुकानाला चिठ्ठी मिळाली', ready: 'औषधं तयार आहेत, जाऊन घ्या', collected: 'औषधं घेतली' } },
-  hi: { title: 'दवाइयों का खर्च', sum: (g, b) => `जेनेरिक: लगभग ₹${g} · ब्रांड: लगभग ₹${b}`, online: 'ऑनलाइन मंगवाएं', near: 'पास की दुकान पर भेजें', note: 'डेमो अनुमान। कौन सी दुकान, यह आप चुनें।', st: { received: 'दुकान को पर्ची मिल गई', ready: 'दवाइयां तैयार हैं, जाकर ले लें', collected: 'दवाइयां ले लीं' } },
-  en: { title: 'What your medicines cost', sum: (g, b) => `Generic: about ₹${g} · Brand: about ₹${b}`, online: 'Order online', near: 'Send to a nearby pharmacy', note: 'Demo estimates. You choose the pharmacy.', st: { received: 'The pharmacy has your prescription', ready: 'Your medicines are ready to pick up', collected: 'Collected' } },
-};
-async function loadCost() {
-  const ui = COST_UI[state.ex.lang] || COST_UI.en;
-  try {
-    const cart = await getJSON(`/api/visits/${visitId}/cart`);
-    if (!cart.totalGeneric) return;
-    $('#pv-cost').hidden = false;
-    $('#pv-cost-title').textContent = ui.title;
-    $('#pv-cost-sum').textContent = ui.sum(cart.totalGeneric, cart.totalBrand || cart.totalGeneric);
-    $('#pv-cost-online').textContent = ui.online;
-    $('#pv-cost-online').href = `/cart/${visitId}`;
-    $('#pv-cost-near').textContent = ui.near;
-    $('#pv-cost-note').textContent = ui.note;
-    const { orders } = await getJSON(`/api/visits/${visitId}/orders`);
-    const last = orders[orders.length - 1];
-    const st = last && (ui.st[last.status] || (last.status === 'sent (demo)' ? ui.st.received : null));
-    $('#pv-cost-status').textContent = st ? `${last.status === 'ready' ? '✅' : '🕒'} ${last.pharmacy}: ${st}` : '';
-  } catch {
-    $('#pv-cost').hidden = true; // not approved yet, or offline: just don't show it
-  }
-}
-
 async function load(lang) {
   state.ex = await getJSON(`/api/visits/${visitId}/explain${lang ? `?lang=${lang}` : ''}`);
   state.lang = state.ex.lang;
@@ -499,7 +327,6 @@ async function load(lang) {
   loadShare();
   loadCare();
   loadQuestions();
-  loadCost();
 }
 
 /** Nothing to show: say why, in all three languages, without the player or language switch. */
@@ -553,10 +380,6 @@ async function init() {
     const b = e.target.closest('[data-say]');
     if (b) say(state.ex.items.find((i) => i.medId === b.dataset.say).text, 'medicine');
   });
-  $('#pv-tb-nums').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-count]');
-    if (b) submitAnswer({ count: Number(b.dataset.count), text: b.textContent, source: 'tap' });
-  });
   $('#pv-rem-play').addEventListener('click', () => state.care && say(state.care.reminder, 'reminder'));
   $('#pv-qs').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-q-play]');
@@ -567,40 +390,9 @@ async function init() {
   });
   $('#pv-refill').addEventListener('click', async (e) => {
     if (e.target.closest('[data-refill-say]')) return say(state.care.refills.filter((r) => r.alert).map((r) => r.say).join(' '));
-    if (e.target.closest('[data-refill-go]')) return startRefill();
-    if (e.target.closest('[data-refill-mic]') && engine) {
-      state.listenFor = 'refill';
-      try {
-        await engine.listenOnce(`${state.ex.patient.language}-IN`);
-      } catch (err) {
-        $('#pv-pharm-status').textContent = err.message;
-      }
-    }
   });
   $('#pv-share-links').addEventListener('click', (e) => {
     if (e.target.closest('[download]')) recordPlay('voice-note', { engine: 'download' });
-  });
-  $('#pv-pin-go').addEventListener('click', () => {
-    const t = $('#pv-pin').value.trim();
-    if (t) submitPincode(t);
-  });
-  $('#pv-pin').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') $('#pv-pin-go').click();
-  });
-  $('#pv-pin-mic').addEventListener('click', async () => {
-    if (!engine) return;
-    state.listenFor = state.pharm?.list ? 'pharmacy' : 'pincode';
-    try {
-      await engine.listenOnce(`${state.ex.patient.language}-IN`);
-    } catch (e) {
-      $('#pv-pharm-status').textContent = e.message;
-    }
-  });
-  $('#pv-cost-near').addEventListener('click', () => startPharmacy({ ttsLang: state.ex.lang, pincodeOnRecord: null, answer: '' }));
-  setInterval(() => { if (!document.hidden && state.ex) loadCost(); }, 15000);
-  $('#pv-pharm-list').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-ph]');
-    if (b) choosePharmacy({ pharmacyId: b.dataset.ph });
   });
   $('#pv-ask-send').addEventListener('click', () => {
     const t = $('#pv-ask-input').value.trim();
@@ -612,7 +404,6 @@ async function init() {
   $('#pv-ask-mic').addEventListener('click', async () => {
     if (!engine) return;
     if (engine.active) return engine.stop();
-    state.listenFor = 'question';
     $('#pv-ask-q').textContent = '🎤 …';
     try {
       await engine.listenOnce(`${state.ex.patient.language}-IN`);
@@ -620,18 +411,7 @@ async function init() {
       $('#pv-ask-q').textContent = e.message;
     }
   });
-  $('#pv-tb-mic').addEventListener('click', async () => {
-    if (!engine) return;
-    if (engine.active) return engine.stop();
-    state.listenFor = 'teachback';
-    await say(state.ex.teachback.question);
-    $('#pv-tb-status').textContent = '🎤 …';
-    try {
-      await engine.listenOnce(`${{ mr: 'mr', hi: 'hi', en: 'en' }[state.ex.lang]}-IN`);
-    } catch (e) {
-      $('#pv-tb-status').textContent = e.message;
-    }
-  });
+
 }
 
 // Used by the workspace (sample visits) when this page is embedded.
@@ -643,7 +423,6 @@ window.sanvaadPatient = {
     if (info?.blocked) info.tapped = await waitForTap(12000);
     return info;
   },
-  teachBack: (answer, opts) => teachBack(answer, opts),
   ask: async (text) => {
     $('#pv-ask').scrollIntoView({ behavior: 'smooth', block: 'center' });
     for (const ch of text) {
@@ -659,23 +438,6 @@ window.sanvaadPatient = {
     if (!state.care?.schedule.length) return null;
     $('#pv-rem').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return say(state.care.reminder, 'reminder');
-  },
-  /** Sample visit: "Dawai mangwa do" -> spoken pincode -> spoken choice. */
-  order: async (request, pincodeSaid, choiceSaid, { sayLine = null } = {}) => {
-    await window.sanvaadPatient.ask(request);
-    const said = sayLine ? (t) => sayLine(t) : async () => {};
-    const slow = async (el, text) => {
-      el.value = '';
-      for (const ch of text) {
-        el.value += ch;
-        await new Promise((r) => setTimeout(r, 40));
-      }
-    };
-    await Promise.all([said(pincodeSaid), slow($('#pv-pin'), pincodeSaid)]);
-    await submitPincode(pincodeSaid);
-    $('#pv-pharm-status').textContent = `🎤 “${choiceSaid}”`;
-    await Promise.all([said(choiceSaid), new Promise((r) => setTimeout(r, 900))]);
-    return choosePharmacy({ text: choiceSaid });
   },
   get explanation() {
     return state.ex;

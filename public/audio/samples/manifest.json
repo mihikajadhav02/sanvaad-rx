@@ -85,16 +85,6 @@
    "bytes": 119808
   },
   {
-   "patientId": "p-ramesh",
-   "role": "patient",
-   "text": "दिवसातून एक वेळा.",
-   "spoken": "दिवसातून एक वेळा.",
-   "voice": "anand",
-   "lang": "mr-IN",
-   "file": "be7ff9adad0f765c97ef.mp3",
-   "bytes": 26880
-  },
-  {
    "patientId": "p-aarav",
    "role": "patient",
    "text": "हो",
@@ -163,16 +153,6 @@
    "lang": "mr-IN",
    "file": "cc6d8a89262cf9ff1ca5.mp3",
    "bytes": 112896
-  },
-  {
-   "patientId": "p-aarav",
-   "role": "patient",
-   "text": "दिवसातून तीन वेळा.",
-   "spoken": "दिवसातून तीन वेळा.",
-   "voice": "kavya",
-   "lang": "mr-IN",
-   "file": "3634887da928f55e0515.mp3",
-   "bytes": 36480
   },
   {
    "patientId": "p-irfan",
@@ -245,16 +225,6 @@
    "bytes": 141696
   },
   {
-   "patientId": "p-irfan",
-   "role": "patient",
-   "text": "दिन में एक बार।",
-   "spoken": "दिन में एक बार।",
-   "voice": "rehan",
-   "lang": "hi-IN",
-   "file": "422071e8c3d6eb1ecc80.mp3",
-   "bytes": 22656
-  },
-  {
    "patientId": "p-kamala",
    "role": "patient",
    "text": "हो",
@@ -325,16 +295,6 @@
    "bytes": 118272
   },
   {
-   "patientId": "p-kamala",
-   "role": "patient",
-   "text": "दिवसातून दोन वेळा.",
-   "spoken": "दिवसातून दोन वेळा.",
-   "voice": "rupali",
-   "lang": "mr-IN",
-   "file": "9f7202f1c768a0edc122.mp3",
-   "bytes": 33792
-  },
-  {
    "patientId": "p-sunita",
    "role": "patient",
    "text": "हो",
@@ -373,16 +333,6 @@
    "lang": "mr-IN",
    "file": "b11fea468edc8b2900da.mp3",
    "bytes": 107520
-  },
-  {
-   "patientId": "p-sunita",
-   "role": "patient",
-   "text": "दिवसातून एक वेळा.",
-   "spoken": "दिवसातून एक वेळा.",
-   "voice": "ritu",
-   "lang": "mr-IN",
-   "file": "c5a0a88adb2808b0d761.mp3",
-   "bytes": 28416
   },
   {
    "patientId": "p-priya",
@@ -457,52 +407,12 @@
   {
    "patientId": "p-priya",
    "role": "patient",
-   "text": "दिन में दो बार।",
-   "spoken": "दिन में दो बार।",
-   "voice": "neha",
-   "lang": "hi-IN",
-   "file": "45d6a905d62049a53e7e.mp3",
-   "bytes": 29568
-  },
-  {
-   "patientId": "p-priya",
-   "role": "patient",
    "text": "Ye goli khaane se pehle leni hai ya baad mein?",
    "spoken": "ये गोली खाने से पहले लेनी है या बाद में?",
    "voice": "neha",
    "lang": "hi-IN",
    "file": "a7a3daba6b43088b2a70.mp3",
    "bytes": 56832
-  },
-  {
-   "patientId": "p-priya",
-   "role": "patient",
-   "text": "Dawai mangwa do.",
-   "spoken": "दवाई मंगवा दो.",
-   "voice": "neha",
-   "lang": "hi-IN",
-   "file": "3b8aeab63a43742c0642.mp3",
-   "bytes": 33792
-  },
-  {
-   "patientId": "p-priya",
-   "role": "patient",
-   "text": "411038",
-   "spoken": "4 1 1 0 3 8",
-   "voice": "neha",
-   "lang": "hi-IN",
-   "file": "7b6f56be9f5f78d06a83.mp3",
-   "bytes": 51456
-  },
-  {
-   "patientId": "p-priya",
-   "role": "patient",
-   "text": "doosra",
-   "spoken": "दूसरा",
-   "voice": "neha",
-   "lang": "hi-IN",
-   "file": "75facbbca319d01ab138.mp3",
-   "bytes": 14592
   }
  ]
 }

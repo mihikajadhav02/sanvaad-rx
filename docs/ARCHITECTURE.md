@@ -5,7 +5,7 @@ How the code fits together. The [README](../README.md) covers what the app does 
 ## Shape
 
 - **One Node 22 process** (Express 5), started by `server/index.js`. It serves the JSON API under `/api`, server-rendered print pages and PDFs, and the static browser app in `public/`.
-- **No build step.** The browser code is plain ES modules: `public/js/app.js` is the doctor's workspace, and `public/js/patient.js` is the patient's page. `public/cart.html` and `public/pharmacy.html` are self-contained pages with inline scripts.
+- **No build step.** The browser code is plain ES modules: `public/js/app.js` is the doctor's workspace, and `public/js/patient.js` is the patient's page.
 - **No database server.** One JSON file, `data/store.json` (or `$DATA_DIR/store.json`), is written atomically: a temp file, then a rename (`server/store.js`). It is built from `demo-data/seed.json` on first start and by **Reset demo data**.
 - **Three runtime dependencies:** `express`, `pdfkit`, `qrcode-generator`. OpenAI is called with `fetch` from `server/providers/`. The key is read only in `server/config.js` (`getOpenAIKey`) and never sent to the browser.
 
@@ -14,9 +14,9 @@ browser (public/)                         server/
   app.js  ── POST /api/visits/:id/utterance ──►  visits.js ─┬─ conversation.js  (who said it, draft rebuild)
   voice.js ─ POST /api/stt (audio clip) ──────►             ├─ understanding.js ─┬─ parser.js + drugs.js  (rules)
   patient.js ─ /api/visits/:id/explain, question,           │                    └─ providers/openai-llm.js
-               cart, orders, pharmacy/*                     ├─ safety.js, emergency.js   (plain code only)
-  cart.html ── /api/visits/:id/cart, pharmacy/order         ├─ lang.js, questions.js     (fixed templates)
-  pharmacy.html ─ /api/pharmacy/:id/orders, status          ├─ pharmacy.js
+               questions, aftercare, share                  ├─ safety.js, emergency.js   (plain code only)
+  app.js ───── /api/visits/:id/pharmacy (shop named)        ├─ lang.js, questions.js     (fixed templates)
+                                                            ├─ pharmacy.js
                                                             ├─ record.js, healthcard.js, aftercare.js, day.js
                                                             └─ store.js  ──►  data/store.json
 ```
@@ -41,27 +41,23 @@ Patient lines with automatic speakers never add a medicine. A drug they mention 
 
 ## Approval and hand-over
 
-- `POST /api/visits/:id/approve` and `GET /api/visits/:id/confirm-card` lead to `POST /api/visits/:id/confirm`. Nothing leaves before confirmation: print pages, the PDF and the QR code answer 403 for an unconfirmed visit, and share, cart and pharmacy orders answer 409.
+- `POST /api/visits/:id/approve` and `GET /api/visits/:id/confirm-card` lead to `POST /api/visits/:id/confirm`. Nothing leaves before confirmation: print pages, the PDF and the QR code answer 403 for an unconfirmed visit, and share and recording the shop answer 409.
 - On confirmation, `applyVisitToRecord` (`server/record.js`) writes the visit into the patient's record. `POST /api/visits/:id/amend` opens a new version with a reason, and `reviseVisitInRecord` updates the record in place.
-- Patient-facing text comes from fixed templates: explanations, teach-back and consent in `server/lang.js`, answers to questions and the WhatsApp message in `server/questions.js`. It is never free AI text.
-- `GET /api/visits/:id/share` builds the WhatsApp message (`shareMessage`) with the patient link and, when the cart has a generic estimate, that estimate and the cart link.
+- Patient-facing text comes from fixed templates: explanations and consent in `server/lang.js`, answers to questions and the WhatsApp message in `server/questions.js`. It is never free AI text.
+- `GET /api/visits/:id/share` builds the WhatsApp message (`shareMessage`) with the patient link and, when the patient named a shop, one line "Medicines being kept ready at <shop>" (`READY_AT`).
 
 ## Pharmacy data flow
 
-All in `server/pharmacy.js` and the pharmacy routes in `server/visits.js`. It is a demo: nothing leaves the server.
+One question on the clinic screen and one WhatsApp message. `server/pharmacy.js` and the pharmacy routes in `server/visits.js`; the UI is the shop row of the **Hand to the patient** panel (`renderShop`, `saveShop` in `public/js/app.js`).
 
 | Step | Code | Notes |
 |---|---|---|
-| Quantities | `orderLines(draft)` | doses a day × days (tablets / capsules), `1 bottle` for a syrup, otherwise `as prescribed` |
-| Cost estimate and cart | `cartFor(draft)` → `GET /api/visits/:id/cart` | `PRICE` table (₹ per unit, generic and brand, 28 generics) and `SYRUP_PRICE`; returns `totalGeneric`, `totalBrand`, `complete`, `demo: true` |
-| Nearby pharmacies | `POST /api/pharmacy/pincode` → `parsePincode`, `pharmaciesFor` | pharmacies in that pincode, else all, sorted by distance |
-| Patient's choice | `POST /api/visits/:id/pharmacy/order` → `parsePharmacyChoice` | by name or position; not understood → 422 and asked again. `pharmacyId: 'online'` is the cart page's order, with `choice: generic | brand` |
-| Order record | pushed to `db.orders` | `{ id, visitId, patientId, pharmacyId, pharmacy, items, status, chosenBy: 'patient', … }` |
-| Chemist view | `GET /api/pharmacy/:pharmacyId/orders`, page `/pharmacy/:id` | patient shown as first name + last initial; `ORDER_STATUS` = received → ready → collected |
-| Status change | `POST /api/pharmacy/orders/:orderId/status` | 400 for any other status; the patient's page polls `GET /api/visits/:id/orders` |
-| Refill | `POST /api/patients/:id/refill-order` | regular medicines due (`refillStatus` in `server/aftercare.js`), 30-day quantity |
-
-**Production plan (not built):** replace `cartFor` and the `online` branch of the order route with a licensed e-pharmacy partner adapter (live prices, cart at the partner, prescription check before dispatch, delivery status back). Give each chemist a login instead of the private link.
+| Typing aid | `GET /api/pharmacies` | known shops' `id` and `name` only, A to Z (never ranked or suggested) |
+| The patient names the shop | `POST /api/visits/:id/pharmacy` `{ name, phone? }` | 409 before confirmation, while amending, or with no medicines; 400 for an empty name or a phone that isn't 10–13 digits. `findPharmacy` matches a seeded shop by name and fills in its number. Stored as `session.pharmacy` and on the visit: `{ name, phone, pharmacyId, at, namedBy: 'patient' }`; the last one wins |
+| The shop's message | `pharmacyMessage` (`shopFor` in `visits.js`), returned by the POST, the visit view (`visit.pharmacy`) and `/share` | first name + last initial, then each medicine as `rxText` (`server/print.js`) prints it: brand kept, no quantities, prices or substitutes. `wa.me/<number>?text=…`, or `wa.me/?text=…` with no number |
+| The patient's message | `shareMessage(..., { pharmacy })` | one line, `READY_AT[lang]` |
+| Day summary | `computeDaySummary` | `toPharmacy`: today's visits with a shop |
+| Refill (kept for later) | `POST /api/patients/:id/refill-order` | unchanged, not called by any page now: `pharmaciesFor`, `parsePharmacyChoice`, `orderSent` |
 
 ## Providers and fallbacks
 
@@ -81,7 +77,7 @@ All in `server/pharmacy.js` and the pharmacy routes in `server/visits.js`. It is
 
 - `doctor`, `templates`, `pharmacies`, `patients` (by id: allergies, conditions, current medicines, vitals, visits, family, consents, …) and `queue`: seeded from `demo-data/seed.json`.
 - `sessions`: in-progress and confirmed visits by id. Each holds the transcript, the draft, `ops` (automatic speakers), `history` (Doctor / Patient toggle), the consent, `suggestions`, `drugMentions`, `questions`, `emergency`, `watch` and `alertedFlags`.
-- `visits`, `documents`, `orders`, `vocabulary` (the doctor's spellings and "Add to my medicines" entries with `own: true`, loaded by `setCustomVocabulary` in `server/drugs.js`), `settings`, `accessLog`, `metrics`.
+- `visits` (with `pharmacy` when the patient named a shop), `documents`, `orders` (refill re-orders only), `vocabulary` (the doctor's spellings and "Add to my medicines" entries with `own: true`, loaded by `setCustomVocabulary` in `server/drugs.js`), `settings`, `accessLog`, `metrics`.
 
 ## Routes
 
@@ -90,11 +86,11 @@ Under `/api`, from `server/index.js`: `GET /health`, `GET /state`, `GET /patient
 Under `/api`, from `server/visits.js`:
 
 - **Visit:** open, get, consent, utterance, edit, undo, move-last, lines/:lineId/speaker, refresh, override, suggestions/:sid, drug-mentions/:mid, readback, approve, confirm-card, confirm, amend, fhir.
-- **Patient side:** explain, teachback, question, questions/:qid/answer, questions, aftercare, played, share; `GET /questions/inbox`.
-- **Pharmacy:** `POST /pharmacy/pincode`, `POST /visits/:id/pharmacy/order`, `GET /visits/:id/cart`, `GET /visits/:id/orders`, `GET /pharmacy/:pharmacyId/orders`, `POST /pharmacy/orders/:orderId/status`, `POST /patients/:id/refill-order`.
+- **Patient side:** explain, question, questions/:qid/answer, questions, aftercare, played, share; `GET /questions/inbox`.
+- **Pharmacy:** `GET /pharmacies`, `POST /visits/:id/pharmacy`, `POST /patients/:id/refill-order` (kept for later).
 - **Other:** `POST /patients`, `POST /patients/:id/pregnancy`, `/visits/:id/lab-photo`, `/visits/:id/lab-values`, `/vocabulary` (GET, POST, DELETE `/:term`), `GET /drugs`, `GET /day-summary`, `POST /command`, `POST /stt`, `/tts`, `/tts/preview`, `GET /tts/:hash.mp3`, `/settings/clinic`, `/settings/signature`, `/settings/voices`, `/metrics`, `/metrics/latency`.
 
-Pages: `/` (workspace), `/about`, `/p/:visitId` (patient page and its own `manifest.webmanifest`), `/cart/:visitId`, `/pharmacy/:id`, and `/print/visit/:visitId/rx`, `rx.pdf`, `doc/:index`, `lab`.
+Pages: `/` (workspace), `/about`, `/p/:visitId` (patient page and its own `manifest.webmanifest`), and `/print/visit/:visitId/rx`, `rx.pdf`, `doc/:index`, `lab`.
 
 ## Tests and eval
 
@@ -104,6 +100,5 @@ Pages: `/` (workspace), `/about`, `/p/:visitId` (patient page and its own `manif
 
 ## Known gaps in the code
 
-- `GET /api/pharmacy/:pharmacyId/orders` spreads the whole order (`...o`), so the response includes `visitId` and `patientId`, more than `pharmacy.html` shows. There is no login on it.
 - `doctorOp` (used when a line is relabelled to doctor, by a tap or the AI pass) calls `understandDoctorLine` without `splitAiEdits` and without the **Rules only** flag. So those lines are applied directly, never as suggestions.
-- `public/cart.html` is English only and always orders with `lang: 'en'`.
+- The shop's WhatsApp message is in English only.

@@ -26,7 +26,8 @@ test('the sample player speaks each line to the end before sending it, and the n
   assert.match(demo, /ctx\.speakLine\?\.\(yes, 'patient'/, 'the consent answer is spoken too');
   assert.match(demo, /ctx\.speakLine\?\.\(opener, 'doctor', '', patient\)/, 'said before the record opens: the sample patient is passed so its recording is found');
   const app = fs.readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8');
-  for (const s of ['pv.teachBack(tb.sampleAnswer, { sayLine: patientLine })', 'await patientLine(patient.demo.patientAsks)', 'await patientLine(patient.demo.thenPatientSays)']) assert.ok(app.includes(s), s);
+  assert.ok(app.includes('await patientLine(patient.demo.patientAsks)'));
+  for (const gone of ['teachBack', 'thenPatientSays', 'pv.order(']) assert.ok(!app.includes(gone), `no ${gone}`);
   const html = fs.readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');
   assert.match(html, /id="ai-voice-label"[^>]*hidden[^>]*>AI-generated voice</);
 });
@@ -45,15 +46,14 @@ test('every spoken sample line has a pre-recorded clip (Sarvam Bulbul v3) in the
   assert.equal(manifest.providerLabel, 'Sarvam Bulbul');
   assert.equal(manifest.model, 'bulbul:v3');
   const expected = sampleLines();
-  // Every line a sample visit speaks: seed lines (complaint, dictation, correction, question, order)
-  // plus the lines made while it plays (consent answer, teach-back answer, pincode, choice).
+  // Every line a sample visit speaks: seed lines (complaint, dictation, correction, question)
+  // plus the line made while it plays (the consent answer).
   for (const p of Object.values(P).filter((x) => x.demo)) {
     const d = p.demo;
     assert.ok(d.dialogue?.length, `${p.id} has a natural dialogue`);
-    const want = [...d.dialogue.map((l) => [l.who === 'D' ? 'doctor' : 'patient', l.text]), d.patientAsks && ['patient', d.patientAsks], d.thenPatientSays && ['patient', d.thenPatientSays]].filter(Boolean);
+    const want = [...d.dialogue.map((l) => [l.who === 'D' ? 'doctor' : 'patient', l.text]), d.patientAsks && ['patient', d.patientAsks]].filter(Boolean);
     for (const [role, text] of want) assert.ok(manifest.lines.some((l) => l.patientId === p.id && l.role === role && l.text === spokenText(text)), `${p.id} ${role}: ${text}`);
     assert.ok(manifest.lines.some((l) => l.patientId === p.id && l.role === 'patient' && /^(हो|हाँ|Yes)$/.test(l.text)), `${p.id}: consent answer`);
-    assert.ok(manifest.lines.some((l) => l.patientId === p.id && l.role === 'patient' && /(वेळा|बार)।?\.?$/.test(l.text) && l.text.length < 25), `${p.id}: teach-back answer`);
   }
   assert.equal(manifest.lines.length, expected.length);
   let bytes = 0;

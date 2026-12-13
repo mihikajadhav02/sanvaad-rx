@@ -1218,16 +1218,16 @@ function renderDraftView() {
       <div class="handoff-row"><button type="button" class="btn btn-secondary" data-print-paper="${esc(p.key)}">Print</button></div></div>`).join('');
     // Nothing to explain without medicines: then "Next patient" is the next step.
     $('#handoff-explain').hidden = !v.draft.medicines.length;
+    renderShop(v);
     $('#handoff-next').className = `btn ${v.draft.medicines.length ? 'btn-secondary' : 'btn-primary'} btn-lg`;
   }
   const ab = $('#approved-banner');
   ab.hidden = !locked;
   if (locked) {
     const ms = new Date(v.approvedAt) - new Date(v.startedAt);
-    const tb = v.teachback;
-    const tbText = tb ? (tb.passed ? ' Teach-back ✓ understood.' : tb.final ? ' Teach-back ✗ not understood (flag for follow-up).' : ' Teach-back ✗ (one more try).') : v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
+    const nextText = v.draft.medicines.length ? ' Next, explain it to the patient.' : '';
     const vers = v.versions || [];
-    ab.innerHTML = `${esc(`✓ Approved.${tbText}`)}
+    ab.innerHTML = `${esc(`✓ Approved.${nextText}`)}
       <button type="button" class="btn btn-secondary btn-sm btn-amend" id="btn-amend">✎ Amend prescription (v${Math.max(2, vers.length + 1)})</button>
       ${vers.length > 1 ? `<div class="versions-line">${vers.map((x) => `v${x.v} ${esc(fmtTime(x.at))}${x.reason ? `: ${esc(x.reason)}${x.changes ? ` (${esc(x.changes)})` : ''}` : ''}`).join(' · ')}</div>` : ''}`;
   }
@@ -1757,6 +1757,19 @@ function wire() {
     box.hidden = !box.hidden;
     $('#handoff-qr').setAttribute('aria-expanded', String(!box.hidden));
   });
+  // "Medicines from which shop?": the patient names it, the clinic notes it and taps Send.
+  $('#shop-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    saveShop().catch(showError);
+  });
+  $('#shop-name').addEventListener('input', showShopPhone);
+  $('#shop-change').addEventListener('click', () => {
+    state.shopEditing = state.visit?.id || null;
+    $('#shop-name').value = state.visit?.pharmacy?.name || '';
+    $('#shop-phone').value = '';
+    renderShop(state.visit);
+    $('#shop-name').focus();
+  });
   $('#handoff-explain').addEventListener('click', async () => {
     unlockAudio();
     const pv = await openPatientView();
@@ -2138,17 +2151,17 @@ function openDaySummary(d) {
       ${tile(s.certificates, 'certificates')}
       ${tile(s.referrals, 'referrals')}
       ${tile(s.labOrders, 'lab orders')}
-      ${tile(s.teachback.asked ? `${s.teachback.understood}/${s.teachback.asked}` : '–', 'teach-back understood', s.teachback.asked && s.teachback.understood === s.teachback.asked ? 'green' : '')}
+      ${tile(s.toPharmacy, 'prescriptions sent to a shop')}
       ${tile(s.voiceNotes.patients ? `${s.voiceNotes.patients}/${s.seen}` : '0', `patients played their voice note (${s.voiceNotes.plays} plays)`)}
       ${tile(s.followUps.due ? `${s.followUps.onTime}/${s.followUps.due}` : '–', 'follow-ups returned on time')}
     </div>
     ${s.fastest ? `<p class="small">Fastest visit: <strong>${esc(s.fastest.patient)}</strong> in ${esc(secs(s.fastest.ms))} (Rx timer).</p>` : ''}
     ${s.timeSaved ? `<p class="small muted">Time saved is an <strong>estimate</strong>: it assumes a handwritten prescription takes about ${esc(Math.round(s.timeSaved.assumedSecPerRx / 60))} minutes and compares each visit's Rx timer (patient opened → confirmed) against that; a slower visit counts as zero, never negative.</p>` : ''}
-    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor${s.questions.answeredByDoctor ? `, ${esc(s.questions.answeredByDoctor)} answered by you` : ''} · Pharmacy orders (demo): ${esc(s.orders)}</p>
+    <p class="small">Patient questions: ${esc(s.questions.answered)} answered from the prescription, ${esc(s.questions.toDoctor)} sent to the doctor${s.questions.answeredByDoctor ? `, ${esc(s.questions.answeredByDoctor)} answered by you` : ''}</p>
     ${s.questions.unanswered?.length ? `<h3>Questions waiting for your answer</h3><ul class="day-due">${s.questions.unanswered.map((q) => `<li><strong>${esc(q.patient)}</strong>: “${esc(q.text)}”${q.en && q.en !== q.text ? ` <span class="tag">${esc(q.en)}</span>` : ''}</li>`).join('')}</ul>` : ''}
     <h3>Overdue and due this week</h3>
     ${s.due.length ? `<ul class="day-due">${s.due.map((x) => `<li class="${x.status === 'overdue' ? 'od' : ''}"><strong>${esc(x.patient)}</strong>: ${esc(x.text)} <span class="tag">${esc(x.status)} · ${esc(fmtDate(x.due))}</span></li>`).join('')}</ul>` : '<p class="muted small">Nothing overdue.</p>'}
-    ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Teach-back</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${v.teachback == null ? '–' : v.teachback ? '✓' : '✗'}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${s.visits.length ? `<h3>Visits</h3><table class="log"><thead><tr><th>Patient</th><th>Rx time</th><th>Medicines from</th></tr></thead><tbody>${s.visits.map((v) => `<tr><td>${esc(v.patient)}</td><td>${esc(secs(v.ms))}</td><td>${esc(v.pharmacy || '–')}</td></tr>`).join('')}</tbody></table>` : ''}
     <p class="day-speech">🔊 ${esc(d.speech)}</p>`;
   const dlg = $('#day-dialog');
   if (!dlg.open) dlg.showModal();
@@ -2277,6 +2290,64 @@ async function loadFamilyLinks() {
   }
 }
 
+// ---------------------------------------------------------------- medicines from which shop?
+/** Known shop names for typing the one the patient says (A to Z, never ranked). */
+async function loadShopNames() {
+  if (state.shopNames) return state.shopNames;
+  try {
+    state.shopNames = (await api.pharmacies()).pharmacies.map((p) => p.name);
+  } catch {
+    state.shopNames = [];
+  }
+  $('#shop-list').innerHTML = state.shopNames.map((n) => `<option value="${esc(n)}"></option>`).join('');
+  return state.shopNames;
+}
+/** The number field only when the name is not a shop the clinic knows. */
+function showShopPhone() {
+  const name = $('#shop-name').value.trim().toLowerCase();
+  const known = (state.shopNames || []).some((n) => n.toLowerCase() === name);
+  $('#shop-phone').hidden = !name || known;
+}
+function renderShop(v) {
+  const box = $('#handoff-shop');
+  box.hidden = !v?.draft.medicines.length;
+  if (box.hidden) return;
+  loadShopNames();
+  if (box.dataset.visit !== v.id) {
+    // Another visit: start with empty fields.
+    box.dataset.visit = v.id;
+    $('#shop-name').value = '';
+    $('#shop-phone').value = '';
+    $('#shop-phone').hidden = true;
+  }
+  const shop = v.pharmacy;
+  const editing = state.shopEditing === v.id;
+  $('#shop-form').hidden = Boolean(shop) && !editing;
+  $('#shop-done').hidden = !shop || editing;
+  if (shop) {
+    $('#shop-label').textContent = shop.name;
+    $('#shop-send').href = shop.wa.url;
+    $('#shop-send').textContent = `Send to ${shop.name}${shop.phone ? '' : ' (pick the chat)'}`;
+    $('#shop-send').title = shop.wa.text;
+  }
+}
+async function saveShop() {
+  const v = state.visit;
+  const name = $('#shop-name').value.trim();
+  if (!v || !name) {
+    $('#shop-name').focus();
+    return null;
+  }
+  const phone = $('#shop-phone').hidden ? '' : $('#shop-phone').value.trim();
+  const r = await api.setPharmacy(v.id, { name, ...(phone ? { phone } : {}) });
+  state.shopEditing = null;
+  state.share = null; // the patient's WhatsApp message now says where the medicines are kept ready
+  state.visit = { ...state.visit, pharmacy: r.pharmacy };
+  renderShop(state.visit);
+  toast(`Noted: ${r.pharmacy.name}. Tap Send to give the shop the prescription.`);
+  return r.pharmacy;
+}
+
 /** After confirmation: print, PDF or WhatsApp (voice or tap). */
 async function runAction(name) {
   const v = state.visit;
@@ -2360,12 +2431,12 @@ function openPrint(which = 'rx') {
   if (!dlg.open) dlg.showModal();
 }
 
-// ---------------------------------------------------------------- patient view (explanation + teach-back)
+// ---------------------------------------------------------------- patient view (explanation, questions)
 /** Open the patient view in a dialog. Resolves with the embedded page's API once loaded. */
 function openPatientView() {
   const v = state.visit;
   if (!v) return Promise.resolve(null);
-  stopListening(); // the patient view may use the microphone for teach-back
+  stopListening(); // the patient view may use the microphone for questions
   stopSpeaking();
   const url = `/p/${v.id}?embed=1${new URLSearchParams(location.search).get('mute') === '1' ? '&mute=1' : ''}`;
   $('#patient-open-tab').href = `/p/${v.id}`;
@@ -2457,7 +2528,7 @@ const demo = createDemoPlayer({
     if (state.seq) state.seq.interrupted = true;
     stopSpeaking();
   },
-  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(patient.demo.dialogue ? patient.demo.dialogue.map((l) => l.text).join(' ') : `${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), 'Explain to patient', 'Teach-back', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), ...(patient.demo.thenPatientSays ? ['Order medicines'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
+  extraSteps: (patient) => ['Print preview', 'PDF', ...(/certificate|referral|test|template|follow/i.test(patient.demo.dialogue ? patient.demo.dialogue.map((l) => l.text).join(' ') : `${patient.demo.doctorSays} ${patient.demo.thenDoctorSays || ''}`) ? ['Documents'] : []), ...(patient.demo.namesShop ? ['Medicines from which shop?'] : []), 'Explain to patient', ...((patient.currentMeds || []).some((m) => !m.course) ? ['Reminders'] : []), ...(patient.demo.patientAsks ? ['Patient asks'] : []), 'WhatsApp share', ...(isLastToken(patient.id) ? ['Aaj ka summary'] : [])],
   afterApproval: async (patient, t) => {
     await t.sleep(900); // let the judge see the confirmed card with Print / PDF / WhatsApp
     closeConfirm();
@@ -2479,6 +2550,22 @@ const demo = createDemoPlayer({
     }
     $('#print-dialog').close();
 
+    if (patient.demo.namesShop) {
+      // The patient names the shop; the clinic only writes it down and taps Send.
+      t.step('Medicines from which shop?', `${patient.name.split(' ')[0]}: “${patient.demo.namesShop}” · the clinic notes it and sends the shop the medicines as prescribed · the doctor never chooses`);
+      $('#handoff-shop').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = $('#shop-name');
+      input.value = '';
+      for (const ch of patient.demo.namesShop) {
+        input.value += ch;
+        await t.sleep(45);
+      }
+      showShopPhone();
+      await saveShop();
+      t.check();
+      await t.sleep(2200);
+    }
+
     const LN = { mr: 'Marathi', hi: 'Hindi', en: 'English' };
     // The patient's own words in these steps are spoken too (in the patient's voice).
     const patientLine = (text) => (text ? speakLine(text, { role: 'patient', patient, hint: patient.demo.patientSays, ttsProvider: state.health?.providers.tts }) : null);
@@ -2489,13 +2576,6 @@ const demo = createDemoPlayer({
       const heard = await pv.playAll();
       t.check();
       if (heard?.blocked && !heard.tapped) toast('Your browser blocked sound: tap ▶ Play explanation in the patient view to hear it.', true);
-      const tb = pv.explanation?.teachback;
-      if (tb) {
-        t.step('Teach-back', `asks: “${tb.question}”`);
-        await pv.teachBack(tb.sampleAnswer, { sayLine: patientLine });
-        t.check();
-        await t.sleep(900);
-      }
       if ((patient.currentMeds || []).some((m) => !m.course)) {
         t.step('Reminders', 'today’s schedule by morning / afternoon / night, spoken in the patient’s language');
         await pv.playReminder();
@@ -2506,14 +2586,6 @@ const demo = createDemoPlayer({
         await patientLine(patient.demo.patientAsks);
         t.check();
         await pv.ask(patient.demo.patientAsks);
-        t.check();
-        await t.sleep(2000);
-      }
-      if (patient.demo.thenPatientSays) {
-        t.step('Order medicines', `“${patient.demo.thenPatientSays}” → pincode by voice → she picks “doosra” · the doctor never chooses, no fees`);
-        await patientLine(patient.demo.thenPatientSays);
-        t.check();
-        await pv.order(patient.demo.thenPatientSays, patient.pincode || '411038', 'doosra', { sayLine: patientLine });
         t.check();
         await t.sleep(2000);
       }

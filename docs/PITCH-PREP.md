@@ -27,7 +27,7 @@ The rule is "complete the core task live, then show your strongest feature". Don
 | 0:50 | The red alert appears on Amoxicillin. | "He's allergic to penicillin. That check is plain code, never the AI, and it's only on the doctor's screen, not read out in front of the patient." |
 | 1:05 | Speak: *"Amoxicillin nahi, Azithromycin 500 roz ek baar teen din"* | "Corrections the way doctors actually talk." |
 | 1:20 | **Approve → Confirm.** Open the A4 / PDF. | "Nothing prints or goes on WhatsApp until the doctor confirms. Generic in capitals, brand in brackets, a Marathi line under each medicine." |
-| 1:45 | **Explain to patient** (Marathi audio + dose chart), then the teach-back question. | "This is the half other scribes leave out: he hears it in Marathi and we check he understood." |
+| 1:45 | **Explain to patient** (Marathi audio + dose chart). | "This is the half other scribes leave out: he hears it in Marathi, with a picture of when to take each tablet." |
 | 2:20 | Show the QR → patient page on your phone. | "He takes it home; his daughter gets it on WhatsApp." |
 | 2:40 | Stop. Q&A. | |
 
@@ -62,7 +62,7 @@ It can't save one silently. An unclear name is asked ("Cefixime or Cefuroxime?")
 Yes, and we say so: the main set is a regression set, and the held-out set scored 16/20 on its first run. Real OPD audio will score lower. Measuring that is the first pilot metric.
 
 **"Eka Care / HealthPlix already do this. Why you?"**
-They're built for the doctor's notes. Our output is for the patient too: their language, read aloud, teach-back, a phone page, a family WhatsApp. Marathi on both sides of one visit. We don't claim they can't build it; our edge is focus on the patient loop plus distribution through families.
+They're built for the doctor's notes. Our output is for the patient too: their language, read aloud, a phone page, a family WhatsApp. Marathi on both sides of one visit. We don't claim they can't build it; our edge is focus on the patient loop plus distribution through families.
 
 **"Is it a medical device? Who's liable?"**
 Today it's a drafting aid: the doctor checks and signs every prescription, and the safety rules only flag. We don't know yet how CDSCO would classify it. We'd get regulatory advice and a clinical review of the dose limits before charging anyone.

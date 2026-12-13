@@ -1,6 +1,6 @@
 // "Play sample visit": streams a seeded patient's demo lines into the transcript box as if spoken
 // (about 40 ms per character), then runs the real pipeline: consent, parse, safety, spoken
-// readback, correction and approval. Later steps (print, explanation, teach-back, ...) plug in
+// readback, correction and approval. Later steps (print, shop, explanation, ...) plug in
 // through ctx.afterApproval. ?demoSpeed=4 plays faster (used by automated checks).
 
 class Stopped extends Error {}
