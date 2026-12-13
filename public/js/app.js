@@ -3475,3 +3475,50 @@ document.getElementById('more-sheet')?.addEventListener('click', (e) => {
     if (b) open(list.find((t) => t.id === b.dataset.tplEdit));
   });
 }
+
+// ---------------------------------------------------------------- allergies (History › Alerts): + Add allergy, ✕ remove
+{
+  async function afterAllergy(r, msg) {
+    state.card = r.card;
+    if (r.visit) applyVisit(r.visit);
+    renderAll();
+    if (r.alerts?.length) onAlerts(r.alerts);
+    toast(msg);
+  }
+  document.getElementById('card')?.addEventListener('click', async (e) => {
+    const p = state.patient;
+    if (!p) return;
+    if (e.target.closest('[data-allergy-add]')) {
+      const v = await askForm({
+        title: `Add allergy: ${p.name}`,
+        intro: 'Saved to the patient’s record; the safety check uses it at once. Or say: “isko sulfa se allergy hai”.',
+        submit: 'Add allergy',
+        fields: [
+          { name: 'name', label: 'Allergic to', required: true, full: true, maxlength: 60, placeholder: 'e.g. Penicillin, Sulfa drugs, Ibuprofen, Dust', autocomplete: 'off' },
+          { name: 'reaction', label: 'Reaction (optional)', full: true, maxlength: 60, placeholder: 'e.g. Rash, Swelling' },
+        ],
+      });
+      if (!v) return;
+      try {
+        const r = await api.addAllergy(p.id, { name: v.name, reaction: v.reaction, visitId: state.visit?.id });
+        await afterAllergy(r, r.added ? `Allergy added: ${v.name.trim()}.` : `${v.name.trim()} is already on the record.`);
+      } catch (err) { showError(err); }
+      return;
+    }
+    const del = e.target.closest('[data-allergy-del]');
+    if (del) {
+      // Two taps, no pop-up: the ✕ turns into "Remove?" first. Removing an allergy weakens the safety check.
+      if (!del.dataset.armed) {
+        del.dataset.armed = '1';
+        del.textContent = 'Remove?';
+        del.classList.add('armed');
+        setTimeout(() => { if (del.isConnected) { delete del.dataset.armed; del.textContent = '✕'; del.classList.remove('armed'); } }, 4000);
+        return;
+      }
+      try {
+        const r = await api.removeAllergy(p.id, del.dataset.allergyDel, state.visit?.id);
+        await afterAllergy(r, `Allergy removed: ${del.dataset.allergyDel}.`);
+      } catch (err) { showError(err); }
+    }
+  });
+}

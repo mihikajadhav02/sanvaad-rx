@@ -817,3 +817,10 @@ body.history-shown .history-peek .hp-action, body.history-shown .history-peek:ho
   .tpl-med [data-k="generic"] { grid-column: 1 / 3; }
 }
 #tpl-form textarea { min-height: 5.2rem; }
+
+/* Allergies in History › Alerts: ✕ to remove (asks once more), + Add allergy */
+.hc-allergy { position: relative; padding-right: 2rem; }
+.hc-x { position: absolute; right: 0; top: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 0.8rem; padding: 0.05rem 0.35rem; border-radius: 6px; cursor: pointer; }
+.hc-x:hover { background: var(--red-soft); color: var(--red); }
+.hc-x.armed { color: var(--red); background: var(--red-soft); font-weight: 600; }
+.hc-add { display: inline-block; margin: 0.35rem 0 0.1rem; font-size: 0.9rem; }

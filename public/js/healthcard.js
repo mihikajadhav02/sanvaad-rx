@@ -50,7 +50,8 @@ export function renderHealthCard(card) {
 
   const alerts = [
     ...card.alerts.allergies.map(
-      (a) => `<li><strong>Allergy: ${esc(a.name)}</strong>${a.reaction ? `, ${esc(a.reaction)}` : ''}${a.since ? ` <span class="muted">(${esc(a.since)})</span>` : ''}</li>`,
+      (a) => `<li class="hc-allergy"><strong>Allergy: ${esc(a.name)}</strong>${a.reaction ? `, ${esc(a.reaction)}` : ''}${a.since ? ` <span class="muted">(${esc(a.since)})</span>` : ''}
+        <button type="button" class="hc-x" data-allergy-del="${esc(a.name)}" aria-label="Remove allergy ${esc(a.name)}" title="Remove">✕</button></li>`,
     ),
     ...card.alerts.chronic.map((c) => `<li>${esc(c.name)}${c.since ? ` <span class="muted">since ${esc(c.since)}</span>` : ''}</li>`),
   ];
@@ -91,7 +92,7 @@ export function renderHealthCard(card) {
       <summary><h3>${title}</h3>${count != null ? `<span class="hc-count">${count}</span>` : ''}</summary>
       <div class="hc-fold-body">${body}</div></details>`;
   return `${head}
-    ${fold('alerts', 'Alerts', `${list(alerts, 'No allergies or chronic conditions recorded')}${pregnancyHtml(card)}`, { count: alerts.length, cls: 'hc-alerts' })}
+    ${fold('alerts', 'Alerts', `${list(alerts, 'No allergies or chronic conditions recorded')}<button type="button" class="btn-link hc-add" data-allergy-add>+ Add allergy</button>${pregnancyHtml(card)}`, { count: alerts.length, cls: 'hc-alerts' })}
     ${fold('meds', 'Current medicines', `${list(meds, 'No regular medicines')}${(card.currentMeds || []).some((m) => !m.course) ? '<button type="button" class="btn btn-secondary btn-sm hc-continue" data-continue-meds>Continue these</button>' : ''}`, { count: meds.length })}
     ${pending.length ? fold('pending', 'Pending', list(pending, ''), { count: pending.length, cls: 'hc-pending' }) : ''}
     ${fold('vitals', 'Vitals trend', vitals.length ? `<ul class="vitals">${vitals.join('')}</ul>` : '<p class="muted small">No vitals recorded yet</p>', { count: vitals.length })}

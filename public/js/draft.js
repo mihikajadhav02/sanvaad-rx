@@ -205,7 +205,9 @@ export function describeChanges(changes, commands = []) {
       }
       case 'not_found': return `${c.generic} is not in the prescription`;
       case 'no_target': return 'No medicine to change yet';
-      case 'template': return `Template: ${c.name}`;
+      case 'template': return c.replaced ? `Template: ${c.name} (replaced ${c.replaced})` : `Template: ${c.name}`;
+      case 'allergy': return c.added ? `Allergy added to the record: ${c.name}${c.reaction ? ` (${c.reaction.toLowerCase()})` : ''}` : `${c.name} allergy is already on the record`;
+      case 'pregnancy': return null;
       case 'template_not_found': return 'Template not found';
       case 'repeated': return `Continued ${c.added.join(', ') || 'nothing (no regular medicines)'}${c.durationDays ? ` for ${c.durationDays} days` : ''}`;
       case 'vitals': return `Vitals: ${Object.entries(c.vitals).map(([k, v]) => `${VITAL_LABEL[k] || k} ${v}`).join(', ')}`;

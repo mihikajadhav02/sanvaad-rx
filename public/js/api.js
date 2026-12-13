@@ -21,6 +21,8 @@ export const api = {
   health: () => request('GET', '/api/health'),
   state: () => request('GET', '/api/state'),
   patient: (id) => request('GET', `/api/patients/${encodeURIComponent(id)}`),
+  addAllergy: (patientId, body) => request('POST', `/api/patients/${encodeURIComponent(patientId)}/allergies`, body),
+  removeAllergy: (patientId, name, visitId) => request('DELETE', `/api/patients/${encodeURIComponent(patientId)}/allergies/${encodeURIComponent(name)}${visitId ? `?visitId=${encodeURIComponent(visitId)}` : ''}`),
   templates: () => request('GET', '/api/settings/templates'),
   addTemplate: (t) => request('POST', '/api/settings/templates', t),
   saveTemplate: (id, t) => request('PUT', `/api/settings/templates/${encodeURIComponent(id)}`, t),

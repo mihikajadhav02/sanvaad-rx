@@ -14,7 +14,7 @@ import { pdfFilename } from './pdf.js';
 import { SIGNATURE_RE, fmtDate } from './print.js';
 import { buildHealthCard } from './healthcard.js';
 import { CONSENT_QUESTION, CONSENT_RESULT, SPEECH_LANG, consentGiver, buildExplanation, PHRASES } from './lang.js';
-import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy } from './parser.js';
+import { matchLanguageCommand, detectLanguageConfident, parseFoodAnswer, lowConfidence, parsePregnancy, parseAllergy } from './parser.js';
 import { setCustomVocabulary, getCustomVocabulary, getDrug } from './drugs.js';
 import { initUsage, allow, count, DailyLimitError } from './usage.js';
 import { extractLabValues } from './providers/openai-vision.js';
@@ -42,6 +42,18 @@ import { labelSpeakers } from './providers/openai-llm.js';
 
 const MAX_HISTORY = 30;
 const MAX_LATENCY = 500;
+
+/** Add an allergy to the patient's record unless it is already there (any letter case). Returns true if added. */
+function addAllergy(p, { name, reaction = null, source }) {
+  p.allergies ||= [];
+  const have = p.allergies.find((a) => a.name.toLowerCase() === name.toLowerCase());
+  if (have) {
+    if (reaction && !have.reaction) have.reaction = reaction;
+    return false;
+  }
+  p.allergies.push({ name, reaction, since: null, source, at: new Date().toISOString() });
+  return true;
+}
 
 export function visitsRouter(store) {
   const r = express.Router();
@@ -311,6 +323,22 @@ export function visitsRouter(store) {
       // The doctor hears a short note (not in conversation mode); any new alert is only shown.
       const said = preg.status === 'pregnant' ? `Pregnancy noted${preg.trimester ? `, trimester ${preg.trimester}` : ''}.` : 'Not pregnant, noted.';
       return res.json({ visit: view(s), line, changes: [{ kind: 'pregnancy', ...preg }], commands: [], readback: s.auto ? null : { text: said }, alerts, card: buildHealthCard(p), timings: { parseMs: 0 } });
+    }
+
+    // "Isko sulfa se allergy hai" (doctor) or "mujhe penicillin se allergy hai" (patient): saved to the record,
+    // and safety re-checks the draft at once. Adding an allergy only makes the checks stricter.
+    const allergy = parseAllergy(line.text);
+    if (allergy) {
+      const added = addAllergy(p, { ...allergy, source: 'voice' });
+      line.effects = true;
+      s.transcript.push(line);
+      const flagsNow = checkSafety(s.draft, p);
+      rememberFlags(s, flagsNow);
+      const alerts = freshAlerts(s, p, flagsNow);
+      store.logAccess('allergy added', p.id, allergy.name);
+      store.save();
+      const said = added ? `${allergy.name} allergy noted.` : `${allergy.name} allergy is already on the record.`;
+      return res.json({ visit: view(s), line, changes: [{ kind: 'allergy', ...allergy, added }], commands: [], readback: s.auto ? null : { text: said }, alerts, card: buildHealthCard(p), timings: { parseMs: 0 } });
     }
 
     // Answer to "Khaane se pehle ya baad?" during the readback.
@@ -1488,6 +1516,40 @@ export function visitsRouter(store) {
     });
     res.json({ ok: true, doctor: clinicView() });
   });
+
+  // ---- allergies on the patient's record (tap: + Add allergy / remove in History; voice: see the utterance route) ----
+  r.post('/patients/:id/allergies', (req, res) => {
+    const p = db().patients[req.params.id];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    const name = String(req.body?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const reaction = String(req.body?.reaction ?? '').replace(/\s+/g, ' ').trim().slice(0, 60) || null;
+    if (!name) return res.status(400).json({ error: 'Type what the patient is allergic to, e.g. Penicillin.', field: 'name' });
+    if (/[<>]/.test(name + (reaction || ''))) return res.status(400).json({ error: 'Allergy cannot contain < or >.', field: 'name' });
+    const added = addAllergy(p, { name, reaction, source: 'typed' });
+    store.logAccess('allergy added', p.id, name);
+    const out = allergyReply(p, req.body?.visitId);
+    store.save();
+    res.json({ added, ...out });
+  });
+  r.delete('/patients/:id/allergies/:name', (req, res) => {
+    const p = db().patients[req.params.id];
+    if (!p) return res.status(404).json({ error: 'patient not found' });
+    const before = (p.allergies || []).length;
+    p.allergies = (p.allergies || []).filter((a) => a.name.toLowerCase() !== String(req.params.name).toLowerCase());
+    if (p.allergies.length === before) return res.status(404).json({ error: 'allergy not found' });
+    store.logAccess('allergy removed', p.id, req.params.name);
+    const out = allergyReply(p, req.query.visitId);
+    store.save();
+    res.json(out);
+  });
+  /** After an allergy changes: the health card, and the open visit with its safety flags re-checked. */
+  function allergyReply(p, visitId) {
+    const s = visitId && db().sessions[visitId]?.patientId === p.id ? db().sessions[visitId] : null;
+    if (!s) return { card: buildHealthCard(p) };
+    const flagsNow = checkSafety(s.draft, p);
+    rememberFlags(s, flagsNow);
+    return { card: buildHealthCard(p), visit: view(s), alerts: freshAlerts(s, p, flagsNow) };
+  }
 
   // ---- templates (Settings): the doctor's own, editable. Reset demo data restores the three demo ones. ----
   const FOODS = ['Before', 'After', 'With', 'Empty stomach'];

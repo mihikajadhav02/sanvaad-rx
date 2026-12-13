@@ -461,6 +461,40 @@ export function matchLanguageCommand(text) {
  * "patient pregnant hai", "garbhavati aahe", "7 mahine ki pregnancy", "third trimester",
  * "pregnant nahi hai" -> { status, trimester } or null.
  */
+/**
+ * "Isko sulfa se allergy hai", "allergic to penicillin", "mujhe dust se allergy hai", "पेनिसिलिनची ऍलर्जी आहे".
+ * Returns { name, reaction } for the patient's record, or null. A question ("koi allergy hai?"), a
+ * negative ("allergy nahi hai"), a diagnosis ("allergic rhinitis") or a medicine *for* an allergy
+ * ("Cetirizine allergy ke liye") records nothing. Adding an allergy only makes the checks stricter.
+ */
+const ALLERGEN_GROUPS = [
+  [/\bpenicillin|पेनिसिलिन/iu, 'Penicillin'], [/\b(sulfa|sulpha|sulph)|सल्फा/iu, 'Sulfa drugs'], [/\b(nsaids?|painkillers?)\b/iu, 'NSAIDs'],
+  [/\baspirin|ऍस्पिरिन|एस्पिरिन/iu, 'Aspirin'], [/\bcephalosporins?\b/iu, 'Cephalosporins'], [/\bmacrolides?\b/iu, 'Macrolides'],
+  [/\b(fluoro)?quinolones?\b/iu, 'Fluoroquinolones'], [/\bstatins?\b/iu, 'Statins'],
+];
+const ALLERGEN_OTHER = [
+  [/\bdust\b|धूळ|धूल/iu, 'Dust'], [/\bpollen\b/iu, 'Pollen'], [/\bpeanuts?\b|shengdana|शेंगदाणे|मूंगफली/iu, 'Peanuts'], [/\beggs?\b|anda|अंडा|अंडी/iu, 'Egg'],
+  [/\bmilk\b|doodh|दूध/iu, 'Milk'], [/\b(seafood|shellfish|prawns?|jhinga)\b/iu, 'Seafood'], [/\blatex\b/iu, 'Latex'], [/\biodine\b/iu, 'Iodine'],
+];
+const REACTIONS = [[/\brash|ras(h)?\s*(aat|aa)|chakatte|चकत्ते|पुरळ/iu, 'Rash'], [/\bswell|sujan|soojan|सूजन|सूज/iu, 'Swelling'],
+  [/\bitch|khujli|खुजली|खाज/iu, 'Itching'], [/\bsaans|breath|श्वास|सांस/iu, 'Breathing trouble']];
+export function parseAllergy(text) {
+  const t = String(text || '');
+  if (!/allerg|एलर्जी|ऍलर्जी|अॅलर्जी|अलर्जी|ॲलर्जी/iu.test(t)) return null;
+  if (/[?？]/.test(t) || /\b(kya|koi|any|kahi|kuch|kasli|kuthli)\b|क्या|कोई|काही/iu.test(t)) return null;
+  if (/\b(nahi|nahin|nai|no|not|none|nil)\b|नहीं|नाही|नही/iu.test(t)) return null;
+  if (/rhinitis|conjunctivitis|ke liye|sathi|साठी|के लिए|\bfor (?:the |an? )?allerg|allergy (?:ki|chi|ka) (?:dawa|dava|goli|tablet|medicine)/iu.test(t)) return null;
+  // It has to say the patient has it: "... se/la/chi allergy hai/aahe", "allergic to ...", "allergy to ...", "... allergy add".
+  if (!/(allerg\w*|एलर्जी|ऍलर्जी|अॅलर्जी|अलर्जी|ॲलर्जी)\s*(hai|he|h|aahe|ahe|aah|है|आहे|hoti|hote|होती|होते|add|note|likho|lihaa|to|from)(?=$|[\s,.।!])|allergic|allergy\s+(?:to|from|hai|aahe)/iu.test(t) && !/\b(add|note)\s+allergy/iu.test(t)) return null;
+  let name = null;
+  const drug = findDrugMentions(t, { fuzzy: false }).find((m) => m.drug)?.drug;
+  if (drug) name = drug.generic;
+  name ||= ALLERGEN_GROUPS.find(([re]) => re.test(t))?.[1] || ALLERGEN_OTHER.find(([re]) => re.test(t))?.[1] || null;
+  if (!name) return null;
+  const reaction = REACTIONS.find(([re]) => re.test(t))?.[1] || null;
+  return { name, reaction };
+}
+
 export function parsePregnancy(text) {
   const s = numberize(normalize(text));
   const preg = /(pregnan|garbhavati|garbhwati|गर्भवती|गरोदर|garodar|गर्भ से|expecting|pet se hai)/iu.test(s);
